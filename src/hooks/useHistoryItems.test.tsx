@@ -24,6 +24,6 @@ describe('useHistoryItems', () => {
     });
     expect(result.current.items[0].donorDisplayName).toBe('무명1');
     await act(() => result.current.actions.updateDonation(saved, { ...saved, date: '2025-03-09' }, '날짜를 잘못 입력함'));
-    await waitFor(() => expect(result.current.items[0].donorDisplayName).toBe('무명2'));
+    await waitFor(() => expect(result.current.items[0].donorDisplayName).toBe('무명#2'));
   });
 });

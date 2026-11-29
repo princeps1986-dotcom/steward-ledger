@@ -196,7 +196,7 @@ export function planDemo(spec: DemoSpec = DEMO_SPEC_APP, today: Date = seoulNow(
             id: `${DEMO_PREFIX}d-${(++seq).toString(36).padStart(6, '0')}`,
             date,
             memberId: null,
-            donorDisplayName: `무명${a}`,
+            donorDisplayName: `무명#${a}`,
             familyGroupIdSnapshot: null,
             offeringTypeId: offeringTypes[ti].id,
             amount: TYPE_MIX[ti].amounts[Math.floor(gen() * TYPE_MIX[ti].amounts.length)],

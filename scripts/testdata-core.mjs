@@ -307,7 +307,7 @@ function genDay(date, count, withEdgeCases) {
         name = pick(ANON_VISITORS);
         visitorLeft--;
       } else {
-        name = `무명${anonNo++}`;
+        name = `무명#${anonNo++}`;
       }
     }
     return {

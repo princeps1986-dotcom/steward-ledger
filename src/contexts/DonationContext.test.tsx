@@ -334,8 +334,8 @@ describe('무명 자동 번호', () => {
     await act(async () => {
       batch = await result.current.actions.saveBatch([{ ...draft('2025-03-02'), memberId: null, donorDisplayName: '무명1' }], 'SEPARATE');
     });
-    expect(batch.donorDisplayName).toBe('무명4');
-    expect(batch.createdAfter[0].donorDisplayName).toBe('무명4');
+    expect(batch.donorDisplayName).toBe('무명#4');
+    expect(batch.createdAfter[0].donorDisplayName).toBe('무명#4');
   });
 
   it('무명 내역의 날짜를 이미 같은 번호가 있는 날로 옮기면 그날의 다음 번호로 바꾼다', async () => {
@@ -347,6 +347,6 @@ describe('무명 자동 번호', () => {
     await act(() => result.current.actions.updateDonation(moving, { ...moving, date: '2025-03-09' }, '날짜를 잘못 입력함'));
     const moved = result.current.months['2025-03'].find((d) => d.id === 'm1')!;
     expect(moved.date).toBe('2025-03-09');
-    expect(moved.donorDisplayName).toBe('무명3');
+    expect(moved.donorDisplayName).toBe('무명#3');
   });
 });

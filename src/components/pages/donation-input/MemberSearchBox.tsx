@@ -17,7 +17,7 @@ export const MemberSearchBox = memo(function MemberSearchBox({ s }: { s: MemberS
             value={s.anonName}
             onChange={(e) => s.setAnonName(e.target.value)}
             onKeyDown={s.onSearchKeyDown}
-            placeholder="무명1 또는 방문자-홍길동"
+            placeholder="무명#1 또는 방문자-홍길동"
           />
         ) : (
           <input

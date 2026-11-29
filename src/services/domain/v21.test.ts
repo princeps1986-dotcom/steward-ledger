@@ -58,40 +58,46 @@ describe('calendar', () => {
 });
 
 describe('nextAnonymousName', () => {
-  it('starts at 무명1 and increments from the max on that date', () => {
-    expect(nextAnonymousName([], '2026-11-15')).toBe('무명1');
+  it('starts at 무명#1 and increments from the max on that date', () => {
+    expect(nextAnonymousName([], '2026-11-15')).toBe('무명#1');
     const list = [
-      don({ memberId: null, donorDisplayName: '무명1' }),
-      don({ memberId: null, donorDisplayName: '무명1', offeringTypeId: 't2' }), // 같은 봉투의 다른 종류
-      don({ memberId: null, donorDisplayName: '무명3' }),
+      don({ memberId: null, donorDisplayName: '무명#1' }),
+      don({ memberId: null, donorDisplayName: '무명#1', offeringTypeId: 't2' }), // 같은 봉투의 다른 종류
+      don({ memberId: null, donorDisplayName: '무명#3' }),
       don({ memberId: null, donorDisplayName: '방문자-홍길동' }),
-      don({ memberId: null, donorDisplayName: '무명9', date: '2026-11-08' }), // 다른 날짜
-      don({ memberId: 'm1', donorDisplayName: '무명7' }), // 등록 성도 이름이 우연히 같아도 제외
+      don({ memberId: null, donorDisplayName: '무명#9', date: '2026-11-08' }), // 다른 날짜
+      don({ memberId: 'm1', donorDisplayName: '무명#7' }), // 등록 성도 이름이 우연히 같아도 제외
     ];
-    expect(nextAnonymousName(list, '2026-11-15')).toBe('무명4');
-    expect(nextAnonymousName(list, '2026-11-08')).toBe('무명10');
-    expect(nextAnonymousName(list, '2026-11-01')).toBe('무명1');
+    expect(nextAnonymousName(list, '2026-11-15')).toBe('무명#4');
+    expect(nextAnonymousName(list, '2026-11-08')).toBe('무명#10');
+    expect(nextAnonymousName(list, '2026-11-01')).toBe('무명#1');
+  });
+  it('예전 표기(무명N)로 저장된 내역도 번호로 세어 이어 매긴다', () => {
+    const list = [don({ memberId: null, donorDisplayName: '무명1' }), don({ memberId: null, donorDisplayName: '무명2' })];
+    expect(nextAnonymousName(list, '2026-11-15')).toBe('무명#3');
+    expect(nextAnonymousName([...list, don({ memberId: null, donorDisplayName: '무명#3' })], '2026-11-15')).toBe('무명#4');
   });
   it('reuses the number after the latest anonymous record is removed (undo)', () => {
-    const list = [don({ memberId: null, donorDisplayName: '무명1' }), don({ memberId: null, donorDisplayName: '무명2' })];
-    expect(nextAnonymousName(list, '2026-11-15')).toBe('무명3');
-    expect(nextAnonymousName(list.slice(0, 1), '2026-11-15')).toBe('무명2');
+    const list = [don({ memberId: null, donorDisplayName: '무명#1' }), don({ memberId: null, donorDisplayName: '무명#2' })];
+    expect(nextAnonymousName(list, '2026-11-15')).toBe('무명#3');
+    expect(nextAnonymousName(list.slice(0, 1), '2026-11-15')).toBe('무명#2');
   });
 });
 
 describe('uniqueAnonymousName', () => {
   const list = [
-    don({ memberId: null, donorDisplayName: '무명1' }),
-    don({ memberId: null, donorDisplayName: '무명3' }),
+    don({ memberId: null, donorDisplayName: '무명#1' }),
+    don({ memberId: null, donorDisplayName: '무명3' }), // 예전 표기
     don({ memberId: null, donorDisplayName: '방문자-홍길동' }),
-    don({ memberId: 'm1', donorDisplayName: '무명5' }),
+    don({ memberId: 'm1', donorDisplayName: '무명#5' }),
   ];
   it('겹치는 자동 번호만 그날의 다음 번호로 바꾼다', () => {
-    expect(uniqueAnonymousName(list, '2026-11-15', '무명1')).toBe('무명4');
-    expect(uniqueAnonymousName(list, '2026-11-15', '무명2')).toBe('무명2'); // 안 겹치면 그대로
-    expect(uniqueAnonymousName(list, '2026-11-15', '무명5')).toBe('무명5'); // 등록 성도의 이름은 겹침 아님
+    expect(uniqueAnonymousName(list, '2026-11-15', '무명#1')).toBe('무명#4');
+    expect(uniqueAnonymousName(list, '2026-11-15', '무명#3')).toBe('무명#4'); // 예전 표기 무명3과 같은 번호
+    expect(uniqueAnonymousName(list, '2026-11-15', '무명#2')).toBe('무명#2'); // 안 겹치면 그대로
+    expect(uniqueAnonymousName(list, '2026-11-15', '무명#5')).toBe('무명#5'); // 등록 성도의 이름은 겹침 아님
     expect(uniqueAnonymousName(list, '2026-11-15', '방문자-홍길동')).toBe('방문자-홍길동'); // 직접 입력한 이름은 그대로
-    expect(uniqueAnonymousName(list, '2026-11-08', '무명1')).toBe('무명1'); // 다른 날짜
+    expect(uniqueAnonymousName(list, '2026-11-08', '무명#1')).toBe('무명#1'); // 다른 날짜
   });
 });
 
