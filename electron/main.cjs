@@ -56,7 +56,8 @@ log.transports.file.maxSize = 1024 * 1024;
 log.errorHandler.startCatching();
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  // codeCache: 사용자 정의 프로토콜은 기본으로 V8 코드 캐시가 꺼져 있어, 켜면 두 번째 실행부터 화면 코드를 다시 해석하지 않습니다.
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } },
 ]);
 
 if (!app.requestSingleInstanceLock()) {
@@ -311,6 +312,8 @@ if (!app.requestSingleInstanceLock()) {
       minHeight: 700,
       title: '청지기 장부',
       autoHideMenuBar: true,
+      // 화면이 그려지기 전 흰 창이 번쩍이지 않게 앱 바탕색(src/index.css --app-bg 기본값)으로 띄웁니다.
+      backgroundColor: '#f3f5f9',
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'),
         contextIsolation: true,

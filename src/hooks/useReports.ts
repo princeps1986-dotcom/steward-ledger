@@ -315,14 +315,14 @@ export function useWeeklyMatrix(f: ReportFilters, hidden: ReadonlySet<string> = 
 
 /** 종합 보고서에 노출할 내역(숨김 종류 제외)이 하나라도 있는지. 인쇄·PDF 저장 버튼의 활성 조건으로 씁니다. */
 export function useHasExportableData(f: ReportFilters, hidden: ReadonlySet<string> = NO_HIDDEN, includeInactive = true): boolean {
-  const types = useOfferingTypes();
-  const orderKey = useMemberOrderKey();
   const donations = useDonationsForSummary(f.donations, includeInactive);
   return useMemo(() => {
-    if (f.personRange) return buildWeeklyMatrix(withoutTypes(donations, hidden), typesWithout(types, hidden), f.personRange, orderKey).count > 0;
+    // 표(buildWeeklyMatrix)의 건수와 같은 조건: 기간 안이고 숨기지 않은 종류. 표를 한 번 더 만들지 않고 있는지만 봅니다.
+    const r = f.personRange;
+    if (r) return donations.some((d) => d.date >= r.start && d.date <= r.end && !hidden.has(d.offeringTypeId));
     for (const sums of f.monthSums?.values() ?? []) for (const [t, s] of sums) if (!hidden.has(t) && s.count > 0) return true;
     return false;
-  }, [donations, f.monthSums, f.personRange, types, orderKey, hidden]);
+  }, [donations, f.monthSums, f.personRange, hidden]);
 }
 
 /** 입력 시각(한국 시간). 복원 검사가 createdAt은 확인하지 않아, 없거나 읽을 수 없는 값은 빈 칸으로 둡니다. */

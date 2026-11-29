@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { AppProviders } from '../contexts/AppProviders';
 import type { Donation } from '../contexts/types';
 import { monthWrite, transact } from '../services/storage/storageService';
-import { REPORT_DELAY_MS, useReportFilters, useSummaryReport } from './useReports';
+import { REPORT_DELAY_MS, useHasExportableData, useReportFilters, useSummaryReport, type ReportFilters } from './useReports';
 
 describe('useSummaryReport', () => {
   it('종류 목록에 없는 종류의 헌금도 (삭제된 종류) 줄로 보여 줘서 줄 합계가 총합과 맞는다', async () => {
@@ -24,5 +24,15 @@ describe('useSummaryReport', () => {
     const gone = result.current.r.rows.find((row) => row.id === 'gone');
     expect(gone?.name).toBe('(삭제된 종류)');
     expect(result.current.r.rows.reduce((s, row) => s + row.total, 0)).toBe(result.current.r.total);
+  });
+});
+
+describe('useHasExportableData', () => {
+  it('주별은 기간 안에 숨기지 않은 종류의 내역이 있을 때만 인쇄할 수 있다', () => {
+    const don = (id: string, date: string, offeringTypeId: string) => ({ id, date, memberId: null, donorDisplayName: '무명#1', offeringTypeId, amount: 1000, createdAt: 'c' }) as Donation;
+    const f = { donations: [don('a', '2026-11-22', 't1'), don('b', '2026-11-30', 't2')], personRange: { start: '2026-11-22', end: '2026-11-28' } } as unknown as ReportFilters;
+    const has = (hidden: Set<string>) => renderHook(() => useHasExportableData(f, hidden), { wrapper: AppProviders }).result.current;
+    expect(has(new Set())).toBe(true);
+    expect(has(new Set(['t1']))).toBe(false); // 남은 t2 내역은 기간 밖
   });
 });
