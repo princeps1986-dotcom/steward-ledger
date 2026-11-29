@@ -77,7 +77,7 @@ export async function startOver(api: DesktopApi, role: Role | null | undefined, 
         await setDataKey(null);
         if (opens) return refuse('데이터 열쇠가 정상이라 지우지 않습니다. 앱을 다시 시작해 보세요.');
       } else {
-        if (cur.code !== 'DATA_KEY_UNREADABLE') return refuse('데이터 열쇠가 정상이라 지우지 않습니다. 앱을 다시 시작해 보세요.');
+        if (cur.code !== 'DATA_KEY_UNREADABLE') return refuse(cur.error);
         const rep = await api.dataKeyReplace();
         if ('error' in rep) return refuse(rep.error);
       }

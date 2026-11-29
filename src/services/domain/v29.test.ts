@@ -32,4 +32,10 @@ describe('duplicateNames / nameDisambiguator', () => {
     const withInactive = [m('a', '박민수'), m('b', '박민수', { isActive: false })];
     expect(duplicateNames(withInactive).has('박민수')).toBe(true);
   });
+  it('treats names that differ only by spaces as the same name (same rule as search and import)', () => {
+    const spaced = [m('a', '김철수', { phoneLast4: '1234' }), m('b', '김 철수', { phoneLast4: '5678' })];
+    const d = duplicateNames(spaced);
+    expect(nameDisambiguator(spaced[0], d)).toBe('1234');
+    expect(nameDisambiguator(spaced[1], d)).toBe('5678');
+  });
 });

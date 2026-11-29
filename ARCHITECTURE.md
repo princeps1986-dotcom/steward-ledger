@@ -77,7 +77,7 @@ src/
 ├── main.tsx            시작: 저장소 열기 → 화면 렌더 (실패 시 오류 안내)
 ├── App.tsx             메뉴, 페이지 전환
 ├── contexts/           [상태] 데이터 보관과 변경
-│   ├── DonationContext.tsx   헌금: 달 단위 메모리 모델, 저장·수정·삭제·복구하기
+│   ├── DonationContext.tsx   헌금: 달 단위 메모리 모델, 저장·수정·삭제·저장 취소
 │   ├── MemberContext.tsx / OfferingTypeContext.tsx / SettingsContext.tsx
 │   ├── AppProviders.tsx      위 컨텍스트를 한 번에 묶음
 │   └── types.ts              데이터 모델·앱 버전·스키마 버전
@@ -139,7 +139,7 @@ interface AuditLog {          // 수정·삭제 이력
   id: string; targetId: string;
   action: 'UPDATE' | 'DELETE';
   beforeSnapshot: Donation; afterSnapshot: Donation | null;
-  reason: string;             // 필수(합산·복구하기는 자동 기입)
+  reason: string;             // 필수(합산·저장 취소는 자동 기입)
   timestamp: string;
 }
 
@@ -167,7 +167,7 @@ interface BackupEnvelope {    // 백업 파일
 | :--- | :--- |
 | `members`, `offering_types`, `settings` | 성도 / 헌금 종류 / 설정 |
 | (테이블 `donations`) | **한 건이 한 행**인 헌금. 기본키 `[date, id]`, 색인 `memberId`·`offeringTypeId`·`[date+memberId+offeringTypeId]`. 쓰기 목록(`Write`)의 `donations_YYYY-MM` 키는 '그 달의 행이 바뀐다'는 표시일 뿐 값은 저장되지 않음 |
-| (테이블 `audits`, v2) | **한 건이 한 행**인 수정·삭제 이력. 기본키 자동 증가 `seq`(기록 순서), 색인 `year`. `audit_logs_YYYY` 키는 '그 해의 이력'을 가리키는 이름이며 `getItem`이 그 해 행을 배열로 모아 돌려줌. 쓰기는 `auditAppend`(행만 덧붙임; 저장·수정·삭제·복구하기) 또는 값 교체(그 해 전체; 복원·초기화·시연) |
+| (테이블 `audits`, v2) | **한 건이 한 행**인 수정·삭제 이력. 기본키 자동 증가 `seq`(기록 순서), 색인 `year`. `audit_logs_YYYY` 키는 '그 해의 이력'을 가리키는 이름이며 `getItem`이 그 해 행을 배열로 모아 돌려줌. 쓰기는 `auditAppend`(행만 덧붙임; 저장·수정·삭제·저장 취소) 또는 값 교체(그 해 전체; 복원·초기화·시연) |
 | (암호화) | PC앱은 `donations`의 금액·표기명·메모, `audits`의 사유·변경 전후·작업자, `members` 값을 `enc`(IV 12바이트 + AES-256-GCM, 행 id를 인증 데이터로 묶음)에 담는다. 색인 칸(날짜·id·memberId·종류)은 평문. 읽기·쓰기는 `storageService`에서만 잠그고 풀며, 트랜잭션 안 비동기 암호화는 `Dexie.waitFor`로 기다린다. 열쇠가 없는 브라우저(시연)는 평문 |
 | `settings.lockedYears` | 잠긴(마감한) 연도 목록. `transact`가 기본으로 그 연도의 헌금 쓰기를 거절(복원·초기화·시연만 `ignoreYearLocks`로 건너뜀) |
 | `meta_encrypted` | 기존 평문 데이터를 암호화로 옮기는 일을 끝냈다는 표식(중단되면 남은 달부터 이어함, 백업 대상 아님) |
@@ -220,10 +220,10 @@ interface BackupEnvelope {    // 백업 파일
 | 읽는 도중 복원·초기화(`reloadAll`) | `generation`이 바뀌면 읽은 결과를 버린다 |
 | 읽기 실패 | 빈 결과로 굳히지 않고 다음 요청 때 다시 읽는다. 보고서 합계 읽기가 실패하면 안내를 보여 주고 인쇄·PDF를 막는다(8.1) |
 | 연도 목록을 여러 번 새로 읽음 | `refreshYears` 토큰으로 마지막 요청만 반영한다 |
-| 저장 후 [수정]으로 달이 바뀐 내역을 복구하기 | 저장한 달을 먼저 읽고, 못 찾은 내역만 나머지 달에서 찾는다 |
+| 저장 후 [수정]으로 달이 바뀐 내역의 저장 취소 | 저장한 달을 먼저 읽고, 못 찾은 내역만 나머지 달에서 찾는다 |
 
 ### 7.4 연타 방지
-React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못합니다. `hooks/exclusive.ts`의 `createExclusive(ref)`가 **진행 중에 들어온 호출을 즉시 무시**하고 끝나면(실패해도) 풀립니다. 헌금 저장(Enter·Ctrl+Enter·[저장]·큰 금액/중복 확인창)과 복구하기, 성도 등록·수정 폼에 적용합니다.
+React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못합니다. `hooks/exclusive.ts`의 `createExclusive(ref)`가 **진행 중에 들어온 호출을 즉시 무시**하고 끝나면(실패해도) 풀립니다. 헌금 저장(Enter·Ctrl+Enter·[저장]·큰 금액/중복 확인창)과 저장 취소, 성도 등록·수정 폼에 적용합니다.
 
 ## 8. 보고서
 
@@ -261,7 +261,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 * **고정 셀:** 합계 행은 `sticky bottom-0`, 머리글 `top-0`, 번호·성도명 열 `left-0/left-10`. `border-collapse` 때문에 사라지는 윗선은 그림자(`shadow`)로 대신 그립니다.
 
 ### 8.4 수정·삭제 이력 범위
-(헌금 수정창 `useDonationEditor`는 날짜·종류·금액·메모만 바꾸며 `memberId`·`donorDisplayName`·묶음 스냅샷은 원본을 그대로 유지합니다. 날짜 칸은 `DatePicker`의 `pickOnly`라 달력으로만 선택하고, 성도·표기명은 읽기 전용 칸(`donorLabel`)으로만 보여 줍니다. 종류 선택 목록(`typeOptions`)은 활성 종류만이며, 현재 종류가 비활성이면 `disabled` 옵션으로만 함께 보여 줍니다.)
+(헌금 수정창 `useDonationEditor`는 날짜·종류·금액·메모만 바꾸며 `memberId`·`donorDisplayName`·묶음 스냅샷은 원본을 그대로 유지합니다. 날짜 칸은 다른 날짜 칸처럼 달력으로만 선택하고, 성도·표기명은 읽기 전용 칸(`donorLabel`)으로만 보여 줍니다. 종류 선택 목록(`typeOptions`)은 활성 종류만이며, 현재 종류가 비활성이면 `disabled` 옵션으로만 함께 보여 줍니다.)
 
 `auditLogsForPeriod`가 변경 전·후 날짜 중 하나라도 기간에 속하면 포함합니다(연도를 옮긴 수정은 두 보고서 모두에 나옴). 이력은 새 연도의 장부에 기록되므로 모든 연도의 이력을 불러온 뒤 거릅니다.
 
@@ -286,12 +286,12 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 | 기능 | 함수 | 설명 |
 | :--- | :--- | :--- |
-| 만들기 | `collectPayload(years?)`, `createBackupJson`, `createBackupBlob(years?)`, `downloadBackup(prefix, years?)` | 선택 연도의 월 키를 연도별로 합쳐 담고 체크섬을 붙인다. 성도·종류는 항상 전부. |
+| 만들기 | `backupLines(years?)`, `streamBackup`·`desktopSink`, `createBackupBlob(years?)`, `saveBackupFile(prefix, years?, onProgress?, password?)` | 선택 연도의 헌금을 한 달치씩 줄로 만들고 끝 줄에 체크섬을 붙인다. 성도·종류는 항상 전부. |
 | 검사 | `validation.parseAndValidateBackup` | SHA-256 체크섬과 형식 검증, 이전 스키마(v1→v2) 자동 변환 |
 | 복원 | `streamRestore.restoreFromFile(file, scan, years, overwrite?, full?)` | 줄 단위 백업을 달마다 저장. 예전 한 덩어리 JSON도 검사 후 `payloadBackup`으로 줄 단위처럼 감싸 같은 함수로 복원(복원 규칙은 한 곳) |
 | 전체 교체 | `replaceAllData(payload)` | 시연 데이터·초기화용(단일 트랜잭션, 큰 데이터에는 한도 있음) |
 | 초기화 | `resetAllData()` | 빈 성도·내역·이력 + 새 id의 기본 헌금 종류로 교체(설정 유지) |
-| 자동 백업 | `autoBackupService` | 종료 시 변경이 있으면 전체 백업을 **줄 단위 JSON(v3, `ndjson`)**으로 만들어 저장, 최근 10개와 최근 6개월의 달마다 마지막 것 보관(`backupsToPrune`). 렌더러가 `backupLines()`로 한 달치씩 만들어 `autoBackupWrite`로 보내면 main이 SHA-256을 이어 계산하며 gzip한 뒤 암호화해(`backup_….slbk`) 바로 쓰고 마지막 줄에 해시를 붙임(메모리가 데이터 크기와 무관). 복원 화면은 `DecompressionStream`으로 `.gz`를 읽고 `parseNdjson`이 끝 줄 해시를 확인. 웹 브라우저의 직접 백업은 `createBackupBlob`이 달마다 만든 줄을 Blob으로 이어 붙이고 끝 줄에 해시를 붙인 줄 단위 파일로 내려받음 |
+| 자동 백업 | `autoBackupService` | 종료 시 변경이 있으면 전체 백업을 **줄 단위 JSON(v3, `ndjson`)**으로 만들어 저장, 최근 10개와 최근 6개월의 달마다 마지막 것 보관(`backupsToPrune`). 렌더러가 `backupLines()`로 한 달치씩 만들어 `backupWrite`로 보내면 main이 SHA-256을 이어 계산하며 gzip한 뒤 암호화해(`backup_….slbk`) 바로 쓰고 마지막 줄에 해시를 붙임(메모리가 데이터 크기와 무관). 복원은 `streamRestore`의 `readFileLines`가 `.gz`를 `DecompressionStream`으로 풀어 한 줄씩 읽고 `scanBackupFile`이 끝 줄 해시를 확인(데스크톱 `.slbk`는 main이 복호화하며 이미 확인). 웹 브라우저의 직접 백업은 `createBackupBlob`이 달마다 만든 줄을 Blob으로 이어 붙이고 끝 줄에 해시를 붙인 줄 단위 파일로 내려받음 |
 
 ### 10.1 연도 복원(YEARS)과 다른 PC 백업 병합
 한 트랜잭션에서 ① 선택 연도의 기존 월 키·이력 키를 지우고 ② 백업 내용을 월별로 쓰고 ③ 성도·종류를 **현재 데이터와 대응**시킵니다. 대응 규칙(`mergeRules.planMerge`)은 다음과 같습니다.
@@ -306,7 +306,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 대응된 백업 id는 `remapDonations`/`remapAudits`로 **현재 id로 바꿔** 헌금·이력(스냅샷 포함)에 쓰므로 중복 없이 올바른 성도·종류에 연결됩니다. 새로 추가되는 성도의 합산 묶음이 대응된 성도를 가리키면 현재 id로 바꿉니다. `planFor`가 복원 창에 연결·추가·동명이인 가능 수를 미리 보여 줍니다.
 
 ### 10.2 원칙
-* 전체 초기화는 자동 백업을 하지 않습니다(예전의 긴급 백업 `emergency_before_reset_*`은 없어졌고, 이미 만든 그 파일은 지우지 않고 남겨 둡니다). 확인창이 마지막 전체 백업 시각을 보여 주고 필요하면 사용자가 먼저 직접 백업합니다. 시연 데이터는 데이터가 없을 때만 만들 수 있어 백업하지 않습니다. 직접 백업·복원이 진행되는 동안에는 `backupBusy`가 잠금을 잡아 자동 백업(주기·종료)이 건너뛰며(main은 백업 세션을 하나만 두어 겹치면 진행 중이던 쪽이 취소됨), 복원 중에는 화면을 `RestoringOverlay`로 덮고 헌금 저장·수정·삭제·복구하기도 막습니다. 복원이 중간에 끊겨 '복원 중' 표시(`meta_restore_in_progress`)가 남아 있으면 종료·주기 자동 백업을 만들지 않습니다(반쪽 데이터가 [전체 복원]이 쓰는 최신 종료 백업이 되거나, 좋은 백업이 보관 개수에 밀려 지워지지 않게). 같은 백업으로 다시 복원하면 표시가 지워지고 자동 백업이 다시 돕니다. 연도 복원은 자동 백업 없이, 확인 창에서 “선택한 연도”만 바뀐다는 점을 강조하며 사용자가 필요하면 먼저 직접 백업합니다. 백업 저장은 확인 창에서 연도를 선택하게 합니다.
+* 전체 초기화는 자동 백업을 하지 않습니다(예전의 긴급 백업 `emergency_before_reset_*`은 없어졌고, 이미 만든 그 파일은 지우지 않고 남겨 둡니다). 확인창이 마지막 전체 백업 시각을 보여 주고 필요하면 사용자가 먼저 직접 백업합니다. 시연 데이터는 데이터가 없을 때만 만들 수 있어 백업하지 않습니다. 직접 백업·복원이 진행되는 동안에는 `backupBusy`가 잠금을 잡아 자동 백업(주기·종료)이 건너뛰며(main은 백업 세션을 하나만 두어 겹치면 진행 중이던 쪽이 취소됨), 복원 중에는 화면을 `RestoringOverlay`로 덮고 헌금 저장·수정·삭제·저장 취소도 막습니다. 복원이 중간에 끊겨 '복원 중' 표시(`meta_restore_in_progress`)가 남아 있으면 종료·주기 자동 백업을 만들지 않습니다(반쪽 데이터가 [전체 복원]이 쓰는 최신 종료 백업이 되거나, 좋은 백업이 보관 개수에 밀려 지워지지 않게). 같은 백업으로 다시 복원하면 표시가 지워지고 자동 백업이 다시 돕니다. 연도 복원은 자동 백업 없이, 확인 창에서 “선택한 연도”만 바뀐다는 점을 강조하며 사용자가 필요하면 먼저 직접 백업합니다. 백업 저장은 확인 창에서 연도를 선택하게 합니다.
 * **전체 초기화 비활성:** 시연 데이터가 있거나, 성도·헌금 내역이 없고 헌금 종류도 기본값(`DEFAULT_OFFERING_TYPES`) 그대로이면 단추·핸들러(`hasData`) 모두 막습니다. **시연 제거 비활성:** 만드는 동안은 단추·핸들러·`removeDemoData` 세 곳에서 막습니다.
 * **정렬 비교:** `services/domain/compare.ts`의 공유 `Intl.Collator`(`compareKo`·`compareKoNumeric`)와 고정 형식 문자열용 `compareFixed`를 씁니다(`localeCompare`를 매번 부르지 않음). 성도 정보 검색어는 `useDeferredValue`로 입력 반응을 우선합니다.
 * 복원은 화면에서 연도 하나씩 선택하는 방식을 유지합니다. Dexie 트랜잭션에서는 값이 키마다 따로라 그 한도 문제는 없습니다.
@@ -348,20 +348,20 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 ## 11. 입력 화면 설계
 
 * **저장 흐름:** `requestSave` → 검증(`buildDrafts`) → 큰 금액 확인 → 중복 확인(`findDuplicates`) → `saveBatch`. 전체가 `exclusive`로 감싸여 연타에 안전합니다.
-* **복구하기:** `SaveBatch { createdIds, mergedBefore, lines }`를 메모리에 최대 10개 보관. `undoLast`는 생성분 삭제 + 합산 전 스냅샷 복원을 한 트랜잭션으로 하며 사유 “입력 직후 복구하기”를 기록합니다. Ctrl+Z는 입력 칸이 모두 비어 있을 때만 가로챕니다.
+* **저장 취소:** `SaveBatch { createdIds, mergedBefore, lines }`를 메모리에 최대 10개 보관. `undoLast`는 생성분 삭제 + 합산 전 스냅샷 복원을 한 트랜잭션으로 하며 사유 “입력 직후 저장 취소”를 기록합니다. Ctrl+Z는 입력 칸이 모두 비어 있을 때만 가로챕니다.
 * **최근 입력:** `useHistoryItems`가 저장 묶음의 id로 **현재 값**을 찾아 줄을 만들어(수정·월 이동 반영) 못 찾으면 저장 당시 내용을 읽기 전용으로 보입니다. [수정]은 보고서와 같은 `useDonationEditor`(사유 필수)를 씁니다.
-* **무명 번호:** 선택일의 `무명#N`(예전 표기 `무명N` 포함) 최댓값 + 1(`nextAnonymousName`). 카운터를 저장하지 않으므로 삭제·복구하기·날짜 변경과 항상 맞습니다. 문자열만 구독해 번호가 바뀔 때만 다시 그립니다.
+* **무명 번호:** 선택일의 `무명#N`(예전 표기 `무명N` 포함) 최댓값 + 1(`nextAnonymousName`). 카운터를 저장하지 않으므로 삭제·저장 취소·날짜 변경과 항상 맞습니다. 문자열만 구독해 번호가 바뀔 때만 다시 그립니다.
 * **금액:** `parseAmount`(쉼표 제거 후 안전 정수·양수), `addQuickAmount`(15자리 초과 시 무시), `amountToKorean`(표시 전용).
 * **단축키:** 전역 keydown에서 처리하되 열린 대화상자(`[role=dialog][data-state=open]`)가 있으면 무시합니다. 한글 조합 중 Enter(`isComposing`)는 무시하고, 금액 단추는 `tabIndex={-1}` + `onMouseDown preventDefault`로 포커스를 유지합니다. 진입 시에는 어느 칸에도 포커스를 두지 않습니다.
 * **처음 사용 안내:** `isFirstRun = members.length === 0`이면 `FirstRunGuide`가 맨 위에 렌더되며, `App`이 넘기는 `onNavigate`(`useAppNav.setPage`)로 해당 메뉴로 이동합니다.
 * **브라우저 안내:** `desktop()`이 없으면(데스크톱 앱이 아닌 브라우저·모바일) 입력 카드 위에 빨간 시연용 안내를 그립니다.
-* **현금 계수:** 선택일 합계는 파생 값(`dailyTotals`)을 구독하는 별도 컴포넌트가 계산해 입력 칸 변경에는 다시 그리지 않습니다. 계수 금액은 컴포넌트 로컬 상태입니다.
+* **현금 계수:** 선택일 합계는 `useDailyTotals(date)`를 쓰는 별도 컴포넌트(`DailyTotalsBar`)가 계산해 입력 칸 변경에는 다시 그리지 않습니다. 계수 금액은 컴포넌트 로컬 상태입니다.
 
 ## 12. 인쇄, 테마, 달력
 
 * **인쇄:** `@page { size: A4 landscape; margin: 0 }`로 브라우저 머리글·바닥글이 들어갈 자리를 없애고, 실제 여백은 `main`의 `print:p-[12mm]`와 표의 `thead/tfoot` 간격 행(5mm, 쪽마다 반복)으로 줍니다. 표는 9.5pt·낮은 행 높이로 한 쪽에 약 34행. `print-color-adjust: exact`로 배경이 인쇄됩니다. `PrintHeader`가 한 줄 머리글(제목·요약·출력일시)을 그리며 출력일시는 `beforeprint`에서 갱신합니다. 실제 쪽 나눔과 프린터 여백은 인쇄해서 확인해야 합니다.
 * **테마:** Tailwind 4가 색을 `var(--color-*)`로 컴파일하므로 `index.css`가 `:root[data-theme]`별로 변수만 덮어씁니다(컴포넌트 수정 없음). 화면 테마 변수는 `@media screen`에만 있어 인쇄에는 영향이 없고, 인쇄 색은 `data-print-theme`의 8개 변수로만 정해집니다. 마지막 테마는 `localStorage`에 기록해 `main.tsx`가 렌더 전에 먼저 적용하므로 색이 깜빡이지 않습니다.
-* **달력:** 일요일 시작 6주(42칸) 고정 그리드, 일요일 빨간색. 입력 칸은 숫자만 받아 `YYYY-MM-DD`로 정리합니다. `pickOnly`는 읽기 전용으로 달력으로만 선택하게 합니다(헌금 입력 날짜). 달력은 어디서든 입력 칸 아래에 **겹쳐(absolute) 띄워 창 높이를 늘리지 않고 아래 내용을 덮습니다.** Radix `Dialog` 안에서는 내용 영역의 `overflow-y-auto`가 팝업을 잘라내므로, 달력을 쓰는 짧은 창(헌금 수정, 성도 등록·수정, 빠른 등록)은 `Modal`의 `overflowVisible`로 잘림을 풀어 줍니다(포털로 빼면 포커스 트랩·바깥 클릭 감지와 충돌하기 때문).
+* **달력:** 일요일 시작 6주(42칸) 고정 그리드, 일요일 빨간색. 날짜 칸은 모두 읽기 전용이라 달력으로만 선택합니다(잘못된 날짜를 칠 수 없게). 달력은 어디서든 입력 칸 아래에 **겹쳐(absolute) 띄워 창 높이를 늘리지 않고 아래 내용을 덮습니다.** Radix `Dialog` 안에서는 내용 영역의 `overflow-y-auto`가 팝업을 잘라내므로, 달력을 쓰는 짧은 창(헌금 수정, 성도 등록·수정, 빠른 등록)은 `Modal`의 `overflowVisible`로 잘림을 풀어 줍니다(포털로 빼면 포커스 트랩·바깥 클릭 감지와 충돌하기 때문).
 * **어두운 테마(`data-theme="DARK"`):** 같은 방식으로 `--color-gray-*`를 **뒤집은** 값, `--color-white`(= `bg-white` 표면색)를 어두운 색, 파랑·빨강·초록·황색 계열을 어두운 바탕에서 읽히는 값으로 덮어쓰고 `color-scheme: dark`로 입력 칸·스크롤바도 어둡게 합니다. `--color-white`가 `text-white`에도 쓰이므로 색 단추(`.btn-primary`, `.btn-danger`)와 `.text-white`는 글자를 흰색으로 고정하고 hover 색은 따로 지정합니다. 화면 전용(`@media screen`)이라 인쇄는 밝은 팔레트와 `data-print-theme`를 그대로 씁니다. 그래서 `PrintTheme`에는 `DARK`가 없습니다.
 * **저장 성공 효과:** `useDonationInput.savedSeq`가 저장 성공마다 1씩 올라가고, `Notice`(`success`)와 `DailyTotalsBar`(`flashKey`)가 `key`가 바뀌어 `pop-in`·`flash-save` CSS 애니메이션을 다시 재생합니다. `prefers-reduced-motion`이면 애니메이션을 끕니다.
 * **표 행 강조:** `.rpt-table tbody tr:not(.rpt-total-row):hover > td`와 `.row-hover:hover`(가상 목록)가 `--color-blue-50`을 칠합니다(화면 전용, 고정 열 셀도 같은 색).
@@ -406,7 +406,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | 문제(변경 전) | 원인 | 조치 | 결과 |
 | :--- | :--- | :--- | :--- |
 | 저장 시 연도 전체를 다시 씀 | 연도 단위 키 | **월 단위 키** | 저장 45ms → 3ms (연 1.4만 건) |
-| 복구하기 1.5초 | 모든 달을 읽음 | 저장한 달 먼저 | 0.06초 |
+| 저장 취소 1.5초 | 모든 달을 읽음 | 저장한 달 먼저 | 0.06초 |
 | 주·월 이동 0.9초 | 1,000행 전체 렌더 | 가상 스크롤 + 행 높이 측정 | 0.25초 |
 | 연 단위 전체 입력 내역 4초 | 18만 건 정렬·행 생성 | 문자열 비교, 보이는 행만 계산 | 0.06초 |
 | 메모리 70MB, 연도가 계속 쌓임(200MB+) | 연도 배열을 해제하지 않음 | 달 단위 + 메모리 건수 예산(7.2) | 입력 화면 35~40MB, 5개 연도 열어도 210~230MB |
@@ -415,14 +415,14 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 16. 테스트
 
-`npm test` (Vitest, 38개 파일, 224건 — 2026-11-20 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`.
+`npm test` (Vitest, 71개 파일, 562건 — 2026-11-30 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`.
 
 | 영역 | 파일 | 검증 |
 | :--- | :--- | :--- |
 | 순수 규칙 | `domain/*.test.ts` | 금액·검색·묶음·정렬·월 캐시·월별 행렬 = 주별 합 |
 | 저장소 | `storage/monthly.test.ts`, `donationsTable.test.ts`, `storageErrors.test.ts` | 행 단위 쓰기·롤백, 색인 중복 검사, 연도 백업·복원 왕복, 저장소 오류 안내 |
 | 백업 | `backup/mergeRules.test.ts`, `testData.test.ts` | 병합 규칙·id 다시 연결, 시험 데이터 무결성 |
-| 화면 상태 | `contexts/DonationContext.test.tsx` | 달 배열 교체·유지, 읽기 경합 재조회, `reloadAll` 무효화, 읽기 실패 재시도, 월·연도 이동 수정과 이력, 이동한 내역 복구하기, 연도 퇴출(건수 예산·사용 중 유지), 연도 목록 갱신 |
+| 화면 상태 | `contexts/DonationContext.test.tsx` | 달 배열 교체·유지, 읽기 경합 재조회, `reloadAll` 무효화, 읽기 실패 재시도, 월·연도 이동 수정과 이력, 이동한 내역 저장 취소, 연도 퇴출(건수 예산·사용 중 유지), 연도 목록 갱신 |
 | 연타 방지 | `hooks/exclusive.test.ts` | 진행 중 호출 무시, 실패 후 해제 |
 | 백업 | `backup/autoBackupService.test.ts`, `backup/backupCrypto.test.ts`, `backupVerify.test.ts`, `dataPaths.test.ts`, `pcKey.test.ts` | 주기 백업(변경 표시 처리·실패 복구), 스트리밍 줄 = 스냅샷, 달을 넘는 이동 시 재시도, 직접 백업 세션, 백업 파일 검증(변조·잘림), 암호화 왕복·틀린 암호·다른 PC·조각 변조/순서/잘림, 백업 폴더 허용, PC 키(처음 만들기·재사용·읽기 실패·풀 수 없는 키 .old·다시 잠그기 실패) |
 | 오류 복구 | `shared/ErrorBoundary.test.tsx`, `monthly.test.ts` | 화면 오류 안내와 다시 시도, 트랜잭션 전체 취소·같은 키 마지막 쓰기 우선 |
@@ -435,12 +435,12 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 * 날짜 형식이 깨진 옛 데이터는 월별 이전에서 제외될 수 있다.
 * 메모리에서 내려간 연도의 내역은 “최근 입력” 줄에서 저장 당시 내용(읽기 전용)으로 표시된다.
-* 새로 저장한 내역을 복구하면 생성 기록이 없는데도 이력에 `DELETE(입력 직후 복구하기)`가 남는다.
+* 새로 저장한 내역을 복구하면 생성 기록이 없는데도 이력에 `DELETE(입력 직후 저장 취소)`가 남는다.
 * 복원은 설정을 포함하지 않는다. 오래된 백업을 복원하면 그 뒤에 추가된 금액 단추 등은 헌금 종류 화면에서 다시 추가해야 한다.
 * 이름만 같고 연락처가 없는 성도는 다른 PC 백업 병합 때 새 성도로 추가된다(복원 창이 안내).
 * **갑작스러운 정전·강제 종료:** IndexedDB 트랜잭션 덕분에 여러 키에 걸친 작업이 일부만 반영된 채 남지 않습니다. 다만 운영체제가 아직 디스크에 쓰지 않은 **마지막 몇 초의 저장은 사라질 수 있습니다**(IndexedDB의 일반적인 쓰기 보장 수준). 자동 백업은 앱을 정상 종료할 때만 만들어지므로 정전 직전까지의 변경은 백업에 없을 수 있습니다.
 * **이전 설치본으로 복구하기 불가:** 데이터베이스 버전이 올라간 뒤에는, 한 번 실행한 데이터를 그 이전 설치본으로 열 수 없습니다. 복구해야 하면 먼저 백업 파일을 만들고, 이전 설치본에서 복원하세요.
-* 매우 큰 데이터(수십만 건 이상)에서는 종료 시 백업이 오래 걸려 종료 안내가 길게 보입니다(8초 후 건너뛰기 가능, 상한 5분).
+* 매우 큰 데이터(수십만 건 이상)에서는 종료 시 백업이 오래 걸려 종료 안내가 길게 보입니다(5초 후 건너뛰기 가능, 상한 5분).
 * 자동 백업 폴더를 OneDrive가 동기화하는 문서 폴더나 USB·네트워크 드라이브로 두면 쓰기가 느리거나 실패할 수 있습니다(실패하면 종료 전에 묻습니다). 데이터 폴더는 Windows 계정별이므로 다른 계정으로 로그인하면 비어 있습니다.
 * **로그인이 필요합니다:** 앱을 켤 때마다 인터넷과 구글 로그인이 필요해, 장애가 있으면 앱을 열 수 없습니다(수동 백업 파일을 따로 보관). OAuth 클라이언트 ID는 git에 올리지 않는 `electron/authConfig.local.cjs`(템플릿 `authConfig.cjs`를 덮어씀)에 넣어야 하며 없으면 로그인할 수 없습니다.
 * **열쇠 소실:** Windows 계정 비밀번호 재설정·프로필 손상·재설치로 DPAPI 열쇠를 풀 수 없으면 PC 키로 잠근 자동 백업도 열 수 없습니다. 사용자가 암호를 정한 수동 백업이 유일한 복구 수단입니다.

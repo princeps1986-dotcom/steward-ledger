@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createContext, useContextSelector } from 'use-context-selector';
 import { newId } from '../services/domain/ids';
+import { compact } from '../services/import/memberImportService';
 import { DEFAULT_OFFERING_TYPES, type OfferingTypeDraft } from '../services/domain/offeringDefaults';
 import { isNotAllowed } from '../services/auth/access';
 import { countDonationsOfType, getItem, KEYS, transact } from '../services/storage/storageService';
@@ -69,7 +70,10 @@ export function OfferingTypeProvider({ children }: { children: ReactNode }) {
     if (!name) return '헌금 명칭을 입력하세요.';
     const { result } = await transact<{ error: string | null; list: OfferingType[] }>(async (read) => {
       const latest = (await read<OfferingType[]>(KEYS.offeringTypes)) ?? [];
-      if (latest.some((t) => t.name === name && t.id !== id)) return { writes: [], result: { error: '같은 이름의 헌금 종류가 있습니다.', list: latest } };
+      // 불러오기·백업 합치기처럼 띄어쓰기를 빼고 비교합니다('주일 헌금'과 '주일헌금'은 같은 종류).
+      // 이름을 그대로 두는 수정은 확인하지 않습니다: 예전에 띄어쓰기만 다르게 만든 종류도 고치고 끌 수 있게.
+      const sameAsBefore = !!id && compact(latest.find((t) => t.id === id)?.name ?? '') === compact(name);
+      if (!sameAsBefore && latest.some((t) => compact(t.name) === compact(name) && t.id !== id)) return { writes: [], result: { error: '같은 이름의 헌금 종류가 있습니다.', list: latest } };
       const clean: OfferingTypeDraft = {
         ...draft,
         name,

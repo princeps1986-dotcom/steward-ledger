@@ -131,9 +131,11 @@ export function applyMemberSave(members: Member[], draft: MemberDraft, editingId
     }
     m.isFamilyHead = true;
   } else if (!draft.isFamilyHead && m.isFamilyHead) {
-    const others = list.filter((o) => o.id !== m.id && o.isActive && o.familyGroupId && o.familyGroupId === m.familyGroupId);
+    // 비활성 구성원도 셉니다: 해제하면 그 구성원이 대표자 없는 묶음에 남기 때문입니다.
+    const others = list.filter((o) => o.id !== m.id && o.familyGroupId && o.familyGroupId === m.familyGroupId);
     if (others.length > 0) {
-      return { ok: false, error: '구성원이 있는 대표자는 해제할 수 없습니다. 다른 구성원을 대표자로 지정하세요.' };
+      const hint = others.every((o) => !o.isActive) ? ' 남은 구성원은 비활성 성도입니다. [비활성 성도 포함]을 켜면 보입니다.' : '';
+      return { ok: false, error: `구성원이 있는 대표자는 해제할 수 없습니다. 다른 구성원을 대표자로 지정하세요.${hint}` };
     }
     m.isFamilyHead = false;
     m.familyGroupId = head ? ensureHeadGroup() : undefined;

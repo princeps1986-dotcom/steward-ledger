@@ -1,21 +1,22 @@
 import type { Member } from '../../contexts/types';
 import { normalizePosition } from './positions';
 import { compareKo } from './compare';
+import { compact } from '../import/memberImportService';
 
 /** 자동 완성. 연락처 뒷4자리로도 찾을 수 있습니다. */
 export function matchMember(m: Member, query: string): boolean {
-  const q = query.replace(/\s/g, '');
+  const q = compact(query);
   if (q === '') return false;
   if (/^\d{2,4}$/.test(q) && m.phoneLast4?.includes(q)) return true;
   return compactName(m).includes(q);
 }
 
 /** 띄어쓰기를 뺀 이름. 검색어도 띄어쓰기를 빼므로 'John Smith'·'김 철수' 같은 이름도 찾도록 양쪽을 맞춥니다. */
-export const compactName = (m: Member): string => m.name.replace(/\s/g, '');
+export const compactName = (m: Member): string => compact(m.name);
 
 /** includeInactive: 비활성 성도도 찾습니다(과거 내역 조회용). */
 export function searchMembers(members: Member[], query: string, limit = 20, includeInactive = false): Member[] {
-  const q = query.replace(/\s/g, '');
+  const q = compact(query);
   return members
     .filter((m) => (includeInactive || m.isActive) && matchMember(m, query))
     .sort((a, b) => {

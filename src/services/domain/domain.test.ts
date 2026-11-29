@@ -146,6 +146,11 @@ describe('memberRules', () => {
     expect(r.ok).toBe(false);
     expect(canDeactivate([head, wife], head)).not.toBeNull();
     expect(canDeactivate([head, wife], wife)).toBeNull();
+    // 비활성 구성원만 남아도 해제를 막습니다(대표자 없는 묶음이 생기지 않게).
+    const inactive = applyMemberSave([head, { ...wife, isActive: false }], { ...EMPTY_MEMBER_DRAFT, name: '김철수', isFamilyHead: false }, 'h');
+    expect(inactive.ok).toBe(false);
+    expect(!inactive.ok && inactive.error).toContain('[비활성 성도 포함]');
+    expect(!r.ok && r.error).not.toContain('비활성');
   });
 
   it('copies only the members it changes and never mutates the input', () => {
