@@ -29,3 +29,5 @@ coverage/
 Thumbs.db
 desktop.ini
 *.swp
+# 편집기 개인 설정
+.idea/

@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from 'vite';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
@@ -30,4 +31,4 @@ export default defineConfig({
   optimizeDeps: { include: ['papaparse'] },
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 2000 },
   test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'] },
-} as never);
+});
