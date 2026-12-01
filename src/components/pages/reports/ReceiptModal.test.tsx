@@ -29,17 +29,17 @@ afterEach(() => {
 });
 
 // 교회 정보가 비어 있으므로 [인쇄·PDF] → 확인창 [빈칸으로 인쇄]로 저장합니다.
-async function printWith(savePdf: () => Promise<boolean>) {
+async function printWith(savePdf: () => Promise<boolean>, donorName = '김철수', fileName = '기부금영수증_2026_김철수.pdf') {
   const onClose = vi.fn();
   render(
     <AppProviders>
-      <ReceiptModal r={r} f={f} onClose={onClose} />
+      <ReceiptModal r={{ ...r, donorName }} f={f} onClose={onClose} />
     </AppProviders>,
   );
   window.desktop = { savePdf: vi.fn(savePdf) } as unknown as DesktopApi;
   fireEvent.click(await screen.findByRole('button', { name: '인쇄·PDF' }));
   fireEvent.click(await screen.findByRole('button', { name: '빈칸으로 인쇄(종이에 직접 적기)' }));
-  await waitFor(() => expect(window.desktop!.savePdf).toHaveBeenCalledWith('기부금영수증_2026_김철수.pdf'));
+  await waitFor(() => expect(window.desktop!.savePdf).toHaveBeenCalledWith(fileName));
   return onClose;
 }
 
@@ -61,5 +61,9 @@ describe('기부금영수증 발급 창', () => {
     });
     expect(await screen.findByText('PDF 저장 실패: 디스크 가득 참')).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('파일 이름에 못 쓰는 문자는 _로 바꾼다', async () => {
+    await printWith(async () => true, '김철수(집사/권사)', '기부금영수증_2026_김철수(집사_권사).pdf');
   });
 });

@@ -8,6 +8,7 @@ import type { Donation } from '../contexts/types';
 import { AppProviders } from '../contexts/AppProviders';
 import { backupLines } from '../services/backup/backupService';
 import { isRestoring } from '../services/backup/backupBusy';
+import { setDemoCreating } from '../services/demo/demoState';
 import { sha256Hex } from '../services/backup/validation';
 import { monthWrite, transact } from '../services/storage/storageService';
 import { useSettings, useSettingsActions } from '../contexts/SettingsContext';
@@ -31,6 +32,16 @@ describe('useSettingsPage 복원 파일 검사', () => {
     await act(() => result.current.onRestoreFile(pick(file)));
     await waitFor(() => expect(result.current.message?.kind).toBe('error'));
     expect(result.current.message?.text).toMatch(/^복원 불가/);
+  });
+
+  it('화면을 연 뒤 시연이 끝나면 고른 파일을 검사합니다(처음 값에 묶이지 않음)', async () => {
+    setDemoCreating({ done: 0, total: 1 });
+    const { result } = renderHook(() => useSettingsPage(), { wrapper: AppProviders });
+    expect(result.current.backupBlocked).toBe(true);
+    act(() => setDemoCreating(null));
+    const file = new File([new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])], 'old.json.gz');
+    await act(() => result.current.onRestoreFile(pick(file)));
+    await waitFor(() => expect(result.current.message?.text).toMatch(/^복원 불가/));
   });
 });
 

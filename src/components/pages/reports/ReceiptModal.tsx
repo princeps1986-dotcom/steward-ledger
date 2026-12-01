@@ -64,7 +64,8 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
     setBusy(true);
     let saved = false;
     try {
-      saved = await d.savePdf(`${demoActive ? '시연용_' : ''}기부금영수증_${f.year}_${r.donorName}.pdf`);
+      // 성도 이름에 파일 이름으로 못 쓰는 문자(/ : 등)가 있으면 main이 거절하므로 _로 바꿉니다.
+      saved = await d.savePdf(`${demoActive ? '시연용_' : ''}기부금영수증_${f.year}_${r.donorName.replace(/[\\/:*?"<>|]/g, '_')}.pdf`);
     } catch (err) {
       setMessage({ kind: 'error', text: `PDF 저장 실패: ${(err as Error).message}` });
     } finally {

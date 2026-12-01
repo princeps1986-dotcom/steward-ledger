@@ -217,7 +217,7 @@ export function useSettingsPage() {
       // 손상된 압축 파일 등 읽는 중의 오류: '확인하고 있습니다' 문구가 남지 않게 사유를 알립니다.
       setMessage({ kind: 'error', text: `복원 불가: ${(err as Error).message}` });
     }
-  }, []);
+  }, [backupBlocked]);
 
   // [백업 파일 복원]을 누르면 먼저 복원 방식(전체/연도별)을 고릅니다. 전체 복원은 데스크톱 앱의 최신 종료 전체 백업을 씁니다.
   const [restoreChoiceOpen, setRestoreChoiceOpen] = useState(false);
