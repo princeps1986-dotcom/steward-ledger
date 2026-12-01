@@ -15,6 +15,7 @@
 - 로직: `src/hooks/useReports.ts`(기간 선택·250ms 지연의 `useReportFilters` 포함), `useDonationEditor.ts`, `usePaging.ts`, `useIsPrinting.ts`, `useNameTag.ts`
 - 규칙: `src/services/domain/periodSummary.ts`(집계), `weekly.ts`, `donationList.ts`, `listPager.ts`, `auditFilter.ts`(수정·삭제 이력), `family.ts`(대표자 합산), `memberName.ts`(동명이인 표기), `positions.ts`(직분), `monthCache.ts`(월 캐시), `compare.ts`
 - PDF 저장: `useReports.ts` → `desktopBridge.savePdf` → `electron/main.cjs`의 `report:save-pdf`
+- 기부금영수증(개인별·대표자별 탭, 연도별): 발급 창 `ReceiptModal.tsx`, 서식 인쇄 화면 `ReceiptSheet.tsx`(body에 그리고 열려 있는 동안만 A4 세로 인쇄 규칙을 넣음, 모양은 `index.css`의 `.receipt-sheet`), 계산·막는 사유·서식 문구 `src/services/domain/receipt.ts`, 시험 `receipt.test.ts`·`ReceiptModal.test.tsx`(PDF 저장 뒤 창 닫힘)
 - 일별 헌금 내역 불러오기(일별 보고서, [PDF 저장] 오른쪽): 화면 `DonationImportModal.tsx`(ReportsPage에서 엶), 로직 `src/hooks/useDonationImport.ts`, 줄 읽기·붙여넣은 표 변환(`parsePastedDonations`)·성도/종류 매칭·상태 판정(순수 함수) `src/services/import/donationImportService.ts`, 시험 `donationImportService.test.ts`, 화면 시험 `DonationImportModal.test.tsx`
 
 ## 성도 정보
@@ -24,6 +25,7 @@
 
 ## 헌금 종류
 - `src/components/pages/offerings/OfferingsPage.tsx`, `src/hooks/useOfferingsPage.ts`, `src/contexts/OfferingTypeContext.tsx`
+- 기부금영수증 교회 정보·도장 이미지: `ChurchInfoSection.tsx`, `src/hooks/useChurchInfoForm.ts`, 이미지 줄이기 `src/services/domain/sealImage.ts`, 저장은 `AppSettings.churchInfo`(`SettingsContext.tsx`에서 `catalog:edit` 검사)
 
 ## 설정 정보(백업·복원·시연 데이터·초기화·업데이트)
 - 화면·로직: `src/components/pages/settings/SettingsPage.tsx`, `src/hooks/useSettingsPage.ts`, `src/contexts/SettingsContext.tsx`

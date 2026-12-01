@@ -60,6 +60,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         if (patch.lockedYears.some((y) => !cur.lockedYears.includes(y))) assertAllowed('year:lock');
         if (cur.lockedYears.some((y) => !patch.lockedYears!.includes(y))) assertAllowed('year:unlock');
       }
+      if ('churchInfo' in patch) assertAllowed('catalog:edit'); // 교회 정보·도장은 헌금 종류 화면 권한(관리자·재정담당)
       return { writes: [{ key: KEYS.settings, value: next }], result: next };
     });
     setSettings(result);

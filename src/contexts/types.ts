@@ -88,6 +88,23 @@ export interface AppSettings {
   seenVersion?: string;
   /** 잠긴(마감한) 연도. 잠긴 연도의 헌금은 입력·수정·삭제할 수 없습니다(걸기: 관리자·재정담당, 풀기: 관리자) */
   lockedYears: string[];
+  /** 기부금영수증에 찍을 교회 정보(헌금 종류 화면에서 입력). 백업 파일에는 들어가지 않습니다 */
+  churchInfo?: ChurchInfo;
+}
+
+/** 기부금영수증의 기부금 단체·수령인 정보 */
+export interface ChurchInfo {
+  name: string;
+  address: string;
+  /** 사업자등록번호(고유번호) */
+  registrationNo: string;
+  /** 기부금공제대상 공익법인등 근거법령 */
+  legalBasis: string;
+  pastorName: string;
+  /** 교회 직인 이미지(PNG data URL) */
+  sealImage?: string;
+  /** 담임목사 도장 이미지(PNG data URL) */
+  pastorSealImage?: string;
 }
 
 export type FontScale = 'SMALL' | 'NORMAL' | 'LARGE' | 'XLARGE';

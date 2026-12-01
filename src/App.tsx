@@ -125,7 +125,7 @@ export function App() {
             {nav.page === 'input' ? <DonationInputPage onNavigate={goPage} /> : null}
             {nav.page === 'members' ? <MembersPage /> : null}
             {nav.page === 'offerings' ? <OfferingsPage /> : null}
-            {nav.page === 'reports' ? <ReportsPage /> : null}
+            {nav.page === 'reports' ? <ReportsPage onNavigate={goPage} /> : null}
             {nav.page === 'settings' ? <SettingsPage /> : null}
             {nav.page === 'admin' ? <AdminPage /> : null}
             {nav.page === 'help' ? <HelpPage initialSection={helpSection} /> : null}

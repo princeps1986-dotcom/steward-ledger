@@ -132,6 +132,46 @@ tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
 }
 
 .print-flex { display: none; }
+
+/* 기부금영수증(별지 제63호의3서식 앞쪽): 화면에는 숨기고, 발급 창이 열려 있을 때의 인쇄에서만 나옵니다(ReceiptSheet). */
+.receipt-print { display: none; }
+/* 시연 데이터로 인쇄한 영수증: 위쪽 띠 + 도장까지 덮는 대각선 큰 글씨(흑백 인쇄에서도 보이도록 진한 회색 테두리 글자) */
+/* 띠는 위쪽 여백(12mm) 안에 얹어 본문을 밀어내지 않습니다(밀면 아래가 종이 밖으로 잘림). */
+.receipt-sheet .rc-demo-banner { position: absolute; left: 15mm; right: 15mm; top: 3mm; border: 1.5px solid #000; padding: 1mm 0; text-align: center; font-size: 11pt; font-weight: 800; letter-spacing: 0.05em; }
+.receipt-sheet .rc-demo-mark { position: absolute; left: 50%; top: 50%; z-index: 10; transform: translate(-50%, -50%) rotate(-35deg); white-space: nowrap; font-size: 64pt; font-weight: 900; color: rgba(0, 0, 0, 0.12); -webkit-text-stroke: 1.5px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.receipt-sheet { position: relative; box-sizing: border-box; width: 210mm; height: 296mm; overflow: hidden; padding: 12mm 15mm; background: #fff; color: #000; font-size: 9.5pt; line-height: 1.35; }
+.receipt-sheet .rc-form { font-size: 8pt; margin-bottom: 3mm; }
+.receipt-sheet .rc-head { position: relative; display: flex; align-items: center; justify-content: center; height: 11mm; margin-bottom: 1mm; }
+.receipt-sheet .rc-head h1 { font-size: 18pt; font-weight: 800; letter-spacing: 0.2em; }
+.receipt-sheet .rc-serial { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 55mm; border: 1px solid #000; }
+.receipt-sheet .rc-serial td { border: 1px solid #000; padding: 1mm 2mm; font-size: 8.5pt; }
+.receipt-sheet .rc-serial td:first-child { width: 18mm; text-align: center; white-space: nowrap; }
+.receipt-sheet h4 { font-size: 10.5pt; font-weight: 800; margin: 2mm 0 0.8mm; }
+.receipt-sheet table { width: 100%; border-collapse: collapse; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; table-layout: fixed; }
+.receipt-sheet td, .receipt-sheet th { border-top: 1px solid #888; border-bottom: 1px solid #888; padding: 0.8mm 1.5mm; vertical-align: top; text-align: left; font-weight: 400; }
+.receipt-sheet td + td { border-left: 1px solid #888; }
+.receipt-sheet .rc-label { font-size: 8.5pt; }
+.receipt-sheet .rc-val { min-height: 4mm; font-weight: 700; }
+.receipt-sheet .rc-note { font-size: 8pt; }
+/* 헌금 종류마다 한 줄 + 합계 줄(최대 8+1줄)이 A4 한 장에 들어가도록 줄 높이를 낮춥니다. */
+.receipt-sheet .rc-items th, .receipt-sheet .rc-items td { height: 5.6mm; padding-top: 0; padding-bottom: 0; text-align: center; vertical-align: middle; border-left: 1px solid #888; }
+.receipt-sheet .rc-items tr.rc-total td { font-weight: 800; border-top: 1.5px solid #000; }
+/* 바깥 세로선은 서식처럼 없앱니다(머리글 둘째 줄의 '품명'은 첫 칸이 아니므로 선을 남김). */
+.receipt-sheet .rc-items tbody td:first-child, .receipt-sheet .rc-items thead tr:first-child th:first-child { border-left: 0; }
+.receipt-sheet .rc-items .rc-amount { text-align: right; font-weight: 700; }
+.receipt-sheet .rc-nowrap { white-space: nowrap; font-size: 8.5pt; }
+.receipt-sheet .rc-statement { border-top: 1.5px solid #000; padding: 2.5mm 2mm 1mm; }
+.receipt-sheet .rc-statement p { text-indent: 1em; }
+.receipt-sheet .rc-date { text-align: right; margin: 2mm 6mm 2mm 0; letter-spacing: 0.1em; }
+.receipt-sheet .rc-issue { border-top: 1px solid #888; border-bottom: 2px solid #555; }
+.receipt-sheet .rc-signline { display: flex; align-items: center; justify-content: flex-end; gap: 6mm; height: 9.5mm; padding-right: 2mm; }
+.receipt-sheet .rc-role { min-width: 24mm; text-align: right; }
+.receipt-sheet .rc-name { min-width: 45mm; font-weight: 700; font-size: 11pt; }
+.receipt-sheet .rc-sign { position: relative; font-size: 8.5pt; }
+/* 도장은 "(서명 또는 인)" 위에 겹쳐 찍고, 흰 배경이 글자를 가리지 않게 곱하기로 섞습니다. */
+.receipt-sheet .rc-seal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: none; mix-blend-mode: multiply; }
+.receipt-sheet .rc-seal-church { width: 22mm; height: 22mm; object-fit: contain; }
+.receipt-sheet .rc-seal-pastor { width: 15mm; height: 15mm; object-fit: contain; }
 .print-spacer, .print-foot { display: none; }
 
 @media print {

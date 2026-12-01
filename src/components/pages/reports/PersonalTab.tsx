@@ -7,6 +7,9 @@ import { MemberPicker } from '../../shared/MemberPicker';
 import { DateText } from '../../shared/DateText';
 import { Pager } from '../../shared/Pager';
 import { DonationEditModal } from './DonationEditModal';
+import { ReceiptModal } from './ReceiptModal';
+import { useState } from 'react';
+import type { PageKey } from '../../../hooks/useAppShell';
 import { NameWithTag } from './NameWithTag';
 
 const PAGE_SIZE = 100;
@@ -14,8 +17,9 @@ const ROW_HEIGHT = 40;
 // 칸 너비를 고정합니다(1fr은 머리글·내역 줄마다 따로 정해져 칸이 어긋남). 옆으로 스크롤하면 전체가 함께 움직입니다.
 const GRID = 'grid grid-cols-[135px_150px_140px_130px_224px_120px] items-center';
 
-export function PersonalTab({ f }: { f: ReportFilters }) {
+export function PersonalTab({ f, onNavigate }: { f: ReportFilters; onNavigate?(page: PageKey): void }) {
   const r = usePersonalReport(f);
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const tagOf = useNameTag(true);
   const editor = useDonationEditor();
   const paging = usePaging(r.rows.length, PAGE_SIZE, `${r.selectedId}|${r.mode}|${f.label}`);
@@ -74,7 +78,13 @@ export function PersonalTab({ f }: { f: ReportFilters }) {
             <span className="rounded bg-blue-600 px-3 py-1 text-sm text-white">
               합계 <b>{formatWon(r.total)}</b> ({r.rows.length}건)
             </span>
+            {f.periodType === 'YEAR' ? (
+              <button className="btn-primary ml-auto px-3 py-1 text-sm" onClick={() => setReceiptOpen(true)}>
+                기부금영수증
+              </button>
+            ) : null}
           </div>
+          {receiptOpen ? <ReceiptModal r={r} f={f} onClose={() => setReceiptOpen(false)} onNavigate={onNavigate} /> : null}
 
           {/* 머리글과 내역을 한 스크롤 영역에 둬서, 옆으로 밀면 머리글 칸도 같이 움직입니다(머리글은 위쪽에 고정). */}
           <div ref={paging.scrollRef} aria-busy={r.loading} className={`max-h-[480px] overflow-auto rounded border transition-opacity ${r.stale ? 'opacity-60' : ''}`}>
