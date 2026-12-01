@@ -1,7 +1,8 @@
 import { useDonationEditor } from '../../../hooks/useDonationEditor';
 import { useNameTag } from '../../../hooks/useNameTag';
 import { usePaging } from '../../../hooks/usePaging';
-import { usePersonalReport, type ReportFilters } from '../../../hooks/useReports';
+import { usePersonalReport } from '../../../hooks/usePersonalReport';
+import { type ReportFilters } from '../../../hooks/useReportFilters';
 import { formatWon } from '../../../services/domain/amount';
 import { MemberPicker } from '../../shared/MemberPicker';
 import { DateText } from '../../shared/DateText';

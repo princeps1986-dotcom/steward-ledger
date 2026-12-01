@@ -81,8 +81,8 @@ src/
 │   ├── MemberContext.tsx / OfferingTypeContext.tsx / SettingsContext.tsx
 │   ├── AppProviders.tsx      위 컨텍스트를 한 번에 묶음
 │   └── types.ts              데이터 모델·앱 버전·스키마 버전
-├── hooks/              [화면 로직] useDonationInput, useDonationEditor, useReports·useReportFilters,
-│                       useMembersPage, useMemberForm, useSettingsPage, usePaging(쪽 이동),
+├── hooks/              [화면 로직] useDonationInput, useDonationEditor, 보고서 탭별 훅(useReportFilters·useSummaryReport 등),
+│                       useMembersPage, useMemberForm, useSettingsPage·useRestore(복원), usePaging(쪽 이동),
 │                       useNameTag(표기명 옆 표기), exclusive(연타 방지) …
 ├── services/
 │   ├── domain/         [순수 규칙] 금액·검색·묶음·집계·월 캐시 …

@@ -4,7 +4,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../contexts/AppProviders';
 import { monthWrite, transact } from '../services/storage/storageService';
-import { REPORT_DELAY_MS, useDonationListReport, useReportFilters } from './useReports';
+import { REPORT_DELAY_MS, useReportFilters } from './useReportFilters';
+import { useDonationListReport } from './useDonationListReport';
 
 // 전체 입력 내역이 달을 읽을 때만 실패시키는 스위치(다른 읽기는 그대로)
 const fail = vi.hoisted(() => ({ month: '' }));

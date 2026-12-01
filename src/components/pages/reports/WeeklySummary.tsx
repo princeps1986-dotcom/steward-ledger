@@ -1,5 +1,6 @@
 import { usePaging } from '../../../hooks/usePaging';
-import { useWeeklyMatrix, type ReportFilters } from '../../../hooks/useReports';
+import { useWeeklyMatrix } from '../../../hooks/useSummaryReport';
+import { type ReportFilters } from '../../../hooks/useReportFilters';
 import { useIsPrinting } from '../../../hooks/useIsPrinting';
 import { useNameTag } from '../../../hooks/useNameTag';
 import { formatNumber } from '../../../services/domain/amount';

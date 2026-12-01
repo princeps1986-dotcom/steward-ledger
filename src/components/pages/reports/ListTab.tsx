@@ -1,6 +1,7 @@
 import { useDonationEditor } from '../../../hooks/useDonationEditor';
 import { usePaging } from '../../../hooks/usePaging';
-import { useDonationListReport, type ReportFilters } from '../../../hooks/useReports';
+import { useDonationListReport } from '../../../hooks/useDonationListReport';
+import { type ReportFilters } from '../../../hooks/useReportFilters';
 import { formatNumber, formatWon } from '../../../services/domain/amount';
 import { DateText } from '../../shared/DateText';
 import { Pager } from '../../shared/Pager';

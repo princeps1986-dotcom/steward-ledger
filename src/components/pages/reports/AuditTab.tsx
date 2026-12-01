@@ -1,6 +1,7 @@
 import { desktop } from '../../../services/desktopBridge';
 import { usePaging } from '../../../hooks/usePaging';
-import { useAuditLogTab, type AuditDonationView, type ReportFilters } from '../../../hooks/useReports';
+import { useAuditLogTab, type AuditDonationView } from '../../../hooks/useAuditLogTab';
+import { type ReportFilters } from '../../../hooks/useReportFilters';
 import { DateText } from '../../shared/DateText';
 import { Pager } from '../../shared/Pager';
 import { NameWithTag } from './NameWithTag';

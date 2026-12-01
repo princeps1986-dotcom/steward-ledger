@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { AppProviders } from '../contexts/AppProviders';
 import type { Donation } from '../contexts/types';
 import { monthWrite, transact } from '../services/storage/storageService';
-import { REPORT_DELAY_MS, useHasExportableData, useReportFilters, useSummaryReport, type ReportFilters } from './useReports';
+import { REPORT_DELAY_MS, useReportFilters, type ReportFilters } from './useReportFilters';
+import { useHasExportableData, useSummaryReport } from './useSummaryReport';
 
 describe('useSummaryReport', () => {
   it('종류 목록에 없는 종류의 헌금도 (삭제된 종류) 줄로 보여 줘서 줄 합계가 총합과 맞는다', async () => {

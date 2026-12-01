@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useHasExportableData, useReportExport, useReportFilters, useTypeToggleOptions, type ReportTab } from '../../../hooks/useReports';
+import { useHasExportableData, useTypeToggleOptions } from '../../../hooks/useSummaryReport';
+import { useReportExport } from '../../../hooks/useReportExport';
+import { useReportFilters, type ReportTab } from '../../../hooks/useReportFilters';
 import { allowed } from '../../../services/auth/access';
 import type { Action } from '../../../services/auth/roles';
 import type { PageKey } from '../../../hooks/useAppShell';

@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { AppProviders } from '../contexts/AppProviders';
 import type { AuditLog, Donation } from '../contexts/types';
 import { auditAppend, transact } from '../services/storage/storageService';
-import { REPORT_DELAY_MS, useAuditLogTab, useReportFilters } from './useReports';
+import { REPORT_DELAY_MS, useReportFilters } from './useReportFilters';
+import { useAuditLogTab } from './useAuditLogTab';
 
 describe('useAuditLogTab', () => {
   it('헌금을 모두 지워 헌금 연도 목록에 없는 해의 삭제 이력도 보여 준다', async () => {

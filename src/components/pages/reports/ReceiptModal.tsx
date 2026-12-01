@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { PageKey } from '../../../hooks/useAppShell';
-import type { ReportFilters, usePersonalReport } from '../../../hooks/useReports';
+import type { ReportFilters } from '../../../hooks/useReportFilters';
+import type { usePersonalReport } from '../../../hooks/usePersonalReport';
 import { useSettings } from '../../../contexts/SettingsContext';
 import { desktop } from '../../../services/desktopBridge';
 import { formatWon } from '../../../services/domain/amount';

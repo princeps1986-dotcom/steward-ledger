@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../../contexts/AppProviders';
 import type { Donation } from '../../../contexts/types';
-import type { ReportFilters, usePersonalReport } from '../../../hooks/useReports';
+import type { ReportFilters } from '../../../hooks/useReportFilters';
+import type { usePersonalReport } from '../../../hooks/usePersonalReport';
 import type { DesktopApi } from '../../../services/desktopBridge';
 import { db } from '../../../services/storage/db';
 import { ReceiptModal } from './ReceiptModal';
