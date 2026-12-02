@@ -80,7 +80,7 @@ export function useSettingsPage() {
       setBusy(false);
       setBackupProgress(null);
     }
-  }, [markBackupDone, update, settings.manualBackupAt, years, backupYear, backupBlocked, isDesktop, backupPassword, backupPassword2]);
+  }, [markBackupDone, update, backupYear, backupBlocked, isDesktop, backupPassword, backupPassword2]);
   const closeBackup = () => {
     setBackupOpen(false);
     setBackupPassword('');

@@ -47,7 +47,9 @@ export function AdminPage() {
               <th className="th">역할</th>
               <th className="th">상태</th>
               <th className="th">등록일</th>
-              <th className="th" />
+              <th className="th">
+                <span className="sr-only">관리</span>
+              </th>
             </tr>
           </thead>
           <tbody>

@@ -66,7 +66,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
    * 줄 단위 백업 검사: 파일째 읽지 않고 흘려 읽으며 검증합니다(큰 백업도 메모리가 작음). source는 읽을 내용(암호화한 파일이면 main이 풀어 주는 래퍼).
    * 데스크톱 앱은 체크섬을 main의 내장 기능으로 먼저 확인합니다(큰 파일에서 화면 쪽 계산보다 훨씬 빠름). 실패 사유를 돌려주고, 통과하면 복원 창을 엽니다.
    */
-  const checkStreamBackup = async (file: File | string, source: ReadableBackup, password?: string, fileName = typeof file === 'string' ? file : file.name, full = false): Promise<string | null> => {
+  const checkStreamBackup = useCallback(async (file: File | string, source: ReadableBackup, password?: string, fileName = typeof file === 'string' ? file : file.name, full = false): Promise<string | null> => {
     setBusy(true);
     try {
       const checked = (await desktop()?.verifyBackupFile?.(file, password)) ?? null;
@@ -90,7 +90,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
     } finally {
       setBusy(false);
     }
-  };
+  }, [setBusy, setMessage]);
 
   const onRestoreFile = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -142,7 +142,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
       // 손상된 압축 파일 등 읽는 중의 오류: '확인하고 있습니다' 문구가 남지 않게 사유를 알립니다.
       setMessage({ kind: 'error', text: `복원 불가: ${(err as Error).message}` });
     }
-  }, [backupBlocked]);
+  }, [backupBlocked, checkStreamBackup, setMessage]);
 
   // [백업 파일 복원]을 누르면 먼저 복원 방식(전체/연도별)을 고릅니다. 전체 복원은 데스크톱 앱의 최신 종료 전체 백업을 씁니다.
   const [restoreChoiceOpen, setRestoreChoiceOpen] = useState(false);
@@ -167,7 +167,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
     } catch (err) {
       setMessage({ kind: 'error', text: `복원 불가: ${(err as Error).message}` });
     }
-  }, [latestAuto, backupBlocked]);
+  }, [latestAuto, backupBlocked, checkStreamBackup, setMessage]);
 
   /** 암호 입력 창의 [확인]: 틀리면 창에 사유를 보여 주고, 맞으면 복원 창으로 넘어갑니다(암호는 복원할 때 파일을 다시 읽으려고 래퍼 안에만 둡니다). */
   const confirmRestorePassword = useCallback(async () => {
@@ -177,7 +177,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
     setRestorePw(null); // 확인하는 동안은 암호 창을 닫고 덮개만 보여 줍니다(틀리면 사유와 함께 다시 엶).
     const fail = await withCheckingBackup(() => checkStreamBackup(file, decryptedBackup(api, file, input), input));
     if (fail) setRestorePw({ file, input: '', error: fail.replace(/^백업 파일 검증 실패: /, '') });
-  }, [restorePw]);
+  }, [restorePw, checkStreamBackup]);
 
   // 확인 창에 보여 줄 현재 데이터의 그 연도 건수(잘못된 파일을 선택했는지 알아보기 쉽게). 세는 동안 null
   const [currentYearCount, setCurrentYearCount] = useState<number | null>(null);
@@ -228,7 +228,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
     } finally {
       setBusy(false);
     }
-  }, [restore, restoreYear, restoreOverwrite, currentYearCount, memberActions, offeringActions, donationActions]);
+  }, [restore, restoreYear, restoreOverwrite, currentYearCount, memberActions, offeringActions, donationActions, setBusy, setMessage]);
 
   return {
     onRestoreFile,
