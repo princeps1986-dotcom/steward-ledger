@@ -29,7 +29,7 @@ export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin 
     else if (phase === 'reloaded' && me.current) await prepare(me.current); // 다시 불러온 뒤라 앱 데이터가 아직 없음
     else setPhase('ready');
     return null;
-  }, [api, signOut, phase, prepare]);
+  }, [api, signOut, phase, prepare, me, setPhase]);
 
   /** 잠금 해제: PIN. 오류 문구를 돌려줍니다(성공이면 null). 5회 실패하면 로그아웃됩니다. */
   const unlockWithPin = useCallback(
@@ -56,7 +56,7 @@ export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin 
       }
       return `PIN이 맞지 않습니다. (남은 시도 ${r.left}회)`;
     },
-    [api, signOut, resume],
+    [api, signOut, resume, setHasPin],
   );
   /** 잠금 해제: 구글 재로그인(PIN이 없을 때). 처음 로그인한 계정이 아니면 로그아웃합니다. */
   const unlockWithGoogle = useCallback(async (): Promise<string | null> => {
@@ -71,7 +71,7 @@ export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin 
     if (r.role !== me.current?.role || phase === 'reloaded') await prepare({ email: r.email, role: r.role });
     else setPhase('ready');
     return null;
-  }, [api, signOut, prepare, phase]);
+  }, [api, signOut, prepare, phase, me, setPhase]);
   const setPin = useCallback(
     async (pin: string): Promise<string | null> => {
       const r = await api?.authSetPin(pin);
@@ -79,7 +79,7 @@ export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin 
       setHasPin(true);
       return null;
     },
-    [api],
+    [api, setHasPin],
   );
 
   return { lock, unlockWithPin, unlockWithGoogle, setPin };

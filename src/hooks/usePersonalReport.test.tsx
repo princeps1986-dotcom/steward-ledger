@@ -4,7 +4,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppProviders } from '../contexts/AppProviders';
 import { KEYS, monthWrite, transact } from '../services/storage/storageService';
-import { REPORT_DELAY_MS, usePersonalReport, useReportFilters } from './useReports';
+import { REPORT_DELAY_MS, useReportFilters } from './useReportFilters';
+import { usePersonalReport } from './usePersonalReport';
 
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 const member = (id: string, name: string) => ({

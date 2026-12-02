@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { DonationProvider, useDonationActions } from '../contexts/DonationContext';
-import { REPORT_DELAY_MS, useReportFilters } from './useReports';
+import { REPORT_DELAY_MS, useReportFilters } from './useReportFilters';
 
 const wrapper = ({ children }: { children: ReactNode }) => <DonationProvider>{children}</DonationProvider>;
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));

@@ -157,7 +157,7 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
         evictOldYears(IDLE_LOADED_ROWS);
       };
     },
-    [evictOldYears, maxLoadedRows],
+    [evictOldYears],
   );
 
   /**

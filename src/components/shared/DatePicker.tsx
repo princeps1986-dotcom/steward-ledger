@@ -14,6 +14,7 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 export function DatePicker({ value, onChange, ariaLabel }: Props) {
   const p = useDatePicker({ value, onChange });
   return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- 안쪽 입력 칸·달력 단추에서 올라오는 키(Esc 등)를 한곳에서 받는 감싸개입니다.
     <div className="relative" ref={p.rootRef} onKeyDown={p.onRootKeyDown}>
       <div className="flex gap-1">
         {/* 입력 칸 글자는 투명하게 두고, 같은 자리에 요일만 빨갛게 칠한 글자를 겹쳐 보여 줍니다(읽기 전용이라 값·접근성은 입력 칸이 그대로 가짐). */}

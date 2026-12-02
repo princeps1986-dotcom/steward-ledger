@@ -98,6 +98,17 @@ describe('member import', () => {
     expect(members.some((m) => m.name === '이영희')).toBe(false);
   });
 
+  it('tells to reactivate when the named head is an inactive head', () => {
+    const existing = [member({ id: 'k', name: '김철수', phoneLast4: '1234', isFamilyHead: true, familyGroupId: 'k', isActive: false })];
+    const rows = normalizeRows([
+      { 이름: '김철수', 연락처뒷4자리: '1234', 대표자여부: 'Y' },
+      { 이름: '이영희', 대표자여부: 'N', 대표자이름: '김철수' },
+    ]);
+    const preview = buildPreview(rows, existing);
+    expect(preview[1].status).toBe('ERROR');
+    expect(preview[1].messages.join(' ')).toContain('비활성 성도입니다');
+  });
+
   it('decodes CP949 and UTF-8 BOM', () => {
     const utf8 = new TextEncoder().encode('﻿이름\r\n김철수');
     expect(decodeCsvBytes(utf8)).toBe('이름\r\n김철수');

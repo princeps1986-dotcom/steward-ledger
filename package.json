@@ -1,7 +1,7 @@
 {
   "name": "steward-ledger",
   "productName": "StewardLedger",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -13,12 +13,13 @@
     "dev:app": "node scripts/dev-app.mjs",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings src",
     "test": "vitest run",
     "testdata": "node scripts/generate-test-data.mjs",
     "electron:dev": "cross-env ELECTRON_DEV_URL=http://localhost:5173 electron .",
     "electron:start": "npm run build && electron .",
     "smoke": "node scripts/smoke.mjs",
-    "dist": "node scripts/check-release.mjs && npm test && npm run build && electron-builder --win nsis"
+    "dist": "node scripts/check-release.mjs && npm run lint && npm test && npm run build && electron-builder --win nsis"
   },
   "build": {
     "appId": "org.church.offering-ledger",
@@ -90,6 +91,7 @@
     "electron-builder": "^26.18.0",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
+    "oxlint": "^1.96.0",
     "papaparse": "^5.7.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

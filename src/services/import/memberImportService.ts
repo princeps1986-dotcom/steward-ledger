@@ -196,9 +196,14 @@ export function buildPreview(rows: ImportRow[], existing: Member[]): PreviewRow[
     const fileHeads = (fileHeadsByName.get(headKey) ?? []).filter((f) => !existingHeads.some((e) => isSamePerson(e, f)));
     // 파일의 대표자가 이미 등록된 성도인데 대표자가 아니면, 불러오기는 그 성도를 대표자로 바꾸지 않으므로(덮어쓰기는 직분·연락처만)
     // 그대로 연결하면 그 성도가 속한 다른 묶음에 들어가거나 대표자 없는 묶음이 생깁니다. 연결하지 않고 알립니다.
-    if (fileHeads.length === 1 && existingHeads.length === 0 && existingByName.get(headKey)?.some((m) => isSamePerson(m, fileHeads[0]))) {
+    const registered = fileHeads.length === 1 && existingHeads.length === 0 ? existingByName.get(headKey)?.find((m) => isSamePerson(m, fileHeads[0])) : undefined;
+    if (registered) {
       row.status = 'ERROR';
-      row.messages.push(`대표자 '${row.headName}'은(는) 이미 등록된 성도지만 대표자가 아닙니다. 성도 화면에서 대표자로 바꾼 뒤 다시 가져오세요.`);
+      row.messages.push(
+        registered.isFamilyHead
+          ? `대표자 '${row.headName}'은(는) 비활성 성도입니다. 성도 화면에서 다시 활성으로 바꾼 뒤 다시 가져오세요.`
+          : `대표자 '${row.headName}'은(는) 이미 등록된 성도지만 대표자가 아닙니다. 성도 화면에서 대표자로 바꾼 뒤 다시 가져오세요.`,
+      );
     } else if (fileHeads.length === 1 && existingHeads.length === 0) row.headRef = { kind: 'FILE', rowNo: fileHeads[0].rowNo };
     else if (fileHeads.length === 0 && existingHeads.length === 1) row.headRef = { kind: 'EXISTING', memberId: existingHeads[0].id };
     else if (fileHeads.length + existingHeads.length === 0) {
@@ -282,13 +287,8 @@ export function applyImport(
     }
     let headMemberId = '';
     if (row.headRef?.kind === 'EXISTING') headMemberId = row.headRef.memberId;
-    if (row.headRef?.kind === 'FILE') {
-      const ref = row.headRef;
-      headMemberId =
-        createdIdByRow.get(ref.rowNo) ??
-        preview.find((p) => p.rowNo === ref.rowNo && p.status === 'DUPLICATE')?.duplicateOfId ??
-        '';
-    }
+    // 파일 대표자가 이미 등록된 성도면 위 판정에서 오류가 되므로, FILE 연결은 항상 이번에 만든 행을 가리킵니다.
+    if (row.headRef?.kind === 'FILE') headMemberId = createdIdByRow.get(row.headRef.rowNo) ?? '';
     createRow(row, headMemberId);
   }
   return { members, stats };

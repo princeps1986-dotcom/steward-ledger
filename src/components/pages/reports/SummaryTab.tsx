@@ -1,4 +1,5 @@
-import { useSummaryReport, type ReportFilters } from '../../../hooks/useReports';
+import { useSummaryReport } from '../../../hooks/useSummaryReport';
+import { type ReportFilters } from '../../../hooks/useReportFilters';
 import { formatNumber, formatWon } from '../../../services/domain/amount';
 import { PrintHeader } from './PrintHeader';
 import { SpacerRow } from './SpacerRow';

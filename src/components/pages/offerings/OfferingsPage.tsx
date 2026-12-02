@@ -2,6 +2,7 @@ import { useOfferingsPage } from '../../../hooks/useOfferingsPage';
 import { Modal } from '../../shared/Modal';
 import { ConfirmFooter } from '../../shared/ConfirmFooter';
 import { Notice } from '../../shared/Notice';
+import { ChurchInfoSection } from './ChurchInfoSection';
 
 export function OfferingsPage() {
   const p = useOfferingsPage();
@@ -104,6 +105,7 @@ export function OfferingsPage() {
           </tbody>
         </table>
       </section>
+      <ChurchInfoSection />
 
       <Modal
         open={!!p.notice}

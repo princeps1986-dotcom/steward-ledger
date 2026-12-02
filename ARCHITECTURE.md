@@ -81,8 +81,8 @@ src/
 │   ├── MemberContext.tsx / OfferingTypeContext.tsx / SettingsContext.tsx
 │   ├── AppProviders.tsx      위 컨텍스트를 한 번에 묶음
 │   └── types.ts              데이터 모델·앱 버전·스키마 버전
-├── hooks/              [화면 로직] useDonationInput, useDonationEditor, useReports·useReportFilters,
-│                       useMembersPage, useMemberForm, useSettingsPage, usePaging(쪽 이동),
+├── hooks/              [화면 로직] useDonationInput, useDonationEditor, 보고서 탭별 훅(useReportFilters·useSummaryReport 등),
+│                       useMembersPage, useMemberForm, useSettingsPage·useRestore(복원), usePaging(쪽 이동),
 │                       useNameTag(표기명 옆 표기), exclusive(연타 방지) …
 ├── services/
 │   ├── domain/         [순수 규칙] 금액·검색·묶음·집계·월 캐시 …
@@ -360,6 +360,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 ## 12. 인쇄, 테마, 달력
 
 * **인쇄:** `@page { size: A4 landscape; margin: 0 }`로 브라우저 머리글·바닥글이 들어갈 자리를 없애고, 실제 여백은 `main`의 `print:p-[12mm]`와 표의 `thead/tfoot` 간격 행(5mm, 쪽마다 반복)으로 줍니다. 표는 9.5pt·낮은 행 높이로 한 쪽에 약 34행. `print-color-adjust: exact`로 배경이 인쇄됩니다. `PrintHeader`가 한 줄 머리글(제목·요약·출력일시)을 그리며 출력일시는 `beforeprint`에서 갱신합니다. 실제 쪽 나눔과 프린터 여백은 인쇄해서 확인해야 합니다.
+* **기부금영수증 인쇄:** 보고서와 달리 A4 세로입니다. `ReceiptSheet`를 `createPortal`로 `body`에 그리고, 발급 창이 열려 있는 동안만 `<style>`로 `@media print { @page { size: A4 portrait } body > *:not(.receipt-print) { display: none } }`을 넣습니다. 이 규칙이 `index.css`의 가로 규칙보다 뒤에 오므로 이깁니다(같은 `@page`의 나중 선언 우선). 창을 닫으면 규칙도 함께 빠져 보고서 인쇄는 가로 그대로입니다. 전역 `@page` 여백이 0이고 `#root` 밖이라 `main`의 인쇄 여백을 받지 못하므로, 여백은 `.receipt-sheet`의 안쪽 여백(12×15mm)으로 줍니다. Electron PDF 저장은 `printToPDF({ preferCSSPageSize: true })`라 CSS의 세로 크기를 따릅니다. 주민등록번호 등 입력값은 발급 창 상태에만 있고 저장하지 않습니다. 교회 정보·도장 이미지(PNG data URL, 긴 변 400px 이하)는 `AppSettings.churchInfo`에 두며 백업 대상이 아닙니다.
 * **테마:** Tailwind 4가 색을 `var(--color-*)`로 컴파일하므로 `index.css`가 `:root[data-theme]`별로 변수만 덮어씁니다(컴포넌트 수정 없음). 화면 테마 변수는 `@media screen`에만 있어 인쇄에는 영향이 없고, 인쇄 색은 `data-print-theme`의 8개 변수로만 정해집니다. 마지막 테마는 `localStorage`에 기록해 `main.tsx`가 렌더 전에 먼저 적용하므로 색이 깜빡이지 않습니다.
 * **달력:** 일요일 시작 6주(42칸) 고정 그리드, 일요일 빨간색. 날짜 칸은 모두 읽기 전용이라 달력으로만 선택합니다(잘못된 날짜를 칠 수 없게). 달력은 어디서든 입력 칸 아래에 **겹쳐(absolute) 띄워 창 높이를 늘리지 않고 아래 내용을 덮습니다.** Radix `Dialog` 안에서는 내용 영역의 `overflow-y-auto`가 팝업을 잘라내므로, 달력을 쓰는 짧은 창(헌금 수정, 성도 등록·수정, 빠른 등록)은 `Modal`의 `overflowVisible`로 잘림을 풀어 줍니다(포털로 빼면 포커스 트랩·바깥 클릭 감지와 충돌하기 때문).
 * **어두운 테마(`data-theme="DARK"`):** 같은 방식으로 `--color-gray-*`를 **뒤집은** 값, `--color-white`(= `bg-white` 표면색)를 어두운 색, 파랑·빨강·초록·황색 계열을 어두운 바탕에서 읽히는 값으로 덮어쓰고 `color-scheme: dark`로 입력 칸·스크롤바도 어둡게 합니다. `--color-white`가 `text-white`에도 쓰이므로 색 단추(`.btn-primary`, `.btn-danger`)와 `.text-white`는 글자를 흰색으로 고정하고 hover 색은 따로 지정합니다. 화면 전용(`@media screen`)이라 인쇄는 밝은 팔레트와 `data-print-theme`를 그대로 씁니다. 그래서 `PrintTheme`에는 `DARK`가 없습니다.
@@ -456,10 +457,11 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | `npm run dev:app` | 개발 서버 + Electron 창(PC앱 모드). 창을 닫으면 서버도 종료 |
 | `npm run build` | 타입 검사 + 웹 빌드 |
 | `npm test` | 전체 테스트 |
+| `npm run lint` | 코드 규칙 검사(oxlint, `.oxlintrc.json`: React 훅 호출 순서·의존성 배열, 접근성(jsx-a11y), 문자열의 쓸모없는 역슬래시) |
 | `npm run testdata` | 시험 데이터 백업 파일 생성 |
 | `npm run smoke` | Electron 스모크 시험(`npm run build` 후) |
 | `npm run electron:dev` / `electron:start` | 데스크톱 앱 실행(개발 / 빌드 후) |
-| `npm run dist` | 시험(`npm test`)을 통과하면 Windows 설치 파일(`release/`, NSIS, 설치 경로 변경 가능, 삭제해도 데이터 보존) |
+| `npm run dist` | 코드 규칙 검사(`npm run lint`, 경고도 실패)와 시험(`npm test`)을 통과하면 Windows 설치 파일(`release/`, NSIS, 설치 경로 변경 가능, 삭제해도 데이터 보존) |
 
 * **시연 페이지:** `main`에 올리면 `.github/workflows/pages.yml`이 빌드해 GitHub Pages에 배포합니다(저장소 Settings → Pages의 Source가 “GitHub Actions”여야 함).
 * **새 버전 알림(웹만):** 빌드마다 `dist/version.json`(`{id}`)을 만들고 같은 값을 번들에 `__BUILD_ID__`로 넣습니다. 열려 있는 화면은 10분마다·탭으로 돌아올 때 `version.json`을 확인하고, 다르거나 나중에 불러오는 파일(엑셀 등)이 없어져 `vite:preloadError`가 나면 `NewVersionBanner`로 [새로고침]을 안내합니다(자동 새로고침은 입력 중 내용 유실 때문에 하지 않음). 이미 열려 있던 옛 화면은 새로고침해야 새 버전이 됩니다.

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useHasExportableData, useReportExport, useReportFilters, useTypeToggleOptions, type ReportTab } from '../../../hooks/useReports';
+import { useHasExportableData, useTypeToggleOptions } from '../../../hooks/useSummaryReport';
+import { useReportExport } from '../../../hooks/useReportExport';
+import { useReportFilters, type ReportTab } from '../../../hooks/useReportFilters';
 import { allowed } from '../../../services/auth/access';
 import type { Action } from '../../../services/auth/roles';
+import type { PageKey } from '../../../hooks/useAppShell';
 import type { PeriodType } from '../../../services/domain/dates';
 import { DatePicker } from '../../shared/DatePicker';
 import { Notice } from '../../shared/Notice';
@@ -21,7 +24,7 @@ const ALL_TABS: { key: ReportTab; label: string }[] = [
 /** 탭마다 필요한 권한(roles.ts). 열람자는 종합 보고서 탭만 봅니다. */
 const TAB_ACTION: Record<ReportTab, Action> = { SUMMARY: 'report:summary', LIST: 'report:list', PERSONAL: 'report:personal', AUDIT: 'report:audit' };
 
-export function ReportsPage() {
+export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void } = {}) {
   const tabs = ALL_TABS.filter((t) => allowed(TAB_ACTION[t.key]));
   const [tab, setTab] = useState<ReportTab>('SUMMARY');
   const [importOpen, setImportOpen] = useState(false);
@@ -193,7 +196,7 @@ export function ReportsPage() {
       <div className={f.pending ? 'opacity-50 transition-opacity' : 'transition-opacity'} aria-busy={f.pending}>
         {tab === 'SUMMARY' ? <SummaryTab f={f} hidden={hidden} includeInactive={includeInactive} /> : null}
         {tab === 'LIST' ? <ListTab f={f} /> : null}
-        {tab === 'PERSONAL' ? <PersonalTab f={f} /> : null}
+        {tab === 'PERSONAL' ? <PersonalTab f={f} onNavigate={onNavigate} /> : null}
         {tab === 'AUDIT' ? <AuditTab f={f} /> : null}
       </div>
       <DonationImportModal open={importOpen} onClose={() => setImportOpen(false)} />
