@@ -382,6 +382,7 @@ if (!app.requestSingleInstanceLock()) {
         backingUp = false;
         if (!ok || win.isDestroyed()) return;
         backupFinished = true;
+        if (updateReady) return void installUpdateAndRestart(win);
         win.close();
       });
     });
@@ -505,8 +506,25 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   // 프로그램 업데이트: 사용자가 [업데이트 확인]을 누를 때만 GitHub 릴리스에 접속합니다(평소에는 인터넷을 쓰지 않음).
-  // 바뀐 블록만 내려받고(차등 업데이트), 설치는 앱을 닫을 때(종료 백업이 끝난 뒤) 합니다. 강제로 다시 시작하지 않습니다.
+  // 바뀐 블록만 내려받고(차등 업데이트), 설치는 사용자가 앱을 닫을 때(종료 백업이 끝난 뒤) 합니다. 강제로 다시 시작하지 않습니다.
   let updater = null;
+  let updateReady = false; // 내려받기가 끝나 닫을 때 설치할 업데이트가 있음
+  /**
+   * 닫을 때 설치: 화면 없이 설치한 뒤 앱을 다시 엽니다. 설치 중(약 15초)에 사용자가 앱을 직접 열면 설치 프로그램이 그 앱을 닫아
+   * 구글 로그인이 끊기므로(127.0.0.1 연결 거부), 기다리라고 먼저 알립니다. Windows 종료 때(session-end)는 이 길을 타지 않고
+   * autoInstallOnAppQuit가 다시 열지 않고 설치합니다.
+   */
+  async function installUpdateAndRestart(win) {
+    await dialog.showMessageBox(win, {
+      type: 'info',
+      buttons: ['확인'],
+      message: '업데이트를 설치합니다.',
+      detail: '설치가 끝나면 앱이 자동으로 다시 열립니다(30초쯤 걸립니다). 그동안 앱을 직접 열지 말고 기다려 주세요.',
+    });
+    getUpdater().quitAndInstall(true, true); // 화면 없이 설치, 끝나면 앱 실행. 성공하면 곧바로 앱이 종료됩니다.
+    // 설치 파일을 못 찾는 등으로 설치를 시작하지 못하면(로그에 남음) 그냥 닫습니다.
+    setTimeout(() => !win.isDestroyed() && win.close(), 3000);
+  }
   const getUpdater = () => {
     if (!updater) {
       updater = require('electron-updater').autoUpdater;
@@ -547,7 +565,7 @@ if (!app.requestSingleInstanceLock()) {
     u.on('download-progress', onProgress);
     downloading = u
       .downloadUpdate()
-      .then(() => ({ ready: true }))
+      .then(() => ((updateReady = true), { ready: true }))
       .catch((err) => ({ error: updateError(err) }))
       .finally(() => {
         u.removeListener('download-progress', onProgress);

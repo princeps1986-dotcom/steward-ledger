@@ -85,7 +85,7 @@ export interface DesktopApi {
   onBackupCancelled(handler: () => void): () => void;
   /** [업데이트 확인]: 이때만 인터넷에 접속합니다. 실패하면 error에 안내 문구. */
   checkForUpdate(): Promise<UpdateCheck>;
-  /** 바뀐 부분만 내려받습니다. ready면 앱을 닫을 때 설치됩니다. */
+  /** 바뀐 부분만 내려받습니다. ready면 앱을 닫을 때 설치하고 다시 엽니다. */
   downloadUpdate(): Promise<{ ready?: true; error?: string }>;
   /** 내려받기 진행률(0~100) */
   onUpdateProgress(handler: (percent: number) => void): () => void;
