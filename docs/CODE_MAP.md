@@ -33,7 +33,7 @@
 - 백업·복원: `src/services/backup/backupService.ts`(줄 단위 백업), `streamRestore.ts`(줄 단위 복원: 연도별 복원과 전체 복원 `full`, 예전 한 덩어리 JSON은 `payloadBackup`으로 감싸 같은 길로), `mergeRules.ts`(다른 PC 백업 병합), `validation.ts`(체크섬·버전 변환), `sha256.ts`, `autoBackupService.ts`(종료·10분 자동 백업), `backupBusy.ts`(동시 실행 방지)
 - 시연 데이터: `src/services/demo/demoService.ts`, `demoData.ts`, `demoState.ts`, `src/hooks/useAutoDemo.ts`
 - 업데이트 안내: `src/hooks/useNewVersion.ts`(웹), main의 `update:check`(데스크톱)
-- 업데이트 후 변경 내역: `src/changelog.ts`(버전별 바뀐 점, 출시 때 package.json 버전과 같은 키로 추가), `src/components/shared/WhatsNewModal.tsx`(첫 실행 때 한 번, 본 버전은 설정 `seenVersion`)
+- 업데이트 후 변경 내역: `src/changelog.ts`(버전별 바뀐 점, 출시 때 package.json 버전과 같은 키로 추가, 주요 항목은 앞에 ★), `src/components/shared/WhatsNewModal.tsx`(첫 실행 때 한 번, 본 버전은 설정 `seenVersion`. 건너뛴 버전 항목까지 모아 ★ 항목은 맨 위 "주요 변경" 상자에)
 
 ## 저장소(IndexedDB)
 - `src/services/storage/db.ts`(Dexie 정의), `storageService.ts`(원자적 트랜잭션·월 키), `keys.ts`, `storageErrors.ts`, `tabSyncChannel.ts`(창 간 동기화)
