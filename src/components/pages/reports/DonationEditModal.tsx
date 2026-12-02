@@ -60,7 +60,7 @@ export function DonationEditModal({ editor: e }: { editor: DonationEditorControl
               </label>
               <label>
                 <span className="label">금액</span>
-                <input className="input text-right" inputMode="numeric" value={d.amount} onChange={(ev) => e.setField('amount')(ev.target.value)} />
+                <input className="input text-right" inputMode="numeric" autoFocus={!isDelete} value={d.amount} onChange={(ev) => e.setField('amount')(ev.target.value)} />
                 <KoreanAmount value={d.amount} />
               </label>
               <label>
@@ -101,7 +101,7 @@ export function DonationEditModal({ editor: e }: { editor: DonationEditorControl
                 e.setField('reason')(ev.target.value);
                 if (ev.target.value === '') setPicked(''); // 모두 지우면 목록을 다시 쓸 수 있음
               }}
-              autoFocus
+              autoFocus={isDelete} // 수정은 금액 칸, 삭제는 사유 칸에서 시작
               aria-label={`${isDelete ? '삭제' : '수정'} 사유`}
               aria-invalid={reasonMissing}
               onBlur={(ev) => {

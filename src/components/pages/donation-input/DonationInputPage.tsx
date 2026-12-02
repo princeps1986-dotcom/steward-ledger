@@ -104,7 +104,7 @@ export function DonationInputPage({ onNavigate }: { onNavigate(page: PageKey): v
 
           <div className="flex items-center gap-3">
             <button className="btn-primary" onClick={() => void c.requestSave()} disabled={c.saving}>
-              저장 (Enter)
+              저장 (Ctrl+Enter)
             </button>
             <span className="text-xs text-gray-500">
               Enter: 다음 칸 · F2: 무명/방문자 전환 · F4: 현금 계수 입력 · Ctrl+Enter: 어느 칸에서든 바로 저장 · 입력 칸이 비었을 때 Ctrl+Z: 직전 저장 취소

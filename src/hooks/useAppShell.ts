@@ -175,7 +175,7 @@ export function useBackupReminder(autoBackupFailure: string | null, goSettings: 
     if (desktop()) return goSettings();
     setBusy(true);
     try {
-      // 'backup_날짜_시각'은 종료 백업 이름이라 최근 10개만 남기고 지워지므로 직접 백업은 다른 이름으로 저장합니다.
+      // 'backup_날짜_시각'은 종료 백업 이름이라 오래된 것이 정리되므로(최근 10개+달마다 1개만 남김) 직접 백업은 다른 이름으로 저장합니다.
       await saveBackupFile('backup_manual');
       await markBackupDone();
       setDismissed(true);
