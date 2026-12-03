@@ -93,9 +93,11 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     }
   }
 
-  async function pruneBackups(dir) {
-    for (const n of backupsToPrune(await fs.readdir(dir))) await fs.unlink(path.join(dir, n)).catch(() => undefined);
+  async function pruneBackups(dir, withTemps = false) {
+    for (const n of backupsToPrune(await fs.readdir(dir), withTemps)) await fs.unlink(path.join(dir, n)).catch(() => undefined);
   }
+  // 쓰다 끊긴 임시 파일은 백업이 시작되기 전인 지금만 지웁니다(실행 중 정리는 다른 백업이 쓰는 .tmp를 지울 수 있음).
+  void pruneBackups(defaultBackupDir(), true).catch(() => undefined);
 
   // 자동 백업은 렌더러가 월 단위 줄(NDJSON)을 하나씩 보내면 main이 해시를 이어 계산하며 gzip 파일로 바로 씁니다.
   // 전체 JSON을 메모리에 만들지 않으므로 데이터가 커도 메모리가 한 달치 수준에 머뭅니다.

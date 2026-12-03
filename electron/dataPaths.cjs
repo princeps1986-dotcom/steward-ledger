@@ -50,9 +50,10 @@ const MONTHLY_BACKUP_KEEP = 6;
  * 백업 폴더의 파일 이름 중 지울 것: 쓰다 중단된 임시 파일, 주기 백업은 최근 3개를 넘는 것,
  * 종료 백업은 최근 10개와 최근 6개월의 달마다 마지막 것을 뺀 나머지
  * (실수로 지운 뒤 모르고 여러 번 열고 닫아도 지난달 백업은 남도록)
+ * 임시 파일은 withTemps일 때만 지웁니다(앱 시작 때). 실행 중에는 다른 백업이 쓰고 있는 .tmp일 수 있습니다.
  */
-function backupsToPrune(names) {
-  const out = names.filter((n) => TEMP_BACKUP_FILE_RE.test(n));
+function backupsToPrune(names, withTemps = false) {
+  const out = withTemps ? names.filter((n) => TEMP_BACKUP_FILE_RE.test(n)) : [];
   const periodic = names.filter((n) => PERIODIC_BACKUP_FILE_RE.test(n)).sort();
   out.push(...periodic.slice(0, Math.max(0, periodic.length - PERIODIC_BACKUP_KEEP)));
   const close = names.filter((n) => AUTO_BACKUP_FILE_RE.test(n)).sort();

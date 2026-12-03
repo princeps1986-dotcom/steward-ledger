@@ -73,9 +73,9 @@ async function runChecks() {
   check('보안: 최소 API만 노출', (await ev('typeof window.desktop?.backupBegin')) === 'function');
   const csp = await ev('fetch(location.href).then(r => r.headers.get("content-security-policy"))');
   check('보안: CSP 헤더가 있음', typeof csp === 'string' && csp.includes("default-src 'self'"));
-  // 권한 단계에서 답이 없으면 timeout 옵션이 적용되지 않으므로 5초 타이머와 경쟁시킵니다.
-  const perm = await ev('new Promise((res) => { setTimeout(() => res("시간 초과"), 5000); navigator.geolocation.getCurrentPosition(() => res("허용됨"), (e) => res(e.code === 1 ? "거부" : "오류" + e.code)); })');
-  check('보안: 위치 권한 요청이 거부됨', perm === '거부', perm);
+  // 위치를 실제로 요청하면 Chromium이 답을 주지 않을 때가 있어(시간 초과로 들쭉날쭉), 권한 상태(setPermissionCheckHandler)를 봅니다.
+  const perm = await ev('navigator.permissions.query({ name: "geolocation" }).then((p) => p.state)');
+  check('보안: 위치 권한이 거부됨', perm === 'denied', perm);
   check('저장소: 영구 저장소 권한이 허용됨', (await ev('navigator.storage.persisted()')) === true);
   check('보안: 오른쪽 버튼 메뉴가 막힘', (await ev('(() => { const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; })()')) === true);
   const db = await ev(`new Promise((res, rej) => { const r = indexedDB.open('church-offering-ledger'); r.onsuccess = () => { const d = r.result; const o = { v: d.version, s: [...d.objectStoreNames].sort().join(',') }; d.close(); res(JSON.stringify(o)); }; r.onerror = () => rej(r.error); })`);

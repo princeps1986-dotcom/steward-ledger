@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 const { resolveUserDataDir, backupsToPrune, oldPcKeyFiles } = createRequire(import.meta.url)('../../electron/dataPaths.cjs') as {
   resolveUserDataDir(appData: string): string;
-  backupsToPrune(names: string[]): string[];
+  backupsToPrune(names: string[], withTemps?: boolean): string[];
   oldPcKeyFiles(names: string[]): string[];
 };
 const { parseRestoreLog } = createRequire(import.meta.url)('../../electron/restoreLog.cjs') as {
@@ -18,8 +18,10 @@ describe('자동 백업 보관 개수 정리', () => {
     const close = Array.from({ length: 12 }, (_, i) => `backup_202601${String(i + 1).padStart(2, '0')}_000000.slbk`);
     const periodic = Array.from({ length: 5 }, (_, i) => `autosave_2026010${i + 1}_000000.slbk`);
     const keep = ['backup_20200101_000000.json', 'backup_20200102_000000.json.gz', 'backup_2025_20260101_000000.slbk', 'emergency_before_reset_20260101_000000.slbk'];
-    const out = backupsToPrune([...keep, ...close, ...periodic, 'autosave_20260101_000000.slbk.tmp']);
-    expect(out.sort()).toEqual(['autosave_20260101_000000.slbk', 'autosave_20260101_000000.slbk.tmp', 'autosave_20260102_000000.slbk', close[0], close[1]].sort());
+    const names = [...keep, ...close, ...periodic, 'autosave_20260101_000000.slbk.tmp'];
+    expect(backupsToPrune(names, true).sort()).toEqual(['autosave_20260101_000000.slbk', 'autosave_20260101_000000.slbk.tmp', 'autosave_20260102_000000.slbk', close[0], close[1]].sort());
+    // 실행 중 정리(백업이 끝날 때)는 다른 백업이 쓰고 있을 수 있는 임시 파일을 건드리지 않는다
+    expect(backupsToPrune(names)).not.toContain('autosave_20260101_000000.slbk.tmp');
   });
 
   it('최근 10개가 모두 이번 달이어도 최근 6개월의 달마다 마지막 종료 백업은 남긴다', () => {
