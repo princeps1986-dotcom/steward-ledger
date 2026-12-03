@@ -2,7 +2,7 @@
 // 사용: npm run build 후 `npm run smoke`. 개발 실행은 실제 사용자 데이터(%APPDATA%\StewardLedger) 대신 임시 폴더를 씁니다(STEWARD_TEST_APPDATA).
 // SMOKE_EXE(포장된 앱)는 디버깅 포트로 붙을 수 없으므로 다른 검사는 하지 않습니다.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,12 @@ const appData = mkdtempSync(join(tmpdir(), 'steward-smoke-'));
 // SMOKE_EXE=설치 전 묶음(release\win-unpacked\StewardLedger.exe)을 주면 포장된 앱이 원격 디버깅 옵션을 거절하고 바로 끝나는지만 봅니다.
 const exe = process.env.SMOKE_EXE;
 const backupDir = join(appData, 'backups');
+// 지난번에 쓰다 끊긴 임시 파일: 앱이 시작할 때 지워야 합니다.
+const STALE_TMP = 'autosave_20200101_000000.slbk.tmp';
+if (!exe) {
+  mkdirSync(backupDir, { recursive: true });
+  writeFileSync(join(backupDir, STALE_TMP), 'x');
+}
 const child = spawn(exe || electronPath, exe ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`], { env: { ...process.env, STEWARD_TEST_APPDATA: appData, STEWARD_TEST_BACKUP_DIR: backupDir, STEWARD_TEST_NO_LOGIN: '1' }, stdio: 'ignore' });
 const failures = [];
 const check = (name, ok, detail = '') => {
@@ -101,15 +107,30 @@ async function runChecks() {
   check('백업 IPC: 모르는 세션의 쓰기는 거부', stale === '거부', stale);
   const peek = await ev('window.desktop.openBackupReader("auto:latest").then(() => "통과됨", (e) => e.message)');
   check('백업 IPC: 로그인 없이는 백업 내용을 읽을 수 없음', peek.includes('권한이 없습니다'), peek);
+  check('백업: 쓰다 끊긴 임시 파일은 앱 시작 때 지워짐', !existsSync(join(backupDir, STALE_TMP)));
   // 포장하지 않은 실행에서는 백업 폴더를 임시 폴더로 바꿀 수 있어, 백업 쓰기·검증·이름 바꾸기·보관 정리를 끝까지 시험합니다.
   const written = await ev(`(async () => { const id = await window.desktop.backupBegin({ kind: 'periodic', dir: 'C:/Windows/Temp/evil' }); await window.desktop.backupWrite(id, JSON.stringify({ ndjson: 3 }) + String.fromCharCode(10)); await window.desktop.backupWrite(id, JSON.stringify({ t: 'members', data: [] }) + String.fromCharCode(10)); return await window.desktop.backupEnd(id); })()`);
-  const { readdirSync, existsSync } = await import('node:fs');
   check('백업 IPC: 주기 백업 파일이 검증을 거쳐 저장됨', typeof written === 'string' && /autosave_\d{8}_\d{6}\.slbk$/.test(written) && existsSync(written), String(written));
   check('보안: 임의 폴더를 보내도 허용된 폴더에만 씀', String(written).startsWith(backupDir), String(written));
   check('백업 IPC: 임시 파일이 남지 않음', readdirSync(backupDir).every((n) => !n.endsWith('.tmp')));
   // 종료 백업(kind close)도 같은 PC 키로 잠기고, [전체 복원]이 쓰는 최신 종료 백업을 같은 키로 검증·인식하는지 봅니다.
   const closed = await ev(`(async () => { const id = await window.desktop.backupBegin({ kind: 'close' }); await window.desktop.backupWrite(id, JSON.stringify({ ndjson: 3 }) + String.fromCharCode(10)); await window.desktop.backupWrite(id, JSON.stringify({ t: 'members', data: [] }) + String.fromCharCode(10)); return await window.desktop.backupEnd(id); })()`);
   check('백업 IPC: 종료 백업 파일이 저장됨', typeof closed === 'string' && /backup_\d{8}_\d{6}\.slbk$/.test(closed) && existsSync(closed), String(closed));
+  // 주기 백업이 마무리(검증·정리)하는 사이 종료 백업이 시작돼도, 주기 백업의 정리가 종료 백업의 임시 파일을 지우지 않아야 합니다.
+  const overlap = await ev(`(async () => {
+    const line = (o) => JSON.stringify(o) + String.fromCharCode(10);
+    const d = window.desktop;
+    const a = await d.backupBegin({ kind: 'periodic' });
+    await d.backupWrite(a, line({ ndjson: 3 }));
+    await d.backupWrite(a, line({ t: 'members', data: [] }));
+    const endA = d.backupEnd(a);
+    const b = await d.backupBegin({ kind: 'close' });
+    await d.backupWrite(b, line({ ndjson: 3 }));
+    await endA;
+    await d.backupWrite(b, line({ t: 'members', data: [] }));
+    return d.backupEnd(b).then((f) => f, (e) => '오류: ' + e.message);
+  })()`);
+  check('백업: 마무리 중인 백업 뒤에 시작한 종료 백업도 저장됨', typeof overlap === 'string' && /backup_\d{8}_\d{6}\.slbk$/.test(overlap) && existsSync(overlap), String(overlap));
   const keyDir = join(appData, 'StewardLedger');
   check('PC 키: 키 파일이 만들어지고 임시 파일은 남지 않음', existsSync(join(keyDir, 'backup-key.bin')) && readdirSync(keyDir).every((n) => !/^backup-key\.bin\.tmp$/.test(n)), readdirSync(keyDir).filter((n) => n.startsWith('backup-key')).join(','));
   const latest = await ev('window.desktop.latestAutoBackup()');
