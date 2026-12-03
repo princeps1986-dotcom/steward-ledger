@@ -7,6 +7,9 @@ const { pipeline } = require('node:stream');
 const { MAGIC, createDecryptStream } = require('./backupCrypto.cjs');
 
 const NL = 10;
+// 한 줄의 최대 길이(바이트). 정상 백업의 가장 긴 줄보다 훨씬 크게 잡되, 줄바꿈 없는 거대한 줄·압축 폭탄으로 main 메모리가 끝없이 늘어 앱이 꺼지지 않게 합니다
+// (화면의 readFileLines도 같은 값, src/services/backup/streamRestore.ts의 MAX_LINE_CHARS).
+const MAX_LINE_BYTES = 64 * 1024 * 1024;
 
 /** 파일이 암호화한 백업(.slbk)인지: 앞 4바이트로 판단합니다(이름이 아니라 내용으로). */
 function isEncryptedFile(file) {
@@ -38,17 +41,29 @@ async function verifyBackupFile(file, getKey) {
   const hash = crypto.createHash('sha256');
   let last = []; // 가장 최근에 끝난 줄(다음 줄이 끝나야 끝 줄이 아님을 알고 해시함)
   let partial = []; // 마지막 줄바꿈 뒤의 바이트
+  let size = 0; // partial의 길이
+  const tooLong = () => new Error('백업 파일 검증 실패: 한 줄이 너무 깁니다(손상되었거나 이 앱의 백업 파일이 아님).');
   const stream = openPlainStream(file, getKey);
-  for await (const chunk of stream) {
-    let start = 0;
-    for (let p = chunk.indexOf(NL); p >= 0; p = chunk.indexOf(NL, start)) {
-      for (const b of last) hash.update(b);
-      partial.push(chunk.subarray(start, p + 1));
-      last = partial;
-      partial = [];
-      start = p + 1;
+  try {
+    for await (const chunk of stream) {
+      let start = 0;
+      for (let p = chunk.indexOf(NL); p >= 0; p = chunk.indexOf(NL, start)) {
+        if (size + p + 1 - start > MAX_LINE_BYTES) throw tooLong();
+        for (const b of last) hash.update(b);
+        partial.push(chunk.subarray(start, p + 1));
+        last = partial;
+        partial = [];
+        size = 0;
+        start = p + 1;
+      }
+      if (start < chunk.length) {
+        size += chunk.length - start;
+        if (size > MAX_LINE_BYTES) throw tooLong();
+        partial.push(chunk.subarray(start));
+      }
     }
-    if (start < chunk.length) partial.push(chunk.subarray(start));
+  } finally {
+    stream.destroy(); // 중간에 멈춰도 파일·압축 풀기를 정리합니다.
   }
   if (partial.length || last.length === 0) throw new Error('백업 파일 검증 실패: 내용이 잘렸습니다.');
   let end;

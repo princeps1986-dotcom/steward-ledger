@@ -31,4 +31,10 @@ describe('verifyBackupFile', () => {
     await expect(verifyBackupFile(write('noend.gz', body))).rejects.toThrow();
     await expect(verifyBackupFile(write('cut.gz', body + '{"t":"en'))).rejects.toThrow('잘렸');
   });
+
+  it('rejects a line without a newline that grows past the limit (e.g. a gzip bomb) instead of filling memory', async () => {
+    const f = join(dir, 'bomb.gz');
+    writeFileSync(f, gzipSync(Buffer.alloc(65 * 1024 * 1024, 97))); // 압축하면 작지만 풀면 65MB짜리 한 줄
+    await expect(verifyBackupFile(f)).rejects.toThrow('너무 깁니다');
+  });
 });

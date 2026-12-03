@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Donation } from '../../contexts/types';
 import { db } from '../storage/db';
 import { countYearDonations, listDonationMonths, monthWrite, readMonth, transact } from '../storage/storageService';
+import { KEYS } from '../storage/keys';
 import { backupLines } from './backupService';
-import { decryptedBackup, interruptedRestore, isNdjsonFile, readFileLines, restoreFromFile, scanBackupFile } from './streamRestore';
+import { decryptedBackup, interruptedRestore, isNdjsonFile, MAX_LINE_CHARS, readFileLines, restoreFromFile, scanBackupFile } from './streamRestore';
 import { sha256Hex } from './validation';
 
 const d = (id: string, date: string): Donation =>
@@ -130,6 +131,48 @@ describe('restoreFromFile', () => {
     await restoreFromFile(file, scan, ['2026']);
     expect((await readMonth('2026-01')).map((x) => x.id).sort()).toEqual(['b', 'c']);
     expect((await readMonth('2025-03')).map((x) => x.id)).toEqual(['a']);
+  });
+
+  it('does not delete the same donation from a locked year', async () => {
+    const file = await makeBackup();
+    await transact(async () => ({ writes: [monthWrite('2026-01', [d('c', '2026-01-11')]), monthWrite('2025-03', [d('a', '2025-03-02'), d('b', '2025-03-30')])], result: 0 }));
+    await transact(async () => ({ writes: [{ key: KEYS.settings, value: { lockedYears: ['2025'] } }], result: 0 }));
+    const scan = await scanBackupFile(file);
+    if (!scan.ok) throw new Error(scan.error);
+    await restoreFromFile(file, scan, ['2026']);
+    expect((await readMonth('2025-03')).map((x) => x.id).sort()).toEqual(['a', 'b']); // 잠근 해는 그대로
+  });
+
+  it('stops with the marker left when the file changed after it was checked', async () => {
+    const file = await makeBackup();
+    const scan = await scanBackupFile(file);
+    if (!scan.ok) throw new Error(scan.error);
+    const text = await file.text();
+    // 다른 내용이지만 형식은 맞는 파일(체크섬도 그 파일에 맞게 다시 계산)
+    const body = text.slice(0, text.lastIndexOf('{"t":"end"')).replace('"amount":1000', '"amount":2000');
+    const swapped = new File([body + JSON.stringify({ t: 'end', sha256: await sha256Hex(body) }) + NL], 'b.json');
+    await expect(restoreFromFile(swapped, scan, ['2026'])).rejects.toThrow('체크섬이 다름');
+    expect(await interruptedRestore()).toMatchObject({ years: ['2026'] });
+    // 복원하는 해의 줄이 형식에 맞지 않으면 체크섬까지 가기 전에 멈춤(첫 금액은 2025년 줄)
+    const broken = new File([text.replace('"amount":1000', '"amount":-5')], 'c.json');
+    await expect(restoreFromFile(broken, scan, ['2025', '2026'])).rejects.toThrow('형식이 올바르지 않습니다');
+  });
+});
+
+describe('한 줄 길이 제한', () => {
+  it('줄바꿈 없는 거대한 줄은 끝까지 모으지 않고 멈춘다', async () => {
+    const piece = new TextEncoder().encode('a'.repeat(1024 * 1024));
+    let sent = 0;
+    const huge = {
+      stream: () =>
+        new ReadableStream<Uint8Array>({
+          pull(c) {
+            if (sent++ > MAX_LINE_CHARS / piece.length + 1) c.close();
+            else c.enqueue(piece);
+          },
+        }),
+    };
+    await expect((async () => { for await (const _ of readFileLines(huge)) void _; })()).rejects.toThrow('너무 깁니다');
   });
 });
 
