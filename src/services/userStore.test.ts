@@ -31,6 +31,7 @@ const req = createRequire(import.meta.url);
 interface Anchor {
   getAnchor(): Promise<unknown>;
   setAnchor(a: unknown): Promise<void>;
+  replaceUnreadable(): Promise<Buffer>;
 }
 const { createUserStore } = req('../../electron/userStore.cjs') as {
   createUserStore(o: { dir: string; now?: () => number; seal(t: string): Promise<Buffer>; open(b: Buffer): Promise<string>; anchor: { get(): Promise<unknown>; set(a: unknown): Promise<void> } }): Store;
@@ -52,16 +53,18 @@ const safeStorage = {
 };
 const dir = () => mkdtempSync(join(tmpdir(), 'steward-users-'));
 /** 앱을 켤 때처럼 데이터 열쇠 저장소와 계정 목록을 새로 만듭니다(같은 폴더면 다시 켠 것과 같음). */
-function open(d: string) {
+function boot(d: string) {
   const keys = createDataKeyStore({ safeStorage, dir: d, log: { warn: () => undefined }, stamp: () => '20261124_000000' });
-  return createUserStore({
+  const s = createUserStore({
     dir: d,
     now: () => Date.UTC(2026, 10, 24),
     seal: (t) => safeStorage.encryptStringAsync(t),
     open: async (b) => (await safeStorage.decryptStringAsync(b)).result,
     anchor: { get: keys.getAnchor, set: keys.setAnchor },
   });
+  return { s, keys };
 }
+const open = (d: string) => boot(d).s;
 const mk = (d = dir()) => ({ d, s: open(d) });
 const A = { sub: 'sub-a', email: 'Admin@Church.org' };
 const B = { sub: 'sub-b', email: 'fin@church.org' };
@@ -388,6 +391,24 @@ describe('계정 목록 변조 막기', () => {
     await m.s.setDisabled(C.email, true, A.email);
     rmSync(join(m.d, 'users.bin'));
     await expect(open(m.d).admit(C)).rejects.toThrow('이 PC의 관리자가 먼저 로그인');
+  });
+
+  it('앱이 켜진 채 열쇠 파일과 목록을 함께 지워도 메모리의 앵커로 거절한다', async () => {
+    const { s, d } = await withAdmin();
+    rmSync(join(d, 'data-key.bin'));
+    rmSync(join(d, 'users.bin'));
+    await expect(s.admit(B)).rejects.toThrow('이 PC의 관리자가 먼저 로그인');
+  });
+
+  it('열쇠를 새로 만든 직후 비어 있는 앵커는 다음 읽기에서 채워진다', async () => {
+    const { d } = await withAdmin();
+    writeFileSync(join(d, 'data-key.bin'), 'other-windows'); // 열쇠를 풀 수 없음(목록은 풀림)
+    const { s, keys } = boot(d);
+    await s.list();
+    await keys.replaceUnreadable(); // 관리자가 "새로 시작": 앵커가 빈 새 열쇠
+    expect(await keys.getAnchor()).toMatchObject({ admins: [], sealed: false });
+    await s.current(A.sub); // 로그인 확인 같은 아무 읽기
+    expect(await keys.getAnchor()).toMatchObject({ state: 'ok', sealed: true, admins: [{ sub: 'sub-a' }] });
   });
 
   it('데이터 열쇠까지 풀리지 않으면(Windows가 바뀜) 새 PC처럼 처음 로그인한 사람이 관리자가 된다', async () => {

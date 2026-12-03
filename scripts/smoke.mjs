@@ -35,7 +35,6 @@ async function waitForPage() {
 }
 
 // 포장된 앱은 원격 디버깅 옵션을 받으면 곧바로 끝나야 합니다(electron/main.cjs). 그래서 포장 앱 시험은 이것만 확인합니다.
-const SKIP_REST = Symbol('skip');
 async function checkPackagedRefusesDebugging() {
   const exited = await new Promise((r) => {
     if (child.exitCode !== null) return r(true);
@@ -46,11 +45,8 @@ async function checkPackagedRefusesDebugging() {
   check('보안: 포장 앱은 원격 디버깅 옵션을 받으면 바로 종료됨', exited && !portOpen, `종료 ${exited}, 포트 열림 ${portOpen}`);
 }
 
-try {
-  if (exe) {
-    await checkPackagedRefusesDebugging();
-    throw SKIP_REST; // 나머지 검사는 디버깅 포트가 있어야 하므로 건너뜁니다.
-  }
+// 개발 실행(임시 데이터 폴더)에서만 돕니다. 로그인·계정·백업 쓰기를 시험해도 사용자 데이터가 바뀌지 않습니다.
+async function runChecks() {
   const page = await waitForPage();
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
@@ -84,8 +80,6 @@ try {
   check('보안: 오른쪽 버튼 메뉴가 막힘', (await ev('(() => { const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; })()')) === true);
   const db = await ev(`new Promise((res, rej) => { const r = indexedDB.open('church-offering-ledger'); r.onsuccess = () => { const d = r.result; const o = { v: d.version, s: [...d.objectStoreNames].sort().join(',') }; d.close(); res(JSON.stringify(o)); }; r.onerror = () => rej(r.error); })`);
   check('저장소: kv·donations·audits가 만들어짐', JSON.parse(db).s === 'audits,donations,kv', db);
-  // 로그인·계정 검사는 개발 실행(임시 데이터 폴더)에서만 합니다. 포장 앱은 실제 데이터 폴더를 쓰며 클라이언트 ID가 들어 있어 로그인이 실제로 성공하므로, 여기서 로그인하거나 계정을 바꾸면 사용자 데이터가 바뀝니다.
-  if (!exe) {
   // 로그인 설정이 없는 환경(클라이언트 ID 없음)에서는 브라우저를 열지 않고 안내만 돌려준다. 화면에는 계정(이메일)만 오가고 토큰은 없다.
   check('로그인 IPC: 설정이 없으면 안내만 돌려줌', JSON.stringify(await ev('window.desktop.authStatus()')) === '{"configured":false,"email":null,"role":null,"locked":false,"hasPin":false}');
   const loginResult = await ev('window.desktop.authLogin()');
@@ -103,33 +97,33 @@ try {
   // 계정·역할 관리는 로그인한 관리자만(로그인 없이는 목록·등록·역할 변경 모두 거절).
   const userCalls = await ev('Promise.all([window.desktop.usersList(), window.desktop.usersAdd({ email: "x@y.co", role: "admin" }), window.desktop.usersSetRole("x@y.co", "viewer"), window.desktop.usersSetDisabled("x@y.co", true), window.desktop.usersLog()])');
   check('계정 관리 IPC: 로그인 없이는 모두 거절', userCalls.every((r) => r?.error === '로그인이 필요합니다.'), JSON.stringify(userCalls));
-  }
   const stale = await ev('window.desktop.backupWrite(999, "x").then(() => "통과됨", (e) => "거부")');
   check('백업 IPC: 모르는 세션의 쓰기는 거부', stale === '거부', stale);
   const peek = await ev('window.desktop.openBackupReader("auto:latest").then(() => "통과됨", (e) => e.message)');
   check('백업 IPC: 로그인 없이는 백업 내용을 읽을 수 없음', peek.includes('권한이 없습니다'), peek);
-  if (!exe) {
-    // 포장하지 않은 실행에서는 백업 폴더를 임시 폴더로 바꿀 수 있어, 백업 쓰기·검증·이름 바꾸기·보관 정리를 끝까지 시험합니다.
-    const NL = String.fromCharCode(10);
-    const written = await ev(`(async () => { const id = await window.desktop.backupBegin({ kind: 'periodic', dir: 'C:/Windows/Temp/evil' }); await window.desktop.backupWrite(id, JSON.stringify({ ndjson: 3 }) + String.fromCharCode(10)); await window.desktop.backupWrite(id, JSON.stringify({ t: 'members', data: [] }) + String.fromCharCode(10)); return await window.desktop.backupEnd(id); })()`);
-    const { readdirSync, existsSync } = await import('node:fs');
-    check('백업 IPC: 주기 백업 파일이 검증을 거쳐 저장됨', typeof written === 'string' && /autosave_\d{8}_\d{6}\.slbk$/.test(written) && existsSync(written), String(written));
-    check('보안: 임의 폴더를 보내도 허용된 폴더에만 씀', String(written).startsWith(backupDir), String(written));
-    check('백업 IPC: 임시 파일이 남지 않음', readdirSync(backupDir).every((n) => !n.endsWith('.tmp')));
-    void NL;
-    // 종료 백업(kind close)도 같은 PC 키로 잠기고, [전체 복원]이 쓰는 최신 종료 백업을 같은 키로 검증·인식하는지 봅니다.
-    const closed = await ev(`(async () => { const id = await window.desktop.backupBegin({ kind: 'close' }); await window.desktop.backupWrite(id, JSON.stringify({ ndjson: 3 }) + String.fromCharCode(10)); await window.desktop.backupWrite(id, JSON.stringify({ t: 'members', data: [] }) + String.fromCharCode(10)); return await window.desktop.backupEnd(id); })()`);
-    check('백업 IPC: 종료 백업 파일이 저장됨', typeof closed === 'string' && /backup_\d{8}_\d{6}\.slbk$/.test(closed) && existsSync(closed), String(closed));
-    const keyDir = join(appData, 'StewardLedger');
-    check('PC 키: 키 파일이 만들어지고 임시 파일은 남지 않음', existsSync(join(keyDir, 'backup-key.bin')) && readdirSync(keyDir).every((n) => !/^backup-key\.bin\.tmp$/.test(n)), readdirSync(keyDir).filter((n) => n.startsWith('backup-key')).join(','));
-    const latest = await ev('window.desktop.latestAutoBackup()');
-    check('PC 키: 최신 종료 백업이 [전체 복원] 대상으로 잡힘', latest?.path === 'auto:latest' && /^backup_/.test(latest?.name ?? ''), JSON.stringify(latest));
-    check('PC 키: 같은 키로 검증됨(체크섬 통과)', (await ev('window.desktop.verifyBackupFile("auto:latest")')) === '');
-    check('PC 키: 이 PC의 키로 잠긴 백업으로 인식됨', JSON.stringify(await ev('window.desktop.inspectBackupFile("auto:latest")')) === '{"kind":"pc"}');
-  }
+  // 포장하지 않은 실행에서는 백업 폴더를 임시 폴더로 바꿀 수 있어, 백업 쓰기·검증·이름 바꾸기·보관 정리를 끝까지 시험합니다.
+  const written = await ev(`(async () => { const id = await window.desktop.backupBegin({ kind: 'periodic', dir: 'C:/Windows/Temp/evil' }); await window.desktop.backupWrite(id, JSON.stringify({ ndjson: 3 }) + String.fromCharCode(10)); await window.desktop.backupWrite(id, JSON.stringify({ t: 'members', data: [] }) + String.fromCharCode(10)); return await window.desktop.backupEnd(id); })()`);
+  const { readdirSync, existsSync } = await import('node:fs');
+  check('백업 IPC: 주기 백업 파일이 검증을 거쳐 저장됨', typeof written === 'string' && /autosave_\d{8}_\d{6}\.slbk$/.test(written) && existsSync(written), String(written));
+  check('보안: 임의 폴더를 보내도 허용된 폴더에만 씀', String(written).startsWith(backupDir), String(written));
+  check('백업 IPC: 임시 파일이 남지 않음', readdirSync(backupDir).every((n) => !n.endsWith('.tmp')));
+  // 종료 백업(kind close)도 같은 PC 키로 잠기고, [전체 복원]이 쓰는 최신 종료 백업을 같은 키로 검증·인식하는지 봅니다.
+  const closed = await ev(`(async () => { const id = await window.desktop.backupBegin({ kind: 'close' }); await window.desktop.backupWrite(id, JSON.stringify({ ndjson: 3 }) + String.fromCharCode(10)); await window.desktop.backupWrite(id, JSON.stringify({ t: 'members', data: [] }) + String.fromCharCode(10)); return await window.desktop.backupEnd(id); })()`);
+  check('백업 IPC: 종료 백업 파일이 저장됨', typeof closed === 'string' && /backup_\d{8}_\d{6}\.slbk$/.test(closed) && existsSync(closed), String(closed));
+  const keyDir = join(appData, 'StewardLedger');
+  check('PC 키: 키 파일이 만들어지고 임시 파일은 남지 않음', existsSync(join(keyDir, 'backup-key.bin')) && readdirSync(keyDir).every((n) => !/^backup-key\.bin\.tmp$/.test(n)), readdirSync(keyDir).filter((n) => n.startsWith('backup-key')).join(','));
+  const latest = await ev('window.desktop.latestAutoBackup()');
+  check('PC 키: 최신 종료 백업이 [전체 복원] 대상으로 잡힘', latest?.path === 'auto:latest' && /^backup_/.test(latest?.name ?? ''), JSON.stringify(latest));
+  check('PC 키: 같은 키로 검증됨(체크섬 통과)', (await ev('window.desktop.verifyBackupFile("auto:latest")')) === '');
+  check('PC 키: 이 PC의 키로 잠긴 백업으로 인식됨', JSON.stringify(await ev('window.desktop.inspectBackupFile("auto:latest")')) === '{"kind":"pc"}');
   ws.close();
+}
+
+try {
+  if (exe) await checkPackagedRefusesDebugging(); // 나머지 검사는 디버깅 포트가 있어야 하므로 포장 앱에서는 이것만
+  else await runChecks();
 } catch (e) {
-  if (e !== SKIP_REST) check('스모크 시험 진행', false, e.message);
+  check('스모크 시험 진행', false, e.message);
 } finally {
   // 보조 프로세스까지 모두 끝냅니다(남으면 다음 시험·종료를 막음).
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });

@@ -75,8 +75,9 @@ function createDataKeyStore({ safeStorage, dir, log, stamp }) {
    * admins: [{ sub, email }] 계정 목록이 없어졌을 때 관리자로 다시 들어올 수 있는 계정(예전 형식이면 null)
    */
   async function getAnchor() {
+    // 이미 불러온 열쇠가 있으면 파일이 지워져도 새 PC로 보지 않습니다(앱이 켜진 채 파일을 지우고 첫 관리자가 되어 메모리의 진짜 열쇠를 받는 것을 막음).
     const exists = await fs.access(file).then(() => true, () => false);
-    if (!exists) return { state: 'none', admins: null, sealed: false };
+    if (!exists && !promise) return { state: 'none', admins: null, sealed: false };
     try {
       const s = await getState();
       return { state: 'ok', admins: s.admins, sealed: s.sealed };

@@ -42,8 +42,8 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
   let curLog = [];
   // 데이터가 이미 있는 PC에서 계정 목록을 새로 만든 시각(관리자가 확인하면 지움). 누가 users.json을 바꿔 관리자가 된 흔적을 남깁니다.
   let curRebuilt = null;
-  // 데이터 열쇠 파일(electron/dataKey.cjs)이 있으면 이 PC에서 이미 데이터를 쓴 적이 있습니다.
-  const hadData = () => fs.access(path.join(dir, 'data-key.bin')).then(() => true, () => false);
+  // 데이터 열쇠가 있으면(풀리지 않아도) 이 PC에서 이미 데이터를 쓴 적이 있습니다.
+  const hadData = async () => (await anchor.get()).state !== 'none';
   const pinFails = new Map(); // sub → 연속 실패 횟수(메모리에만: 앱을 다시 켜면 어차피 구글 로그인부터)
 
   const readOrNull = (f) => fs.readFile(f).catch((err) => (err.code === 'ENOENT' ? null : Promise.reject(err)));
@@ -79,11 +79,10 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
         return fail(CORRUPT);
       }
       const users = parse(text);
-      // 옮기다 멈춰 남은 평문(또는 나중에 들어온 평문)은 앵커를 맞춘 뒤 지웁니다.
-      if (await readOrNull(legacyFile)) {
-        await syncAnchor(users);
-        await fs.unlink(legacyFile).catch(() => undefined);
-      }
+      // 앵커를 지금 목록과 맞춥니다(같으면 쓰지 않음). 열쇠를 새로 만든 직후 비어 있는 앵커도 다음 읽기에서 채워집니다.
+      // 열쇠 파일이 없으면(none) 여기서 새 열쇠를 만들지 않습니다. 옮기다 멈춰 남은 평문(또는 나중에 들어온 평문)은 지웁니다.
+      if ((await anchor.get()).state === 'ok') await syncAnchor(users);
+      if (await readOrNull(legacyFile)) await fs.unlink(legacyFile).catch(() => undefined);
       return users;
     }
     const plain = await readOrNull(legacyFile);
