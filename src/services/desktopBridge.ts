@@ -18,7 +18,7 @@ export interface BackupSessionSpec {
   kind: 'close' | 'periodic' | 'manual';
   /** manual의 파일 이름(영문·숫자·_- 와 .slbk) */
   name?: string;
-  /** manual: 사용자가 정한 암호(6자 이상). 자동 백업은 이 PC의 키로 잠그므로 필요 없음 */
+  /** manual: 사용자가 정한 암호(10자 이상). 자동 백업은 이 PC의 키로 잠그므로 필요 없음 */
   password?: string;
 }
 

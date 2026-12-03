@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { get } from 'node:http';
@@ -42,7 +42,12 @@ const { createAuth } = req('../../electron/auth.cjs') as {
   createAuth(o: { clientId: string; clientSecret?: string; openBrowser(u: string): Promise<void>; admit(id: Identity): Promise<Admitted>; fetch: typeof fetch; now?: () => number; timeoutMs?: number }): Auth;
 };
 const { createDataKeyStore } = req('../../electron/dataKey.cjs') as {
-  createDataKeyStore(o: { safeStorage: FakeSafeStorage; dir: string; log: { warn(...a: unknown[]): void }; stamp(): string }): { getDataKey(): Promise<Buffer>; replaceUnreadable(): Promise<Buffer> };
+  createDataKeyStore(o: { safeStorage: FakeSafeStorage; dir: string; log: { warn(...a: unknown[]): void }; stamp(): string }): {
+    getDataKey(): Promise<Buffer>;
+    replaceUnreadable(): Promise<Buffer>;
+    getAnchor(): Promise<{ state: string; admins: unknown[] | null; sealed: boolean }>;
+    setAnchor(a: { admins: unknown[]; sealed: boolean }): Promise<void>;
+  };
 };
 
 const CLIENT = 'test-client.apps.googleusercontent.com';
@@ -327,6 +332,51 @@ describe('데이터 열쇠(electron/dataKey.cjs)', () => {
     const dir = tmp();
     writeFileSync(join(dir, 'data-key.bin'), PREFIX + Buffer.from('short').toString('base64'));
     await expect(store(dir, fakeStorage().storage).getDataKey()).rejects.toMatchObject({ code: 'DATA_KEY_UNREADABLE' });
+  });
+
+  it('앵커: 파일이 없으면 none(만들지 않음), 풀 수 없으면 lost', async () => {
+    const dir = tmp();
+    const { storage } = fakeStorage();
+    expect(await store(dir, storage).getAnchor()).toMatchObject({ state: 'none' });
+    expect(readdirSync(dir)).toEqual([]);
+    writeFileSync(join(dir, 'data-key.bin'), 'other-pc-garbage');
+    expect(await store(dir, storage).getAnchor()).toMatchObject({ state: 'lost' });
+  });
+
+  it('예전 형식 열쇠도 읽고, 앵커를 적어도 열쇠 값은 그대로이며 사본을 남기지 않는다', async () => {
+    const dir = tmp();
+    const { storage } = fakeStorage();
+    const key = randomBytes(32);
+    writeFileSync(join(dir, 'data-key.bin'), PREFIX + key.toString('base64')); // 예전 형식
+    const s = store(dir, storage);
+    expect((await s.getDataKey()).equals(key)).toBe(true);
+    expect(await s.getAnchor()).toEqual({ state: 'ok', admins: null, sealed: false });
+    const admins = [{ sub: 'sub-a', email: 'a@b.co' }];
+    await s.setAnchor({ admins, sealed: true });
+    expect((await s.getDataKey()).equals(key)).toBe(true);
+    const again = store(dir, storage); // 다시 켜도 같은 열쇠·앵커
+    expect((await again.getDataKey()).equals(key)).toBe(true);
+    expect(await again.getAnchor()).toEqual({ state: 'ok', admins, sealed: true });
+    expect(readdirSync(dir)).toEqual(['data-key.bin']); // 예전 형식 사본(.old)·임시 파일 없음
+  });
+
+  it('앵커: 파일이 없으면 열쇠를 만들어 적는다', async () => {
+    const dir = tmp();
+    const s = store(dir, fakeStorage().storage);
+    await s.setAnchor({ admins: [], sealed: true });
+    expect(await s.getAnchor()).toEqual({ state: 'ok', admins: [], sealed: true });
+    expect(await s.getDataKey()).toHaveLength(32);
+  });
+
+  it('앵커: 다시 쓴 내용이 풀리지 않거나 열쇠가 다르면 파일을 바꾸지 않는다', async () => {
+    const dir = tmp();
+    const { storage } = fakeStorage();
+    const s = store(dir, storage);
+    await s.getDataKey();
+    const before = readFileSync(join(dir, 'data-key.bin'));
+    storage.encryptStringAsync = async () => Buffer.from(PREFIX + 'broken');
+    await expect(s.setAnchor({ admins: [], sealed: true })).rejects.toThrow('확인에 실패');
+    expect(readFileSync(join(dir, 'data-key.bin')).equals(before)).toBe(true);
   });
 
   it('보안 저장소를 쓸 수 없으면 열쇠를 만들지 않는다', async () => {

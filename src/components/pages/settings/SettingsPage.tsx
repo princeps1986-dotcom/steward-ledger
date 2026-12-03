@@ -155,7 +155,7 @@ export function SettingsPage() {
               <label className="w-20 text-gray-600" htmlFor="backup-pw">
                 백업 암호
               </label>
-              <input id="backup-pw" type="password" className="input w-56" autoComplete="new-password" value={s.backupPassword} onChange={(e) => s.setBackupPassword(e.target.value)} disabled={s.busy} placeholder="6자 이상" />
+              <input id="backup-pw" type="password" className="input w-56" autoComplete="new-password" value={s.backupPassword} onChange={(e) => s.setBackupPassword(e.target.value)} disabled={s.busy} placeholder="10자 이상" />
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="w-20 text-gray-600" htmlFor="backup-pw2">

@@ -1,8 +1,10 @@
-// 계정·역할 목록(%APPDATA%\StewardLedger\users.json, IndexedDB 밖·백업 제외)과 자동 잠금 해제용 PIN.
+// 계정·역할 목록(%APPDATA%\StewardLedger\users.bin, IndexedDB 밖·백업 제외)과 자동 잠금 해제용 PIN.
 // 규칙은 docs/plans/권한-체계-계획.md 4·6장: 목록이 비었을 때 처음 로그인한 사람이 관리자, 이메일 사전 등록 → 첫 로그인에서 sub 결합,
 // 목록에 없거나 사용 중지된 계정은 거절, 최대 10명, 관리자 1~2명(마지막 관리자는 내리거나 중지할 수 없음).
-// 역할은 앱 안의 규칙입니다: 같은 Windows 계정이면 이 파일을 직접 고칠 수 있습니다(문서의 한계).
-// 파일 읽기·쓰기만 하므로 Electron 없이 시험할 수 있습니다(src/services/userStore.test.ts).
+// 목록은 Windows 보안 저장소(DPAPI)로 잠가 두므로 메모장으로 고치면 풀리지 않아 로그인이 거절됩니다. 지우면 데이터 열쇠 파일에 적어 둔
+// 관리자(앵커, electron/dataKey.cjs)만 다시 관리자가 됩니다. 예전 평문 users.json은 한 번 옮긴 뒤 지우고, 그 뒤로 들어온 평문은 거절합니다.
+// 한계: 같은 Windows 계정에서 DPAPI를 푸는 프로그램을 짜면 고칠 수 있습니다(헌금 데이터 암호화와 같은 수준).
+// 잠그기·풀기(seal·open)와 앵커(anchor)를 받아 쓰므로 Electron 없이 시험할 수 있습니다(src/services/userStore.test.ts).
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -17,14 +19,19 @@ const PIN_MAX_FAILS = 5;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PIN_RE = /^\d{6}$/;
 const MAX_LOG = 100;
-const CORRUPT = '계정 목록 파일을 읽을 수 없습니다. 이 PC의 소유자가 파일(users.json)을 확인하세요.';
+const CORRUPT = '계정 목록 파일을 읽을 수 없습니다. 이 PC의 소유자가 파일(users.bin)을 확인하세요.';
 
 const fail = (msg) => {
   throw new Error(msg);
 };
 
-function createUserStore({ dir, now = Date.now }) {
-  const file = path.join(dir, 'users.json');
+/**
+ * seal(text) → Buffer: 잠그기 · open(buf) → text: 풀기(못 풀면 throw)
+ * anchor: { get() → { state: 'none'|'lost'|'ok', admins, sealed }, set({ admins, sealed }) } (electron/dataKey.cjs의 getAnchor·setAnchor)
+ */
+function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
+  const file = path.join(dir, 'users.bin');
+  const legacyFile = path.join(dir, 'users.json'); // 예전 평문 목록(옮긴 뒤 지움)
   // 읽고 고쳐 쓰는 동작을 한 줄로 세워, 동시에 불려도 서로의 변경을 덮어쓰지 않게 합니다.
   let chain = Promise.resolve();
   const exclusive = (fn) => {
@@ -39,19 +46,14 @@ function createUserStore({ dir, now = Date.now }) {
   const hadData = () => fs.access(path.join(dir, 'data-key.bin')).then(() => true, () => false);
   const pinFails = new Map(); // sub → 연속 실패 횟수(메모리에만: 앱을 다시 켜면 어차피 구글 로그인부터)
 
-  /** 파일이 없을 때만 빈 목록입니다. 깨진 파일을 빈 목록으로 보면 아무나 관리자가 되므로 오류로 알립니다. */
-  async function read() {
-    let text;
-    try {
-      text = await fs.readFile(file, 'utf8');
-    } catch (err) {
-      if (err.code === 'ENOENT') {
-        curLog = [];
-        curRebuilt = null;
-        return [];
-      }
-      throw err;
-    }
+  const readOrNull = (f) => fs.readFile(f).catch((err) => (err.code === 'ENOENT' ? null : Promise.reject(err)));
+  const empty = () => {
+    curLog = [];
+    curRebuilt = null;
+    return [];
+  };
+  /** 풀린 내용 → 목록. 깨진 내용을 빈 목록으로 보면 아무나 관리자가 되므로 오류로 알립니다. */
+  function parse(text) {
     let data;
     try {
       data = JSON.parse(text);
@@ -63,10 +65,57 @@ function createUserStore({ dir, now = Date.now }) {
     curRebuilt = typeof data.rebuiltAt === 'string' ? data.rebuiltAt : null;
     return data.users;
   }
+
+  /** 계정 목록이 없을 때만 빈 목록입니다. */
+  async function read() {
+    const locked = await readOrNull(file);
+    if (locked) {
+      let text;
+      try {
+        text = await open(locked);
+      } catch {
+        // 데이터 열쇠도 풀리지 않거나 없으면 Windows가 바뀐 것(새 PC와 같음). 열쇠는 풀리는데 목록만 안 풀리면 누가 파일을 바꾼 것입니다.
+        if ((await anchor.get()).state !== 'ok') return empty();
+        return fail(CORRUPT);
+      }
+      const users = parse(text);
+      // 옮기다 멈춰 남은 평문(또는 나중에 들어온 평문)은 앵커를 맞춘 뒤 지웁니다.
+      if (await readOrNull(legacyFile)) {
+        await syncAnchor(users);
+        await fs.unlink(legacyFile).catch(() => undefined);
+      }
+      return users;
+    }
+    const plain = await readOrNull(legacyFile);
+    if (!plain) return empty();
+    const a = await anchor.get();
+    if (a.state === 'ok' && a.sealed) return fail(CORRUPT); // 잠가 둔 뒤에 들어온 평문 목록은 받지 않습니다.
+    const users = parse(plain.toString('utf8'));
+    if (a.state === 'lost') return users; // 열쇠를 못 푸는 동안은 옮기지 않고 그대로 읽습니다(열쇠를 새로 만든 뒤 옮김).
+    // 처음 한 번 옮기기: 잠가 쓰기 → 앵커(sealed) → 평문 지우기. 중간에 멈추면 다음에 이어서 합니다.
+    await save(users);
+    await syncAnchor(users);
+    await fs.unlink(legacyFile);
+    return users;
+  }
+
+  const save = async (users) =>
+    writeKeyFile(file, await seal(JSON.stringify({ version: 1, users, log: curLog, ...(curRebuilt ? { rebuiltAt: curRebuilt } : {}) })));
+  const adminsOf = (users) => users.filter((u) => u.role === 'admin' && !u.disabled).map((u) => ({ sub: u.sub ?? null, email: u.email }));
+  /** 데이터 열쇠 파일의 앵커를 지금 관리자와 맞춥니다(같으면 쓰지 않음). 열쇠를 못 풀면 건너뜁니다. */
+  async function syncAnchor(users) {
+    const a = await anchor.get();
+    if (a.state === 'lost') return;
+    const admins = adminsOf(users);
+    if (a.state === 'ok' && a.sealed && JSON.stringify(a.admins) === JSON.stringify(admins)) return;
+    await anchor.set({ admins, sealed: true });
+  }
   // 기록(로그인·계정 변경, 최근 100건)은 계정 목록과 한 파일에 둡니다. 이메일·역할만 적고 토큰·PIN은 없습니다. 읽기→쓰기는 exclusive 안이라 curLog가 섞이지 않습니다.
-  const write = (users, ...notes) => {
+  // 목록을 먼저 쓰고 앵커를 나중에 씁니다(중간에 멈춰 앵커가 낡아도 목록이 없어졌을 때의 복구에만 쓰임).
+  const write = async (users, ...notes) => {
     curLog = [...curLog, ...notes.map(([who, text]) => ({ at: new Date(now()).toISOString(), who: mailOf(who), text }))].slice(-MAX_LOG);
-    return writeKeyFile(file, JSON.stringify({ version: 1, users, log: curLog, ...(curRebuilt ? { rebuiltAt: curRebuilt } : {}) }, null, 2));
+    await save(users);
+    await syncAnchor(users);
   };
   // 거절 기록은 덤입니다: 기록을 쓰다 실패해도(디스크 오류 등) 원래의 거절 사유가 가려지지 않게 오류를 삼킵니다.
   const note = (users, who, text) => write(users, [who, text]).catch(() => undefined);
@@ -90,6 +139,12 @@ function createUserStore({ dir, now = Date.now }) {
         let user;
         let rebuilt = false;
         if (users.length === 0) {
+          // 목록이 없어졌을 때: 데이터 열쇠 파일에 관리자가 적혀 있으면 그 계정만 다시 관리자가 됩니다(파일을 지워 관리자가 되는 길을 막음).
+          const a = await anchor.get();
+          const anchored = a.state === 'ok' && Array.isArray(a.admins) && a.admins.length ? a.admins : null;
+          if (anchored && !anchored.some((x) => (x.sub ? x.sub === sub : x.email === mail))) {
+            fail('계정 목록이 없습니다. 이 PC의 관리자가 먼저 로그인해야 목록이 다시 만들어집니다.');
+          }
           user = newUser(sub, mail, 'admin');
           users.push(user);
           if (await hadData()) {

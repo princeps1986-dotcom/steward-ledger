@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,10 +28,41 @@ interface Store {
   verifyPin(sub: string, pin: string): Promise<PinResult>;
 }
 const req = createRequire(import.meta.url);
-const { createUserStore } = req('../../electron/userStore.cjs') as { createUserStore(o: { dir: string; now?: () => number }): Store };
+interface Anchor {
+  getAnchor(): Promise<unknown>;
+  setAnchor(a: unknown): Promise<void>;
+}
+const { createUserStore } = req('../../electron/userStore.cjs') as {
+  createUserStore(o: { dir: string; now?: () => number; seal(t: string): Promise<Buffer>; open(b: Buffer): Promise<string>; anchor: { get(): Promise<unknown>; set(a: unknown): Promise<void> } }): Store;
+};
+const { createDataKeyStore } = req('../../electron/dataKey.cjs') as {
+  createDataKeyStore(o: { safeStorage: unknown; dir: string; log: { warn(): void }; stamp(): string }): Anchor;
+};
 
+// 가짜 보안 저장소: 'ENC:' 머리가 붙은 것만 풀립니다(메모장으로 고친 파일은 풀리지 않는 것과 같음).
+const ENC = 'ENC:';
+const safeStorage = {
+  isAsyncEncryptionAvailable: async () => true,
+  encryptStringAsync: async (t: string) => Buffer.from(ENC + t),
+  decryptStringAsync: async (b: Buffer) => {
+    const s = b.toString();
+    if (!s.startsWith(ENC)) throw new Error('decrypt 실패');
+    return { result: s.slice(ENC.length), shouldReEncrypt: false };
+  },
+};
 const dir = () => mkdtempSync(join(tmpdir(), 'steward-users-'));
-const mk = (d = dir()) => ({ d, s: createUserStore({ dir: d, now: () => Date.UTC(2026, 10, 24) }) });
+/** 앱을 켤 때처럼 데이터 열쇠 저장소와 계정 목록을 새로 만듭니다(같은 폴더면 다시 켠 것과 같음). */
+function open(d: string) {
+  const keys = createDataKeyStore({ safeStorage, dir: d, log: { warn: () => undefined }, stamp: () => '20261124_000000' });
+  return createUserStore({
+    dir: d,
+    now: () => Date.UTC(2026, 10, 24),
+    seal: (t) => safeStorage.encryptStringAsync(t),
+    open: async (b) => (await safeStorage.decryptStringAsync(b)).result,
+    anchor: { get: keys.getAnchor, set: keys.setAnchor },
+  });
+}
+const mk = (d = dir()) => ({ d, s: open(d) });
 const A = { sub: 'sub-a', email: 'Admin@Church.org' };
 const B = { sub: 'sub-b', email: 'fin@church.org' };
 
@@ -46,7 +77,7 @@ describe('계정 허용(admit)', () => {
   it('목록이 비어 있으면 처음 로그인한 사람이 관리자가 되고, 이메일은 소문자로 저장된다', async () => {
     const { s, d } = mk();
     expect(await s.admit(A)).toEqual({ sub: 'sub-a', email: 'admin@church.org', role: 'admin' });
-    expect(readdirSync(d)).toEqual(['users.json']); // 임시 파일이 남지 않음
+    expect(readdirSync(d).sort()).toEqual(['data-key.bin', 'users.bin']); // 임시 파일이 남지 않음
     expect(await s.list()).toMatchObject([{ email: 'admin@church.org', role: 'admin', registered: true, disabled: false, hasPin: false }]);
   });
 
@@ -164,7 +195,7 @@ describe('PIN', () => {
     expect(await s.hasPin('sub-a')).toBe(false);
     await s.setPin('sub-a', '123456');
     expect(await s.hasPin('sub-a')).toBe(true);
-    expect(readFileSync(join(d, 'users.json'), 'utf8')).not.toContain('123456');
+    expect(readFileSync(join(d, 'users.bin'), 'utf8')).not.toContain('123456');
     expect((await s.list())[0].hasPin).toBe(true);
   });
 
@@ -220,7 +251,7 @@ describe('로그인·계정 변경 기록', () => {
     expect(log.map((l) => l.text)).toEqual(['로그인(처음 관리자로 등록)', 'fin@church.org 등록(finance)', 'fin@church.org 역할 변경(finance → viewer)', 'fin@church.org 사용 중지']);
     expect(log[1].who).toBe('admin@church.org');
     expect(log[0].at).toBe(new Date(Date.UTC(2026, 10, 24)).toISOString());
-    expect(readFileSync(join(d, 'users.json'), 'utf8')).not.toContain('123456');
+    expect(readFileSync(join(d, 'users.bin'), 'utf8')).not.toContain('123456');
   });
 
   it('기록은 최근 100건만 남는다', async () => {
@@ -236,7 +267,7 @@ describe('로그인·계정 변경 기록', () => {
     await s.admit(A);
     expect(await s.rebuiltAt()).toBe('2026-11-24T00:00:00.000Z');
     expect((await s.log()).at(-1)?.text).toContain('이미 데이터가 있었음');
-    expect(await createUserStore({ dir: d }).rebuiltAt()).toBe('2026-11-24T00:00:00.000Z'); // 파일에 남아 앱을 다시 켜도 보임
+    expect(await open(d).rebuiltAt()).toBe('2026-11-24T00:00:00.000Z'); // 파일에 남아 앱을 다시 켜도 보임
     await s.admit(A); // 다른 변경을 써도 흔적은 그대로
     expect(await s.rebuiltAt()).not.toBeNull();
     await s.ackRebuilt(A.email);
@@ -250,11 +281,13 @@ describe('로그인·계정 변경 기록', () => {
     expect(await s.rebuiltAt()).toBeNull();
   });
 
-  it('기록이 없는 예전 파일도 읽고 계정 목록은 그대로다', async () => {
+  it('기록이 없는 예전 평문 파일도 읽고, 잠근 목록으로 옮긴 뒤 평문은 지운다', async () => {
     const { s, d } = mk();
     writeFileSync(join(d, 'users.json'), JSON.stringify({ version: 1, users: [{ sub: 'x', email: 'x@y.co', role: 'admin', addedAt: '2026-01-01', disabled: false, pin: null }] }));
     expect(await s.log()).toEqual([]);
     expect((await s.list()).map((u) => u.email)).toEqual(['x@y.co']);
+    expect(readdirSync(d).sort()).toEqual(['data-key.bin', 'users.bin']);
+    expect((await open(d).list()).map((u) => u.email)).toEqual(['x@y.co']); // 다시 켜도 그대로
   });
 });
 
@@ -302,7 +335,65 @@ describe('거절 기록을 쓰지 못해도', () => {
   it('원래의 거절 사유가 그대로 나온다', async () => {
     const { s, d } = mk();
     await s.admit(A);
-    mkdirSync(join(d, 'users.json.tmp')); // 임시 파일을 만들 수 없게 해 쓰기를 실패시킴
+    mkdirSync(join(d, 'users.bin.tmp')); // 임시 파일을 만들 수 없게 해 쓰기를 실패시킴
     await expect(s.admit(B)).rejects.toThrow('등록되지 않은 계정입니다');
+  });
+});
+
+describe('계정 목록 변조 막기', () => {
+  const plain = (users: object[]) => JSON.stringify({ version: 1, users });
+  const intruder = { sub: B.sub, email: B.email, role: 'admin', addedAt: '2026-01-01', disabled: false, pin: null };
+
+  it('잠근 목록을 메모장으로 고치면 풀리지 않아 거절하고, 파일을 덮어쓰지 않는다', async () => {
+    const { s, d } = await withAdmin();
+    writeFileSync(join(d, 'users.bin'), plain([intruder]));
+    await expect(open(d).admit(B)).rejects.toThrow('계정 목록 파일을 읽을 수 없습니다');
+    await expect(s.admit(A)).rejects.toThrow('계정 목록 파일을 읽을 수 없습니다'); // 관리자도 막힘(아무도 관리자가 되지 않는 쪽으로 닫힘)
+    expect(readFileSync(join(d, 'users.bin'), 'utf8')).toBe(plain([intruder]));
+  });
+
+  it('잠근 목록을 지우고 평문 목록을 넣어도 받지 않는다', async () => {
+    const { d } = await withAdmin();
+    rmSync(join(d, 'users.bin'));
+    writeFileSync(join(d, 'users.json'), plain([intruder]));
+    await expect(open(d).admit(B)).rejects.toThrow('계정 목록 파일을 읽을 수 없습니다');
+  });
+
+  it('잠근 목록 옆에 평문 목록을 두면 잠근 목록을 쓰고 평문은 지운다', async () => {
+    const { d } = await withAdmin();
+    writeFileSync(join(d, 'users.json'), plain([intruder]));
+    await expect(open(d).admit(B)).rejects.toThrow('등록되지 않은 계정');
+    expect(existsSync(join(d, 'users.json'))).toBe(false);
+  });
+
+  it('목록을 지우면 데이터 열쇠에 적힌 관리자만 다시 관리자가 된다', async () => {
+    const { d } = await withAdmin();
+    rmSync(join(d, 'users.bin'));
+    await expect(open(d).admit(B)).rejects.toThrow('이 PC의 관리자가 먼저 로그인');
+    const s = open(d);
+    expect(await s.admit(A)).toMatchObject({ role: 'admin' });
+    expect(await s.rebuiltAt()).not.toBeNull(); // 다시 만든 흔적은 남김
+  });
+
+  it('사전 등록한 관리자는 이메일로, 사용 중지된 관리자는 빼고 앵커를 맞춘다', async () => {
+    const C = { sub: 'sub-c', email: 'second@church.org' };
+    const { s, d } = await withAdmin();
+    await s.add({ email: C.email, role: 'admin' }, A.email);
+    rmSync(join(d, 'users.bin'));
+    expect(await open(d).admit(C)).toMatchObject({ role: 'admin' }); // 아직 로그인한 적 없는 관리자도 이메일로 알아봄
+
+    const m = await withAdmin();
+    await m.s.add({ email: C.email, role: 'admin' }, A.email);
+    await m.s.admit(C);
+    await m.s.setDisabled(C.email, true, A.email);
+    rmSync(join(m.d, 'users.bin'));
+    await expect(open(m.d).admit(C)).rejects.toThrow('이 PC의 관리자가 먼저 로그인');
+  });
+
+  it('데이터 열쇠까지 풀리지 않으면(Windows가 바뀜) 새 PC처럼 처음 로그인한 사람이 관리자가 된다', async () => {
+    const { d } = await withAdmin();
+    writeFileSync(join(d, 'data-key.bin'), 'other-windows');
+    writeFileSync(join(d, 'users.bin'), 'other-windows');
+    expect(await open(d).admit(B)).toMatchObject({ role: 'admin' });
   });
 });

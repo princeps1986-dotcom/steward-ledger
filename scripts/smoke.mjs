@@ -1,6 +1,6 @@
 // Electron 스모크 시험: 빌드된 앱(dist)을 임시 데이터 폴더로 실제로 띄워, 시작·저장소·보안 설정·IPC가 동작하는지 확인합니다.
 // 사용: npm run build 후 `npm run smoke`. 개발 실행은 실제 사용자 데이터(%APPDATA%\StewardLedger) 대신 임시 폴더를 씁니다(STEWARD_TEST_APPDATA).
-// SMOKE_EXE(포장된 앱)는 이 바꿔치기를 받지 않아 실제 데이터 폴더를 열기만 합니다(읽기 확인만 하고 쓰지 않음).
+// SMOKE_EXE(포장된 앱)는 디버깅 포트로 붙을 수 없으므로 다른 검사는 하지 않습니다.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const electronPath = createRequire(import.meta.url)('electron');
 const PORT = 9400 + Math.floor(Math.random() * 500);
 const appData = mkdtempSync(join(tmpdir(), 'steward-smoke-'));
-// SMOKE_EXE=설치 전 묶음(release\win-unpacked\StewardLedger.exe)을 주면 포장된 앱(퓨즈·asar 포함)을 시험합니다.
+// SMOKE_EXE=설치 전 묶음(release\win-unpacked\StewardLedger.exe)을 주면 포장된 앱이 원격 디버깅 옵션을 거절하고 바로 끝나는지만 봅니다.
 const exe = process.env.SMOKE_EXE;
 const backupDir = join(appData, 'backups');
 const child = spawn(exe || electronPath, exe ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`], { env: { ...process.env, STEWARD_TEST_APPDATA: appData, STEWARD_TEST_BACKUP_DIR: backupDir, STEWARD_TEST_NO_LOGIN: '1' }, stdio: 'ignore' });
@@ -34,7 +34,23 @@ async function waitForPage() {
   throw new Error('앱 창을 찾지 못했습니다(30초).');
 }
 
+// 포장된 앱은 원격 디버깅 옵션을 받으면 곧바로 끝나야 합니다(electron/main.cjs). 그래서 포장 앱 시험은 이것만 확인합니다.
+const SKIP_REST = Symbol('skip');
+async function checkPackagedRefusesDebugging() {
+  const exited = await new Promise((r) => {
+    if (child.exitCode !== null) return r(true);
+    const t = setTimeout(() => r(false), 15000);
+    child.once('exit', () => (clearTimeout(t), r(true)));
+  });
+  const portOpen = await fetch(`http://127.0.0.1:${PORT}/json`).then(() => true, () => false);
+  check('보안: 포장 앱은 원격 디버깅 옵션을 받으면 바로 종료됨', exited && !portOpen, `종료 ${exited}, 포트 열림 ${portOpen}`);
+}
+
 try {
+  if (exe) {
+    await checkPackagedRefusesDebugging();
+    throw SKIP_REST; // 나머지 검사는 디버깅 포트가 있어야 하므로 건너뜁니다.
+  }
   const page = await waitForPage();
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
@@ -69,7 +85,6 @@ try {
   const db = await ev(`new Promise((res, rej) => { const r = indexedDB.open('church-offering-ledger'); r.onsuccess = () => { const d = r.result; const o = { v: d.version, s: [...d.objectStoreNames].sort().join(',') }; d.close(); res(JSON.stringify(o)); }; r.onerror = () => rej(r.error); })`);
   check('저장소: kv·donations·audits가 만들어짐', JSON.parse(db).s === 'audits,donations,kv', db);
   // 로그인·계정 검사는 개발 실행(임시 데이터 폴더)에서만 합니다. 포장 앱은 실제 데이터 폴더를 쓰며 클라이언트 ID가 들어 있어 로그인이 실제로 성공하므로, 여기서 로그인하거나 계정을 바꾸면 사용자 데이터가 바뀝니다.
-  if (exe) console.log('건너뜀  로그인·계정 IPC 검사 — 포장 앱은 실제 데이터 폴더를 쓰므로 읽기 확인만 함');
   if (!exe) {
   // 로그인 설정이 없는 환경(클라이언트 ID 없음)에서는 브라우저를 열지 않고 안내만 돌려준다. 화면에는 계정(이메일)만 오가고 토큰은 없다.
   check('로그인 IPC: 설정이 없으면 안내만 돌려줌', JSON.stringify(await ev('window.desktop.authStatus()')) === '{"configured":false,"email":null,"role":null,"locked":false,"hasPin":false}');
@@ -114,7 +129,7 @@ try {
   }
   ws.close();
 } catch (e) {
-  check('스모크 시험 진행', false, e.message);
+  if (e !== SKIP_REST) check('스모크 시험 진행', false, e.message);
 } finally {
   // 보조 프로세스까지 모두 끝냅니다(남으면 다음 시험·종료를 막음).
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });

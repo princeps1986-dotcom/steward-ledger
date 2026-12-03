@@ -60,7 +60,11 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } },
 ]);
 
-if (!app.requestSingleInstanceLock()) {
+// 설치한 앱은 원격 디버깅으로 띄우지 않습니다. 붙으면 화면의 역할 제한을 건너뛰고 데이터 열쇠를 꺼낼 수 있는데, 이 Chromium 옵션은 fuse로 끌 수 없습니다.
+// 창을 만들기 전에 곧바로 끝내 디버거가 붙을 화면이 생기지 않게 합니다(app.quit는 종료 처리를 기다림).
+if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s) => app.commandLine.hasSwitch(s))) {
+  app.exit(1);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   let mainWindow = null;
@@ -151,7 +155,7 @@ if (!app.requestSingleInstanceLock()) {
     if (kind === 'manual') {
       if (typeof spec.name !== 'string' || !SAFE_STREAM_NAME_RE.test(spec.name)) throw new Error('잘못된 백업 요청');
       // 직접 백업은 사용자가 정한 암호로만 잠급니다(앱은 암호를 저장하지 않음).
-      if (typeof spec.password !== 'string' || spec.password.length < 6 || spec.password.length > 256) throw new Error('암호는 6자 이상이어야 합니다.');
+      if (typeof spec.password !== 'string' || spec.password.length < 10 || spec.password.length > 256) throw new Error('암호는 10자 이상이어야 합니다.');
       const win = BrowserWindow.fromWebContents(event.sender);
       const res = await dialog.showSaveDialog(win, {
         title: '백업 파일 저장',
@@ -579,7 +583,15 @@ if (!app.requestSingleInstanceLock()) {
   const devEnv = (name) => (!app.isPackaged && process.env[name]) || '';
   // 스모크 시험은 '로그인 설정이 없는 앱'을 시험하므로, authConfig.local.cjs가 있어도 설정을 비웁니다(개발 실행에서만).
   const noLogin = devEnv('STEWARD_TEST_NO_LOGIN') === '1';
-  const users = createUserStore({ dir: app.getPath('userData') });
+  // 저장 데이터를 잠그는 열쇠(electron/dataKey.cjs). 계정 목록의 앵커(목록이 없어졌을 때 다시 관리자가 될 계정)도 이 파일에 함께 둡니다.
+  const dataKeys = createDataKeyStore({ safeStorage, dir: app.getPath('userData'), log, stamp });
+  // 계정 목록은 DPAPI로 잠가 둡니다(메모장으로 고치면 풀리지 않아 거절).
+  const users = createUserStore({
+    dir: app.getPath('userData'),
+    seal: (text) => safeStorage.encryptStringAsync(text),
+    open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
+    anchor: { get: dataKeys.getAnchor, set: dataKeys.setAnchor },
+  });
 
   const auth = createAuth({
     admit: users.admit, // 계정 목록에 있는 사람만 들어오고, 목록이 비었을 때 처음 로그인한 사람은 관리자(electron/userStore.cjs)
@@ -622,9 +634,8 @@ if (!app.requestSingleInstanceLock()) {
       { whileLocked: true },
     ),
   );
-  // 저장 데이터를 잠그는 열쇠(electron/dataKey.cjs): 로그인한 사람에게만 화면(렌더러)으로 넘깁니다. 화면은 WebCrypto로 한 번 가져온 뒤 값을 버립니다.
+  // 데이터 열쇠는 로그인한 사람에게만 화면(렌더러)으로 넘깁니다. 화면은 WebCrypto로 한 번 가져온 뒤 값을 버립니다.
   // 열쇠를 풀 수 없으면 code를 함께 보내 화면이 '저장소가 비었으면 새로 시작 / 데이터가 있으면 안내'를 정하게 합니다.
-  const dataKeys = createDataKeyStore({ safeStorage, dir: app.getPath('userData'), log, stamp });
   ipcMain.handle(
     'data:key',
     withSession(async () => {

@@ -62,7 +62,7 @@ export function useSettingsPage() {
   const backupNow = useCallback(async () => {
     if (backupBlocked) return;
     if (!backupYear) return setMessage({ kind: 'error', text: '백업할 연도가 없습니다. 헌금 내역이 있는 연도만 백업할 수 있습니다.' });
-    if (isDesktop && backupPassword.length < 6) return setMessage({ kind: 'error', text: '백업 암호는 6자 이상으로 정하세요.' });
+    if (isDesktop && backupPassword.length < 10) return setMessage({ kind: 'error', text: '백업 암호는 10자 이상으로 정하세요.' });
     if (isDesktop && backupPassword !== backupPassword2) return setMessage({ kind: 'error', text: '암호 확인이 맞지 않습니다. 같은 암호를 두 번 입력하세요.' });
     setBusy(true);
     try {

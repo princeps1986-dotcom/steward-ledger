@@ -1,6 +1,9 @@
 // 저장 데이터를 잠그는 데이터 열쇠(무작위 256비트): 처음 쓸 때 만들어 Windows 보안 저장소(DPAPI)로 잠가 둡니다. 같은 PC·같은 Windows 계정에서만 풀립니다.
 // 백업 키(pcKey.cjs)와 달리 풀 수 없다고 새로 만들지 않습니다: 새 열쇠로는 기존 데이터를 영구히 열 수 없기 때문입니다.
 // 풀 수 없으면 code가 DATA_KEY_UNREADABLE인 오류를 던지고 파일은 그대로 둡니다(복구는 수동 백업 복원).
+// 형식 2: 잠긴 문자열이 {"v":2,"key","admins","sealed"} JSON입니다. 계정 목록(userStore.cjs)이 없어졌을 때 다시 관리자가 될 수 있는 계정(admins)과
+// 계정 목록을 잠가 두기 시작했는지(sealed)를 함께 둡니다. 이 파일을 지우면 데이터도 못 여니, 지워서 관리자가 되는 길이 막힙니다.
+// 예전 형식(base64 열쇠 하나)도 그대로 읽습니다. 예전 형식 사본은 남기지 않습니다: 같은 열쇠에 앵커가 없는 파일로 되돌려 놓으면 보호를 건너뛸 수 있기 때문입니다.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -11,7 +14,27 @@ const coded = (code, msg) => Object.assign(new Error(msg), { code });
 function createDataKeyStore({ safeStorage, dir, log, stamp }) {
   const file = path.join(dir, 'data-key.bin');
   let promise = null; // 동시에 불려도 한 번만 만들고, 실패하면 다음 호출 때 다시 시도
-  const getDataKey = () => (promise ??= load().catch((err) => ((promise = null), Promise.reject(err))));
+  // 상태: { key, admins, sealed }
+  const getState = () => (promise ??= load().catch((err) => ((promise = null), Promise.reject(err))));
+  const getDataKey = () => getState().then((s) => s.key);
+
+  /** 풀린 문자열 → 상태. 형식이 틀리면 null */
+  function parse(text) {
+    if (typeof text !== 'string' || !text) return null;
+    if (!text.startsWith('{')) {
+      const key = Buffer.from(text, 'base64');
+      return key.length === 32 ? { key, admins: null, sealed: false } : null;
+    }
+    try {
+      const o = JSON.parse(text);
+      const key = Buffer.from(String(o.key), 'base64');
+      if (o.v !== 2 || key.length !== 32) return null;
+      return { key, admins: Array.isArray(o.admins) ? o.admins : [], sealed: o.sealed === true };
+    } catch {
+      return null;
+    }
+  }
+  const encode = (key, admins, sealed) => JSON.stringify({ v: 2, key: key.toString('base64'), admins, sealed });
 
   async function load() {
     if (!(await safeStorage.isAsyncEncryptionAvailable())) throw coded('DATA_KEY_UNAVAILABLE', '이 PC에서 데이터 암호화를 쓸 수 없습니다.');
@@ -23,8 +46,8 @@ function createDataKeyStore({ safeStorage, dir, log, stamp }) {
     }
     if (!locked) {
       const key = crypto.randomBytes(32);
-      await writeKeyFile(file, await safeStorage.encryptStringAsync(key.toString('base64')));
-      return key;
+      await writeKeyFile(file, await safeStorage.encryptStringAsync(encode(key, [], false)));
+      return { key, admins: [], sealed: false };
     }
     let result = null;
     let shouldReEncrypt = false;
@@ -33,8 +56,8 @@ function createDataKeyStore({ safeStorage, dir, log, stamp }) {
     } catch {
       /* 아래에서 알립니다 */
     }
-    const key = result ? Buffer.from(result, 'base64') : null;
-    if (!key || key.length !== 32) {
+    const state = parse(result);
+    if (!state) {
       throw coded('DATA_KEY_UNREADABLE', '데이터 열쇠를 풀 수 없습니다(Windows 계정이 바뀌었거나 다시 설치됨). 수동 백업으로 복원하세요.');
     }
     if (shouldReEncrypt) {
@@ -44,7 +67,39 @@ function createDataKeyStore({ safeStorage, dir, log, stamp }) {
         log.warn('data key re-encrypt', e); // 다시 잠그지 못해도 열쇠는 멀쩡하므로 그대로 씁니다.
       }
     }
-    return key;
+    return state;
+  }
+
+  /**
+   * 계정 목록의 기준(앵커). state: none(열쇠 파일 없음, 새 PC) · lost(풀 수 없음, Windows가 바뀜) · ok
+   * admins: [{ sub, email }] 계정 목록이 없어졌을 때 관리자로 다시 들어올 수 있는 계정(예전 형식이면 null)
+   */
+  async function getAnchor() {
+    const exists = await fs.access(file).then(() => true, () => false);
+    if (!exists) return { state: 'none', admins: null, sealed: false };
+    try {
+      const s = await getState();
+      return { state: 'ok', admins: s.admins, sealed: s.sealed };
+    } catch (err) {
+      if (err.code === 'DATA_KEY_UNREADABLE') return { state: 'lost', admins: null, sealed: false };
+      throw err;
+    }
+  }
+
+  // 앵커 쓰기는 한 줄로 세웁니다(겹쳐 쓰다 예전 내용으로 덮지 않게).
+  let anchorChain = Promise.resolve();
+  /** 앵커를 적습니다. 열쇠 파일이 없으면 열쇠를 만들고, 열쇠 값은 절대 바꾸지 않습니다(다시 풀어 같은지 확인한 뒤에만 바꿔 씀). */
+  function setAnchor({ admins, sealed }) {
+    const run = anchorChain.then(async () => {
+      const cur = await getState();
+      const locked = await safeStorage.encryptStringAsync(encode(cur.key, admins, !!sealed));
+      const back = parse((await safeStorage.decryptStringAsync(locked)).result);
+      if (!back || !back.key.equals(cur.key)) throw new Error('데이터 열쇠 파일을 다시 쓰기 전 확인에 실패했습니다. 파일은 그대로 둡니다.');
+      await writeKeyFile(file, locked);
+      promise = Promise.resolve(back);
+    });
+    anchorChain = run.catch(() => undefined);
+    return run;
   }
 
   /**
@@ -62,7 +117,7 @@ function createDataKeyStore({ safeStorage, dir, log, stamp }) {
     return getDataKey();
   }
 
-  return { getDataKey, replaceUnreadable };
+  return { getDataKey, replaceUnreadable, getAnchor, setAnchor };
 }
 
 module.exports = { createDataKeyStore };
