@@ -55,7 +55,7 @@ export function WeeklySummary({ f, hidden, includeInactive }: { f: ReportFilters
       {hasData ? (
         // 화면에서는 표 안에서 스크롤하며 머리글 행·성도명 열을 고정합니다. 인쇄할 때는 제한을 풀고 페이지마다 머리글을 반복합니다.
         <>
-        <div ref={paging.scrollRef} style={fit} className={`${REPORT_SCROLL} print:-mt-4`}>
+        <div ref={paging.scrollRef} style={fit} className={`print-fit ${REPORT_SCROLL} print:-mt-4`}>
           <table className="rpt-table w-full">
             <thead>
               <SpacerRow cols={m.columns.length + 3} />

@@ -36,7 +36,7 @@ function PeriodSummary({ f, hidden }: { f: ReportFilters; hidden: ReadonlySet<st
           <div className="text-2xl font-bold">{formatWon(r.anonymousTotal)}</div>
         </div>
       </div>
-      <div className="overflow-x-auto print:-mt-4">
+      <div className="print-fit overflow-x-auto print:-mt-4 print:overflow-visible">
         <table className="rpt-table w-full">
           <thead>
             <SpacerRow cols={r.months.length + 2} />
