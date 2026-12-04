@@ -14,11 +14,12 @@ const inside = (parent, child) => {
 };
 
 /** 기준 폴더가 OneDrive 동기화 폴더 안이면 true: 환경변수가 가리키는 폴더 안이거나 경로 조각이 OneDrive로 시작 */
+// Windows 경로 규칙(path.win32)으로 봅니다: 리눅스 CI 시험에서도 D:\... 를 절대 경로로 읽도록.
 function isOnOneDrive(dir, env = process.env) {
-  const full = path.resolve(dir);
-  const roots = [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial].filter(Boolean).map((r) => path.resolve(r).toLowerCase());
+  const full = path.win32.resolve(dir);
   const lower = full.toLowerCase();
-  if (roots.some((r) => lower === r || inside(r, lower))) return true;
+  const roots = [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial].filter(Boolean).map((r) => path.win32.resolve(r).toLowerCase());
+  if (roots.some((r) => lower === r || lower.startsWith(r.endsWith('\\') ? r : `${r}\\`))) return true;
   return full.split(/[\\/]+/).some((part) => /^onedrive/i.test(part));
 }
 
