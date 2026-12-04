@@ -6,6 +6,7 @@ import { formatWon } from '../services/domain/amount';
 import { readMemberDonations, readMonth } from '../services/storage/storageService';
 import { familyKeyOf, familyKeyOfMember } from '../services/domain/family';
 import { currentHeadOf } from '../services/domain/memberRules';
+import { receiptByType } from '../services/domain/receipt';
 import { memberLabel } from '../services/domain/search';
 import { compareFixed, compareKo } from '../services/domain/compare';
 import type { PickerOption } from '../components/shared/MemberPicker';
@@ -84,16 +85,7 @@ export function usePersonalReport(f: ReportFilters) {
   const slow = useDebouncedValue(loading, 300);
 
   const head = selected?.familyGroupId ? currentHeadOf(members, selected.familyGroupId) : undefined;
-  const byType = useMemo(() => {
-    const map = new Map<string, { amount: number; count: number }>();
-    for (const d of rows) {
-      const t = map.get(d.offeringTypeId) ?? { amount: 0, count: 0 };
-      map.set(d.offeringTypeId, { amount: t.amount + d.amount, count: t.count + 1 });
-    }
-    return [...map.entries()]
-      .map(([id, { amount, count }]) => ({ id, name: typeById.get(id)?.name ?? '(삭제된 종류)', amount, count, sort: typeById.get(id)?.sortOrder ?? 999 }))
-      .sort((a, b) => a.sort - b.sort);
-  }, [rows, typeById]);
+  const byType = useMemo(() => receiptByType(rows, typeById), [rows, typeById]);
 
   return {
     options,
@@ -107,8 +99,8 @@ export function usePersonalReport(f: ReportFilters) {
       }
     },
     selectedLabel: selected ? memberLabel(selected) : '',
-    /** 대표자 합산 조회에서 보여 줄 현재 대표자(묶음에 연결되지 않은 성도는 안내 문구) */
-    headLabel: !selected ? '' : !selected.familyGroupId ? '묶음 없음(본인만)' : head ? memberLabel(head) : '(대표자 없음)',
+    /** 대표자 합산 조회에서 보여 줄 현재 대표자(묶음에 연결되지 않은 성도는 본인이 대표자) */
+    headLabel: !selected ? '' : !selected.familyGroupId ? memberLabel(selected) : head ? memberLabel(head) : '(대표자 없음)',
     hasSelection: !!selected,
     /** 기부금영수증의 기부자 성명: 개인 기준은 본인, 대표자 합산은 현재 대표자(묶음 없으면 본인, 대표자 없으면 '') */
     donorName: !selected ? '' : mode === 'FAMILY' && selected.familyGroupId ? head?.name ?? '' : selected.name,

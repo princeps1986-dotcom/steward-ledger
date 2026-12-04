@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Donation } from '../../contexts/types';
-import { EMPTY_CHURCH_INFO, formatRegistrationNo, isValidRegistrationNo, missingChurchFields, receiptBlockReason, receiptLines, receiptPeriod, receiptTotals } from './receipt';
+import type { Donation, Member, OfferingType } from '../../contexts/types';
+import { bulkReceiptPaths, bulkReceiptTag, bulkReceiptTargets, bulkReceiptTopFolder, EMPTY_CHURCH_INFO, formatRegistrationNo, isValidRegistrationNo, missingChurchFields, receiptBlockReason, receiptLines, receiptPeriod, receiptTotals } from './receipt';
 import { sealFileError } from './sealImage';
 
 const d = (memberId: string | null, name: string, offeringTypeId: string, amount: number) => ({ memberId, donorDisplayName: name, offeringTypeId, amount }) as Donation;
@@ -92,5 +92,86 @@ describe('기부금영수증 계산', () => {
     expect(sealFileError({ type: 'image/jpeg', size: 5 * 1024 * 1024 })).toBeNull();
     expect(sealFileError({ type: 'image/gif', size: 1000 })).toMatch('PNG');
     expect(sealFileError({ type: 'image/png', size: 5 * 1024 * 1024 + 1 })).toMatch('5MB');
+  });
+});
+
+describe('기부금영수증 일괄 발급', () => {
+  const m = (id: string, name: string, phoneLast4?: string, extra: Partial<Member> = {}) => ({ id, name, position: '', phoneLast4, isFamilyHead: false, isActive: true, createdAt: '', updatedAt: '', ...extra }) as Member;
+  const members = [
+    m('a', '김철수', '1234', { familyGroupId: 'a', isFamilyHead: true }),
+    m('b', '이영희', '5678', { familyGroupId: 'a' }),
+    m('c', '박민수', undefined, { isActive: false }),
+    m('d', '김철수', undefined),
+    m('e', '최고아', '1111', { familyGroupId: 'g' }), // 대표자 없는 묶음
+  ];
+  const byId = new Map(members.map((x) => [x.id, x]));
+  const types = new Map([
+    ['tithe', { id: 'tithe', name: '십일조', sortOrder: 1 } as OfferingType],
+    ['thanks', { id: 'thanks', name: '감사', sortOrder: 2 } as OfferingType],
+  ]);
+  const list = [d('a', '김철수', 'thanks', 10), d('a', '김철수', 'tithe', 100), d('b', '이영희', 'tithe', 50), d('c', '박민수', 'tithe', 30), d('d', '김철수', 'tithe', 20), d(null, '무명#1', 'tithe', 999), d('e', '최고아', 'tithe', 5)];
+
+  it('개인 기준: 무명 제외, 비활성 포함, 이름 → 뒷4자리 있는 사람 먼저', () => {
+    const t = bulkReceiptTargets(list, members, byId, types, 'PERSON');
+    expect(t.map((x) => [x.key, x.donorName, x.phoneLast4])).toEqual([
+      ['a', '김철수', '1234'],
+      ['d', '김철수', ''],
+      ['c', '박민수', ''],
+      ['b', '이영희', '5678'],
+      ['e', '최고아', '1111'],
+    ]);
+    expect(t[0].byType).toEqual([
+      { id: 'tithe', name: '십일조', amount: 100, count: 1 },
+      { id: 'thanks', name: '감사', amount: 10, count: 1 },
+    ]);
+  });
+
+  it('대표자 합산: 현재 묶음으로 합치고 대표자 명의, 묶음 없으면 본인, 대표자 없으면 빈 명의', () => {
+    const t = bulkReceiptTargets(list, members, byId, types, 'FAMILY');
+    const a = t.find((x) => x.key === 'a')!;
+    expect([a.donorName, a.phoneLast4, a.donations.length]).toEqual(['김철수', '1234', 3]);
+    expect(t.find((x) => x.key === 'solo:d')?.donorName).toBe('김철수');
+    expect(t.find((x) => x.key === 'g')?.donorName).toBe('');
+    expect(t).toHaveLength(4);
+  });
+
+  it('이름·뒷4자리가 같으면 성도 id 순서(헌금 입력 순서가 바뀌어도 _2 폴더가 그대로)', () => {
+    const twins = [m('z', '강소영'), m('y', '강소영')];
+    const tb = new Map(twins.map((x) => [x.id, x]));
+    const order = (ds: Donation[]) => bulkReceiptTargets(ds, twins, tb, types, 'PERSON').map((x) => x.key);
+    expect(order([d('z', '강소영', 'tithe', 1), d('y', '강소영', 'tithe', 1)])).toEqual(['y', 'z']);
+    expect(order([d('y', '강소영', 'tithe', 1), d('z', '강소영', 'tithe', 1)])).toEqual(['y', 'z']);
+  });
+
+  it('목록 구별 표시: 뒷4자리 · 직분, 동명이인인데 뒷4자리가 없으면 등록일', () => {
+    const dupNames = new Set(['강소영']);
+    expect(bulkReceiptTag(m('a', '홍길동', '1234', { position: '집사' }), dupNames)).toBe('1234 · 집사');
+    expect(bulkReceiptTag(m('b', '강소영', undefined, { registeredAt: '2024-03-01' }), dupNames)).toBe('등록 2024-03-01');
+    expect(bulkReceiptTag(m('c', '홍길동'), dupNames)).toBe('');
+    expect(bulkReceiptTag(undefined, dupNames)).toBe('');
+  });
+
+  it('저장 위치: 이름_뒷4자리 폴더, 공백은 _, 겹치면 _2, 시연용 표시', () => {
+    expect(bulkReceiptTopFolder('2026', false)).toBe('2026_기부금_영수증');
+    expect(bulkReceiptTopFolder('2026', true)).toBe('시연용_2026_기부금_영수증');
+    const p = bulkReceiptPaths(
+      [
+        { donorName: '홍길동', phoneLast4: '1234' },
+        { donorName: '김영희', phoneLast4: '' },
+        { donorName: '김영희', phoneLast4: '' },
+        { donorName: '방문자 홍 길동.', phoneLast4: '' },
+        { donorName: 'a/b:c', phoneLast4: '9999' },
+      ],
+      '2026',
+      false,
+    );
+    expect(p).toEqual([
+      { folder: '홍길동_1234', file: '기부금영수증_2026_1234_홍길동.pdf' },
+      { folder: '김영희', file: '기부금영수증_2026_김영희.pdf' },
+      { folder: '김영희_2', file: '기부금영수증_2026_김영희.pdf' },
+      { folder: '방문자_홍_길동', file: '기부금영수증_2026_방문자 홍 길동.pdf' },
+      { folder: 'a_b_c_9999', file: '기부금영수증_2026_9999_a_b_c.pdf' },
+    ]);
+    expect(bulkReceiptPaths([{ donorName: '홍길동', phoneLast4: '1234' }], '2026', true)[0].file).toBe('시연용_기부금영수증_2026_1234_홍길동.pdf');
   });
 });

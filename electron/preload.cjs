@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld('desktop', {
   getAutoBackupStatus: () => ipcRenderer.invoke('backup:get-status'),
   ackAutoBackupStatus: () => ipcRenderer.invoke('backup:ack-status'),
   savePdf: (name) => ipcRenderer.invoke('report:save-pdf', name),
+  receiptBaseInfo: () => ipcRenderer.invoke('receipt:base-info'),
+  receiptPickBase: () => ipcRenderer.invoke('receipt:pick-base'),
+  receiptSavePdfTo: (base, top, folder, file) => ipcRenderer.invoke('receipt:save-pdf-to', base, top, folder, file),
   openFile: (file) => ipcRenderer.invoke('file:open', file),
   showInFolder: (file) => ipcRenderer.invoke('file:show', file),
   onDownloadDone: (handler) => {

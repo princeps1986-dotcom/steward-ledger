@@ -13,6 +13,7 @@ const EXPECTED: Record<Action, [boolean, boolean, boolean]> = {
   'report:personal': [true, true, false],
   'report:audit': [true, true, false],
   'report:print': [true, true, true],
+  'receipt:issue': [true, true, false],
   'backup:create': [true, true, false],
   'backup:restore': [true, false, false],
   'data:reset': [true, false, false],
