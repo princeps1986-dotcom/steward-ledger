@@ -8,7 +8,7 @@ import { KoreanAmount } from './AmountRow';
 export const DailyTotalsBar = memo(function DailyTotalsBar({ date, flashKey = 0 }: { date: string; flashKey?: number }) {
   const t = useDailyTotals(date);
   return (
-    <section className="card grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <section className="card grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]">
       <div className="space-y-2">
         {/* flashKey가 바뀔 때(저장 성공) 합계 영역이 잠깐 강조됩니다. */}
         <div key={flashKey} className={`rounded px-1 ${flashKey > 0 ? 'flash-save' : ''}`}>
@@ -46,7 +46,7 @@ export const DailyTotalsBar = memo(function DailyTotalsBar({ date, flashKey = 0 
         </div>
         <label htmlFor="cash-count-input" className="label">현금 계수 금액</label>
         <input
-          className="input text-right text-lg tabular-nums"
+          className="input text-right tabular-nums"
           inputMode="numeric"
           id="cash-count-input"
           value={t.cashInput}
