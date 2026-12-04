@@ -13,7 +13,7 @@ export function useDailyTotals(date: string) {
   const [cash, setCash] = useState({ date, value: '' });
   // 날짜를 바꾸면 계수 금액을 지웁니다(숨기기만 하면 원래 날짜로 돌아왔을 때 다시 세지 않은 금액이 나타남).
   if (cash.date !== date) setCash({ date, value: '' });
-  const cashInput = cash.date === date ? cash.value : '';
+  const cashInput = cash.value;
 
   const totals = useMemo(() => {
     const byType = new Map<string, number>();
