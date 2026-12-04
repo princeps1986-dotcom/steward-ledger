@@ -42,3 +42,11 @@ export function MissingChurchModal({ open, missing, onClose, onPrint, onNavigate
     </Modal>
   );
 }
+
+/** 체크 켜고 끄기: 집합에 있으면 빼고 없으면 넣은 새 집합(헌금 종류·대상 체크) */
+export function flip(cur: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(cur);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}

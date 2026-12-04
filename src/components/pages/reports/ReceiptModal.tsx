@@ -12,7 +12,7 @@ import { ConfirmFooter } from '../../shared/ConfirmFooter';
 import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
 import { ReceiptSheet } from './ReceiptSheet';
-import { MissingChurchModal, ReceiptNotices } from './ReceiptCommon';
+import { flip, MissingChurchModal, ReceiptNotices } from './ReceiptCommon';
 
 interface Props {
   r: ReturnType<typeof usePersonalReport>;
@@ -46,13 +46,7 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
 
   const blocked = receiptBlockReason({ loading: r.loading, failed: r.failed, family, currentBasis: f.basis === 'CURRENT', donorName: r.donorName, total: totals.total, confirmed });
 
-  const toggle = (id: string) =>
-    setExcluded((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const toggle = (id: string) => setExcluded((cur) => flip(cur, id));
 
   const print = async () => {
     setAskMissing(false);

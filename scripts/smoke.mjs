@@ -145,12 +145,7 @@ async function runChecks() {
   check('영수증 IPC: 로그인 없이는 저장 위치 안내·PDF 저장 모두 거절', receiptCalls.every((r) => r?.error?.includes('권한이 없습니다')), JSON.stringify(receiptCalls));
   // 영수증 인쇄 모양: 앱의 실제 CSS(index.css의 .receipt-sheet, 이어 그리면 새 쪽)를 인쇄 매체로 흉내 내 확인합니다.
   // 디버깅 연결에서는 PDF를 만들 수 없어(Page.printToPDF 없음) 쪽 수 대신 크기·쪽 나눔·앱 화면 숨김을 봅니다.
-  // 규칙 문자열은 ReceiptSheet.tsx의 PRINT_RULES와 같아야 합니다(textContent로만 넣음).
   await ev(`(() => {
-    const st = document.createElement('style');
-    st.className = 'smoke-receipt';
-    st.textContent = '@media print { @page { size: A4 portrait; margin: 0; } body > *:not(.receipt-print) { display: none !important; } .receipt-print { display: block !important; } }';
-    document.body.append(st);
     for (let i = 0; i < 3; i++) {
       const d = document.createElement('div');
       d.className = 'receipt-print smoke-receipt';
@@ -166,15 +161,16 @@ async function runChecks() {
   const look = await ev(`(() => {
     const s = [...document.querySelectorAll('.receipt-print.smoke-receipt')];
     const css = (e) => getComputedStyle(e);
-    return { shown: s.every((e) => css(e).display === 'block'), heights: s.map((e) => Math.round(e.firstChild.getBoundingClientRect().height)), breaks: s.map((e) => css(e).breakBefore), app: css(document.getElementById('root')).display };
+    return { shown: s.every((e) => css(e).display === 'block'), heights: s.map((e) => Math.round(e.firstChild.getBoundingClientRect().height)), breaks: s.map((e) => css(e).breakBefore), pages: s.map((e) => css(e).page), app: css(document.getElementById('root')).display };
   })()`);
+  // 영수증을 치우면 보고서 인쇄처럼 앱 화면이 다시 인쇄되어야 합니다.
+  const appAfter = await ev(`(document.querySelectorAll('.smoke-receipt').forEach((e) => e.remove()), getComputedStyle(document.getElementById('root')).display)`);
   await send('Emulation.setEmulatedMedia', { media: '' });
-  await ev(`(document.querySelectorAll('.smoke-receipt').forEach((e) => e.remove()), true)`);
   // A4 세로 297mm ≈ 1122px(96dpi). 한 장은 그보다 작아야 한 쪽에 들어가고, 둘째 장부터 새 쪽에서 시작해야 합니다.
   check(
     '영수증 인쇄: 한 장이 A4 한 쪽 안, 이어 그린 장은 새 쪽, 앱 화면은 숨김',
-    look.shown && look.heights.every((h) => h > 1000 && h <= 1122) && look.breaks[0] !== 'page' && look.breaks.slice(1).every((b) => b === 'page') && look.app === 'none',
-    JSON.stringify(look),
+    look.shown && look.heights.every((h) => h > 1000 && h <= 1122) && look.breaks[0] !== 'page' && look.breaks.slice(1).every((b) => b === 'page') && look.pages.every((n) => n === 'receipt') && look.app === 'none' && appAfter !== 'none',
+    JSON.stringify({ ...look, appAfter }),
   );
   ws.close();
 }

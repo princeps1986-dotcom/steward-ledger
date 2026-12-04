@@ -97,6 +97,23 @@ describe('기부금영수증 일괄 발급 창', () => {
     await waitFor(() => expect(screen.getByText(/김철수\(1234\): 이 작업을 할 권한이 없습니다/)).toBeTruthy());
   });
 
+  it('인쇄·PDF: 영수증을 그린 뒤 인쇄하고, 인쇄가 끝났다는 알림을 받아야 지운다', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    setup({});
+    await screen.findByText(/3명 · 합계/);
+    // 두 번 눌러도 인쇄 창은 한 번만 엽니다.
+    fireEvent.click(screen.getByRole('button', { name: '인쇄·PDF' }));
+    fireEvent.click(screen.getByRole('button', { name: '인쇄·PDF' }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    await new Promise((ok) => setTimeout(ok, 50));
+    expect(print).toHaveBeenCalledTimes(1);
+    // window.print()가 바로 돌아와도(인쇄 창이 아직 열려 있어도) 영수증은 남아 있어야 합니다.
+    expect(document.querySelectorAll('.receipt-print')).toHaveLength(3);
+    window.dispatchEvent(new Event('afterprint'));
+    await waitFor(() => expect(document.querySelectorAll('.receipt-print')).toHaveLength(0));
+    print.mockRestore();
+  });
+
   it('대표자 합산: 묶음은 대표자 명의 한 장, 확인란을 체크해야 저장되고 체크를 바꾸면 확인이 풀린다', async () => {
     const save = vi.fn(async (..._args: string[]) => ({ path: 'D:\\a.pdf' }));
     setup({ receiptBaseInfo: async () => ({ label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });

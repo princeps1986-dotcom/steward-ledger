@@ -19,10 +19,6 @@ export interface ReceiptData {
   demo?: boolean;
 }
 
-// 영수증이 열려 있는 동안만 들어가는 인쇄 규칙: 영수증만 A4 세로로 인쇄하고 앱 화면(#root)·창은 숨깁니다.
-// 뒤에 들어간 @page가 index.css의 가로 규칙보다 우선합니다.
-const PRINT_RULES = '@media print { @page { size: A4 portrait; margin: 0; } body > *:not(.receipt-print) { display: none !important; } .receipt-print { display: block !important; } }';
-
 const dateLabel = (ymd: string): string => (ymd ? `${ymd.slice(0, 4)}년 ${Number(ymd.slice(5, 7))}월 ${Number(ymd.slice(8, 10))}일` : '년      월      일');
 
 function Cell({ label, value, colSpan, rowSpan }: { label: string; value?: string; colSpan?: number; rowSpan?: number }) {
@@ -52,7 +48,6 @@ export function ReceiptSheet({ d }: { d: ReceiptData }) {
   const c = d.church;
   return createPortal(
     <div className="receipt-print">
-      <style>{PRINT_RULES}</style>
       <div className="receipt-sheet">
         {d.demo ? (
           <>

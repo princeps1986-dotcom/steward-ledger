@@ -99,8 +99,8 @@ export function usePersonalReport(f: ReportFilters) {
       }
     },
     selectedLabel: selected ? memberLabel(selected) : '',
-    /** 대표자 합산 조회에서 보여 줄 현재 대표자(묶음에 연결되지 않은 성도는 안내 문구) */
-    headLabel: !selected ? '' : !selected.familyGroupId ? '묶음 없음(본인만)' : head ? memberLabel(head) : '(대표자 없음)',
+    /** 대표자 합산 조회에서 보여 줄 현재 대표자(묶음에 연결되지 않은 성도는 본인이 대표자) */
+    headLabel: !selected ? '' : !selected.familyGroupId ? memberLabel(selected) : head ? memberLabel(head) : '(대표자 없음)',
     hasSelection: !!selected,
     /** 기부금영수증의 기부자 성명: 개인 기준은 본인, 대표자 합산은 현재 대표자(묶음 없으면 본인, 대표자 없으면 '') */
     donorName: !selected ? '' : mode === 'FAMILY' && selected.familyGroupId ? head?.name ?? '' : selected.name,

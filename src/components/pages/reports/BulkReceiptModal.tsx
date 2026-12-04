@@ -18,7 +18,7 @@ import { Notice } from '../../shared/Notice';
 import { Pager } from '../../shared/Pager';
 import { usePaging } from '../../../hooks/usePaging';
 import { ReceiptSheet, type ReceiptData } from './ReceiptSheet';
-import { MissingChurchModal, ReceiptNotices } from './ReceiptCommon';
+import { flip, MissingChurchModal, ReceiptNotices } from './ReceiptCommon';
 import { NameWithTag } from './NameWithTag';
 
 interface Props {
@@ -138,10 +138,13 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const toggleRow = (key: string) => setUnchecked((cur) => flip(cur, key));
   const sheetOf = (r: Row): ReceiptData => ({ serial: '', donorName: r.donorName, rrn: '', address: '', year: f.year, lines: r.lines, total: r.total, issueDate, church: church ?? {}, demo: demoActive });
 
-  const printAll = () => {
+  const printAll = async () => {
+    if (sheets.length) return; // 영수증이 그려져 있으면 인쇄가 진행 중: 두 번 눌러도 인쇄 창은 한 번만
     flushSync(() => setSheets(picked.map(sheetOf)));
-    window.print(); // 인쇄 창이 닫힐 때까지 기다립니다.
-    setSheets([]);
+    await painted(); // 도장 그림까지 그려진 뒤 인쇄합니다(PDF 저장과 같은 기다림).
+    // window.print()가 인쇄 창이 닫힐 때까지 멈춘다고 기대하지 않고, 인쇄가 끝났다는 알림을 받고 지웁니다.
+    window.addEventListener('afterprint', () => setSheets([]), { once: true });
+    window.print();
   };
 
   const saveAll = async (base: string) => {
@@ -203,7 +206,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
 
   const run = (what: 'print' | 'pdf') => {
     setAskMissing(null);
-    if (what === 'print') printAll();
+    if (what === 'print') void printAll();
     else void startPdf();
   };
   const onAction = (what: 'print' | 'pdf') => (missing.length ? setAskMissing(what) : run(what));
@@ -354,7 +357,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
               </table>
             </div>
             <Pager paging={paging} unit="명" />
-            {skipped.length ? <p className="mt-1 text-xs text-gray-500">제외: {skipped.map((r) => `${r.donorName || '(대표자 없음)'}(${r.skip})`).join(', ')}</p> : null}
+            {skipped.length ? <p className="mt-1 text-xs text-gray-500">제외: {skipped.map((r) => `${r.donorName || r.byMember.map((m) => m.name).join('·') || '(대표자 없음)'}(${r.skip})`).join(', ')}</p> : null}
           </fieldset>
 
           {merged.length ? (
@@ -401,11 +404,4 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
       ))}
     </>
   );
-}
-
-function flip(cur: ReadonlySet<string>, id: string): ReadonlySet<string> {
-  const next = new Set(cur);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  return next;
 }
