@@ -173,6 +173,9 @@ tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
 .receipt-sheet .rc-seal-church { width: 22mm; height: 22mm; object-fit: contain; }
 .receipt-sheet .rc-seal-pastor { width: 15mm; height: 15mm; object-fit: contain; }
 .print-spacer, .print-foot { display: none; }
+/* 보고서 표의 금액 열 머리글(헌금 종류·월·합계, 오른쪽 정렬): 내역이 없는 좁은 열에서 이름이 한 글자씩 세로로 꺾이지 않게 최소 너비(한글 4자가 한 줄에 들어가는 5em)를 둡니다.
+   더 긴 이름은 두 줄로 나뉩니다. 한 줄로 고정하면(keep-all) 빈 열까지 이름 길이만큼 넓어져 표 전체가 크게 줄어듭니다(화면·인쇄 공통). */
+.rpt-table th.text-right { min-width: 5em; }
 
 @media print {
   /* 여백을 0으로 두면 브라우저가 넣는 머리글(날짜·문서 제목)과 바닥글(주소·쪽번호)이 인쇄되지 않습니다.
@@ -198,11 +201,13 @@ tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
   .rpt-table { border-collapse: collapse; width: 100%; font-size: 9.5pt; line-height: 1.2; }
   /* .th/.td 유틸리티가 글자 크기·줄 높이를 직접 지정하므로 인쇄에서는 셀 단위로 다시 지정합니다. */
   .rpt-table th, .rpt-table td { font-size: 9.5pt; line-height: 1.25; }
-  .rpt-table th { background: var(--pt-th-bg); color: var(--pt-th-fg); font-weight: 800; border: 1.5px solid var(--pt-line); padding: 2px 6px; }
-  .rpt-table td { border: 1px solid var(--pt-grid); padding: 1.5px 6px; color: #000; }
+  .rpt-table th { background: var(--pt-th-bg); color: var(--pt-th-fg); font-weight: 800; border: 1.5px solid var(--pt-line); padding: 2px 4px; }
+  .rpt-table td { border: 1px solid var(--pt-grid); padding: 1.5px 4px; color: #000; }
   .rpt-table tr.print-spacer td { border: 0; padding: 0; height: 5mm; background: transparent; }
   /* 성도명 칸: 이름과 (동명이인 표기)가 한 줄에 다 보이도록 화면용 좁은 너비 제한을 풀고 넉넉하게 */
   .rpt-table th.rpt-name-col, .rpt-table td.rpt-name { width: 9.5rem; min-width: 9.5rem; max-width: none; white-space: nowrap; }
+  /* 분기·연도 표의 헌금 종류 이름 열은 성도명 열보다 좁게 */
+  .rpt-table th.rpt-type, .rpt-table td.rpt-type { width: 7.5rem; min-width: 7.5rem; }
   .rpt-table .rpt-name { font-weight: 800; background: var(--pt-name-bg); }
   .rpt-table .rpt-total { font-weight: 800; background: var(--pt-name-bg); }
   .rpt-table tr.rpt-total-row td { font-weight: 800; background: var(--pt-total-bg); color: var(--pt-th-fg); border-top: 2px solid var(--pt-line); border-bottom: 2px solid var(--pt-line); }

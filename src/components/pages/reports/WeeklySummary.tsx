@@ -63,11 +63,11 @@ export function WeeklySummary({ f, hidden, includeInactive }: { f: ReportFilters
                 <th className="th sticky left-0 top-0 z-20 w-10 min-w-10 max-w-10 px-1 text-center print:static">No</th>
                 <th className="th rpt-name-col sticky left-10 top-0 z-20 w-[9rem] min-w-[9rem] max-w-[9rem] print:static">성도명</th>
                 {m.columns.map((c) => (
-                  <th key={c.id} className="th sticky top-0 z-10 px-1.5 text-right print:static">
+                  <th key={c.id} className="th sticky top-0 z-10 px-1 text-right print:static">
                     {c.name}
                   </th>
                 ))}
-                <th className="th sticky top-0 z-10 px-1.5 text-right print:static">합계</th>
+                <th className="th sticky top-0 z-10 px-1 text-right print:static">합계</th>
               </tr>
             </thead>
             <tbody>
@@ -80,11 +80,11 @@ export function WeeklySummary({ f, hidden, includeInactive }: { f: ReportFilters
                     <NameWithTag name={r.name} tag={r.isAnonymous ? null : tagOf(r.key)} />
                   </td>
                   {r.cells.map((v, i) => (
-                    <td key={i} className="td whitespace-nowrap px-1.5 text-right tabular-nums">
+                    <td key={i} className="td whitespace-nowrap px-1 text-right tabular-nums">
                       {v ? formatNumber(v) : '-'}
                     </td>
                   ))}
-                  <td className="rpt-total td whitespace-nowrap px-1.5 text-right font-semibold tabular-nums">{formatNumber(r.total)}</td>
+                  <td className="rpt-total td whitespace-nowrap px-1 text-right font-semibold tabular-nums">{formatNumber(r.total)}</td>
                 </tr>
                 );
               })}
@@ -93,11 +93,11 @@ export function WeeklySummary({ f, hidden, includeInactive }: { f: ReportFilters
                 <td className="td sticky left-0 bottom-0 z-20 bg-gray-50 shadow-[0_-1px_0_0_var(--color-gray-300)] print:static print:shadow-none" />
                 <td className="td sticky left-10 bottom-0 z-20 bg-gray-50 shadow-[0_-1px_0_0_var(--color-gray-300)] print:static print:shadow-none">합계</td>
                 {m.columnTotals.map((v, i) => (
-                  <td key={i} className="td whitespace-nowrap px-1.5 text-right tabular-nums sticky bottom-0 z-10 bg-gray-50 shadow-[0_-1px_0_0_var(--color-gray-300)] print:static print:shadow-none">
+                  <td key={i} className="td whitespace-nowrap px-1 text-right tabular-nums sticky bottom-0 z-10 bg-gray-50 shadow-[0_-1px_0_0_var(--color-gray-300)] print:static print:shadow-none">
                     {formatNumber(v)}
                   </td>
                 ))}
-                <td className="td whitespace-nowrap px-1.5 text-right tabular-nums sticky bottom-0 z-10 bg-gray-50 shadow-[0_-1px_0_0_var(--color-gray-300)] print:static print:shadow-none">{formatNumber(m.total)}</td>
+                <td className="td whitespace-nowrap px-1 text-right tabular-nums sticky bottom-0 z-10 bg-gray-50 shadow-[0_-1px_0_0_var(--color-gray-300)] print:static print:shadow-none">{formatNumber(m.total)}</td>
               </tr>
             </tbody>
             <tfoot className="print-foot">
