@@ -204,9 +204,9 @@ tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
   .rpt-table th { background: var(--pt-th-bg); color: var(--pt-th-fg); font-weight: 800; border: 1.5px solid var(--pt-line); padding: 2px 4px; }
   .rpt-table td { border: 1px solid var(--pt-grid); padding: 1.5px 4px; color: #000; }
   .rpt-table tr.print-spacer td { border: 0; padding: 0; height: 5mm; background: transparent; }
-  /* 성도명 칸: 이름과 (동명이인 표기)가 한 줄에 다 보이도록 화면용 좁은 너비 제한을 풀고 넉넉하게 */
-  .rpt-table th.rpt-name-col, .rpt-table td.rpt-name { width: 9.5rem; min-width: 9.5rem; max-width: none; white-space: nowrap; }
-  /* 분기·연도 표의 헌금 종류 이름 열은 성도명 열보다 좁게 */
+  /* 성도명 칸: 이름과 (동명이인 표기)가 한 줄에 다 보이도록 화면용 너비 제한을 풀고, 더 긴 이름은 칸이 저절로 넓어집니다 */
+  .rpt-table th.rpt-name-col, .rpt-table td.rpt-name { width: 7rem; min-width: 7rem; max-width: none; white-space: nowrap; }
+  /* 분기·연도 표의 헌금 종류 이름 열(이름이 성도명보다 길어 조금 넓게) */
   .rpt-table th.rpt-type, .rpt-table td.rpt-type { width: 7.5rem; min-width: 7.5rem; }
   .rpt-table .rpt-name { font-weight: 800; background: var(--pt-name-bg); }
   .rpt-table .rpt-total { font-weight: 800; background: var(--pt-name-bg); }
