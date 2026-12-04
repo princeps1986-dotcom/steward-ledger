@@ -143,6 +143,8 @@ tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
 
 /* 기부금영수증(별지 제63호의3서식 앞쪽): 화면에는 숨기고, 발급 창이 열려 있을 때의 인쇄에서만 나옵니다(ReceiptSheet). */
 .receipt-print { display: none; }
+/* 일괄 발급(종이로 인쇄): 영수증 여러 장을 이어 그릴 때 한 장마다 새 쪽 */
+.receipt-print + .receipt-print { break-before: page; }
 /* 시연 데이터로 인쇄한 영수증: 위쪽 띠 + 도장까지 덮는 대각선 큰 글씨(흑백 인쇄에서도 보이도록 진한 회색 테두리 글자) */
 /* 띠는 위쪽 여백(12mm) 안에 얹어 본문을 밀어내지 않습니다(밀면 아래가 종이 밖으로 잘림). */
 .receipt-sheet .rc-demo-banner { position: absolute; left: 15mm; right: 15mm; top: 3mm; border: 1.5px solid #000; padding: 1mm 0; text-align: center; font-size: 11pt; font-weight: 800; letter-spacing: 0.05em; }

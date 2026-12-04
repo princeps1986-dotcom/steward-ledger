@@ -9,6 +9,8 @@ import { DateText } from '../../shared/DateText';
 import { Pager } from '../../shared/Pager';
 import { DonationEditModal } from './DonationEditModal';
 import { ReceiptModal } from './ReceiptModal';
+import { BulkReceiptModal } from './BulkReceiptModal';
+import { allowed } from '../../../services/auth/access';
 import { useState } from 'react';
 import type { PageKey } from '../../../hooks/useAppShell';
 import { NameWithTag } from './NameWithTag';
@@ -21,6 +23,8 @@ const GRID = 'grid grid-cols-[135px_150px_140px_130px_224px_120px] items-center'
 export function PersonalTab({ f, onNavigate }: { f: ReportFilters; onNavigate?(page: PageKey): void }) {
   const r = usePersonalReport(f);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const canIssue = allowed('receipt:issue');
   const tagOf = useNameTag(true);
   const editor = useDonationEditor();
   const paging = usePaging(r.rows.length, PAGE_SIZE, `${r.selectedId}|${r.mode}|${f.label}`);
@@ -55,7 +59,13 @@ export function PersonalTab({ f, onNavigate }: { f: ReportFilters; onNavigate?(p
             </div>
           </div>
         ) : null}
+        {f.periodType === 'YEAR' && canIssue ? (
+          <button className="btn ml-auto" onClick={() => setBulkOpen(true)}>
+            기부금영수증 일괄 발급
+          </button>
+        ) : null}
       </div>
+      {bulkOpen ? <BulkReceiptModal f={f} onClose={() => setBulkOpen(false)} onNavigate={onNavigate} /> : null}
       {f.periodType !== 'YEAR' ? <p className="-mt-2 text-xs text-gray-500">※ 대표자 합산 조회는 연도별 보고서에서만 가능합니다.</p> : null}
 
       {r.hasSelection ? (
@@ -79,7 +89,7 @@ export function PersonalTab({ f, onNavigate }: { f: ReportFilters; onNavigate?(p
             <span className="rounded bg-blue-600 px-3 py-1 text-sm text-white">
               합계 <b>{formatWon(r.total)}</b> ({r.rows.length}건)
             </span>
-            {f.periodType === 'YEAR' ? (
+            {f.periodType === 'YEAR' && canIssue ? (
               <button className="btn-primary ml-auto px-3 py-1 text-sm" onClick={() => setReceiptOpen(true)}>
                 기부금영수증
               </button>

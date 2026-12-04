@@ -21,6 +21,7 @@ const { createDataKeyStore } = require('./dataKey.cjs');
 const { parseRestoreLog } = require('./restoreLog.cjs');
 const { verifyBackupFile, isEncryptedFile } = require('./backupVerify.cjs');
 const { createBackupReaders } = require('./backupReader.cjs');
+const { isOnOneDrive, receiptFilePath, writeNewFile } = require('./receiptFiles.cjs');
 const { pcHeader, passwordHeader, parseHeader, deriveKey, createEncryptStream } = require('./backupCrypto.cjs');
 
 // 설치한 앱은 환경변수로 다른 주소를 열지 않습니다(그 페이지가 백업 읽기 기능을 쓰지 못하게).
@@ -509,6 +510,41 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     savedFiles.add(res.filePath);
     if (!win.isDestroyed()) win.webContents.send('download:done', { path: res.filePath, name: path.basename(res.filePath) });
     return true;
+  });
+
+  // 기부금영수증 성도별 PDF(관리자·재정담당만): 저장 창 없이 문서 폴더(또는 고른 폴더)\2026_기부금_영수증\성도_1234\ 에 씁니다.
+  // 경로는 main이 만들고 화면은 이름 조각과 표식만 넘깁니다. OneDrive 안에는 쓰지 않습니다(헌금 자료가 클라우드로 나가지 않게).
+  const receiptBases = new Map(); // 표식 → [다른 위치 고르기]로 고른 폴더(앱을 끄면 사라짐)
+  let receiptBaseSeq = 0;
+  const receiptBaseDir = (base) => (base === 'documents' ? app.getPath('documents') : receiptBases.get(base));
+  const baseInfo = (dir) => ({ label: dir, onOneDrive: isOnOneDrive(dir) });
+  ipcMain.handle('receipt:base-info', async () => {
+    if (!(await roleIs('admin', 'finance'))) return { error: NOT_ALLOWED };
+    return baseInfo(app.getPath('documents'));
+  });
+  ipcMain.handle('receipt:pick-base', async (event) => {
+    if (!(await roleIs('admin', 'finance'))) return { error: NOT_ALLOWED };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const res = await dialog.showOpenDialog(win, { title: '영수증을 저장할 폴더 고르기', properties: ['openDirectory', 'createDirectory'] });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const token = `pick:${++receiptBaseSeq}`;
+    receiptBases.set(token, res.filePaths[0]);
+    return { token, ...baseInfo(res.filePaths[0]) };
+  });
+  ipcMain.handle('receipt:save-pdf-to', async (event, base, top, folder, file) => {
+    try {
+      if (!(await roleIs('admin', 'finance'))) return { error: NOT_ALLOWED };
+      const dir = typeof base === 'string' ? receiptBaseDir(base) : undefined;
+      if (!dir) return { error: '저장 위치를 다시 골라 주세요.' };
+      if (isOnOneDrive(dir)) return { error: 'OneDrive 폴더에는 저장할 수 없습니다.' };
+      const target = receiptFilePath(dir, top, folder, file);
+      const data = await event.sender.printToPDF({ preferCSSPageSize: true, printBackground: true });
+      const saved = await writeNewFile(target, data);
+      savedFiles.add(saved);
+      return { path: saved };
+    } catch (err) {
+      return { error: String((err && err.message) || err) };
+    }
   });
 
   // 프로그램 업데이트: 사용자가 [업데이트 확인]을 누를 때만 GitHub 릴리스에 접속합니다(평소에는 인터넷을 쓰지 않음).

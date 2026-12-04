@@ -6,6 +6,7 @@ import { formatWon } from '../services/domain/amount';
 import { readMemberDonations, readMonth } from '../services/storage/storageService';
 import { familyKeyOf, familyKeyOfMember } from '../services/domain/family';
 import { currentHeadOf } from '../services/domain/memberRules';
+import { receiptByType } from '../services/domain/receipt';
 import { memberLabel } from '../services/domain/search';
 import { compareFixed, compareKo } from '../services/domain/compare';
 import type { PickerOption } from '../components/shared/MemberPicker';
@@ -84,16 +85,7 @@ export function usePersonalReport(f: ReportFilters) {
   const slow = useDebouncedValue(loading, 300);
 
   const head = selected?.familyGroupId ? currentHeadOf(members, selected.familyGroupId) : undefined;
-  const byType = useMemo(() => {
-    const map = new Map<string, { amount: number; count: number }>();
-    for (const d of rows) {
-      const t = map.get(d.offeringTypeId) ?? { amount: 0, count: 0 };
-      map.set(d.offeringTypeId, { amount: t.amount + d.amount, count: t.count + 1 });
-    }
-    return [...map.entries()]
-      .map(([id, { amount, count }]) => ({ id, name: typeById.get(id)?.name ?? '(삭제된 종류)', amount, count, sort: typeById.get(id)?.sortOrder ?? 999 }))
-      .sort((a, b) => a.sort - b.sort);
-  }, [rows, typeById]);
+  const byType = useMemo(() => receiptByType(rows, typeById), [rows, typeById]);
 
   return {
     options,

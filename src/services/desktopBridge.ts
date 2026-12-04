@@ -47,12 +47,24 @@ export interface SavedFileInfo {
   name: string;
 }
 
+export interface ReceiptBaseInfo {
+  /** 안내용 폴더 경로 */
+  label: string;
+  onOneDrive: boolean;
+}
+
 export interface DesktopApi {
   /** 저장한 파일을 기본 프로그램으로 엽니다. 성공 시 빈 문자열, 실패 시 오류 문구. */
   openFile(path: string): Promise<string>;
   showInFolder(path: string): Promise<boolean>;
   /** 현재 화면을 PDF로 저장합니다(저장 창에서 취소하면 false). 저장되면 onDownloadDone으로도 알립니다. */
   savePdf(name: string): Promise<boolean>;
+  /** 기부금영수증 성도별 PDF의 기본 저장 위치(문서 폴더)와 OneDrive 여부(관리자·재정담당만) */
+  receiptBaseInfo(): Promise<ReceiptBaseInfo | { error: string }>;
+  /** 다른 저장 위치 고르기. 취소하면 null. token을 receiptSavePdfTo의 base로 넘깁니다. */
+  receiptPickBase(): Promise<(ReceiptBaseInfo & { token: string }) | null | { error: string }>;
+  /** 현재 화면을 base(‘documents’ 또는 token)\top\folder\file 로 저장(덮어쓰지 않음). OneDrive 안이면 거절. */
+  receiptSavePdfTo(base: string, top: string, folder: string, file: string): Promise<{ path: string } | { error: string }>;
   /** PDF 저장이 끝나면 저장된 경로를 알려 줍니다. 구독 해제 함수를 반환합니다. */
   onDownloadDone(handler: (info: SavedFileInfo) => void): () => void;
   getAutoBackupStatus(): Promise<AutoBackupStatus | null>;

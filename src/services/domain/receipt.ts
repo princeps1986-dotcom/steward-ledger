@@ -1,4 +1,7 @@
-import type { ChurchInfo, Donation } from '../../contexts/types';
+import type { ChurchInfo, Donation, Member, OfferingType } from '../../contexts/types';
+import { compareFixed, compareKo } from './compare';
+import { familyKeyOf } from './family';
+import { currentHeadOf } from './memberRules';
 
 /** 「법인세법 시행규칙」 별지 제63호의3서식. 서식이 개정되면 여기만 고칩니다. */
 export const RECEIPT_FORM_HEADER = '■ 법인세법 시행규칙 [별지 제63호의3서식] <개정 2026. 1. 2.>';
@@ -89,4 +92,92 @@ export function receiptTotals(donations: readonly Donation[], excludedTypeIds: R
     map.set(key, cur);
   }
   return { total, byMember: [...map.values()].sort((a, b) => b.amount - a.amount) };
+}
+
+export interface ReceiptTypeSum {
+  id: string;
+  name: string;
+  amount: number;
+  count: number;
+}
+
+/** 헌금 종류별 합계·건수(헌금 종류 순서). 개인별 탭과 일괄 발급이 같이 씁니다. */
+export function receiptByType(donations: readonly Donation[], typeById: ReadonlyMap<string, OfferingType>): ReceiptTypeSum[] {
+  const map = new Map<string, { amount: number; count: number }>();
+  for (const d of donations) {
+    const t = map.get(d.offeringTypeId) ?? { amount: 0, count: 0 };
+    map.set(d.offeringTypeId, { amount: t.amount + d.amount, count: t.count + 1 });
+  }
+  return [...map.entries()]
+    .map(([id, { amount, count }]) => ({ id, name: typeById.get(id)?.name ?? '(삭제된 종류)', amount, count, sort: typeById.get(id)?.sortOrder ?? 999 }))
+    .sort((a, b) => a.sort - b.sort)
+    .map(({ id, name, amount, count }) => ({ id, name, amount, count }));
+}
+
+export type BulkReceiptMode = 'PERSON' | 'FAMILY';
+
+/** 일괄 발급 대상 한 명(개인) 또는 한 묶음(대표자 합산) */
+export interface BulkReceiptTarget {
+  key: string;
+  /** 영수증 명의: 개인은 본인, 대표자 합산은 현재 대표자(없으면 '') */
+  donorName: string;
+  phoneLast4: string;
+  donations: Donation[];
+  byType: ReceiptTypeSum[];
+}
+
+/**
+ * 일괄 발급 대상: 무명/방문자를 빼고 개인(memberId) 또는 현재 묶음(familyKeyOf CURRENT)으로 묶습니다.
+ * 묶음이 없는 성도는 본인 명의 1인 묶음. 순서는 명의 가나다 → 연락처 뒷4자리(있는 사람 먼저).
+ */
+export function bulkReceiptTargets(
+  donations: readonly Donation[],
+  members: readonly Member[],
+  memberById: ReadonlyMap<string, Member>,
+  typeById: ReadonlyMap<string, OfferingType>,
+  mode: BulkReceiptMode,
+): BulkReceiptTarget[] {
+  const groups = new Map<string, Donation[]>();
+  for (const d of donations) {
+    if (d.memberId === null) continue;
+    const key = mode === 'PERSON' ? d.memberId : familyKeyOf(d, 'CURRENT', memberById as Map<string, Member>);
+    if (!key) continue;
+    const list = groups.get(key);
+    if (list) list.push(d);
+    else groups.set(key, [d]);
+  }
+  const holderOf = (key: string): Member | undefined => {
+    if (mode === 'PERSON') return memberById.get(key);
+    if (key.startsWith('solo:')) return memberById.get(key.slice(5));
+    return currentHeadOf(members as Member[], key);
+  };
+  return [...groups.entries()]
+    .map(([key, list]) => {
+      const holder = holderOf(key);
+      return { key, donorName: holder?.name ?? '', phoneLast4: holder?.phoneLast4 ?? '', donations: list, byType: receiptByType(list, typeById) };
+    })
+    .sort((a, b) => compareKo(a.donorName, b.donorName) || (a.phoneLast4 === b.phoneLast4 ? 0 : !a.phoneLast4 ? 1 : !b.phoneLast4 ? -1 : compareFixed(a.phoneLast4, b.phoneLast4)));
+}
+
+/** 폴더 이름 조각: 공백·파일 이름에 못 쓰는 문자는 _로, Windows가 거부하는 끝 마침표는 지움 */
+const folderPart = (s: string): string => s.trim().replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g, '_').replace(/\.+$/, '') || '_';
+/** 파일 이름 조각: 못 쓰는 문자만 _로(기존 한 장 발급과 같음) */
+const filePart = (s: string): string => s.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\.+$/, '') || '_';
+
+/** 성도별 PDF의 윗 폴더 이름: 2026_기부금_영수증(시연 데이터면 시연용_ 붙임) */
+export const bulkReceiptTopFolder = (year: string, demo: boolean): string => `${demo ? '시연용_' : ''}${year}_기부금_영수증`;
+
+/**
+ * 성도별 PDF 저장 위치: 성도 폴더 `이름_뒷4자리`(없으면 이름), 파일 `기부금영수증_연도_뒷4자리_이름.pdf`.
+ * 같은 실행에서 폴더 이름이 겹치면 두 번째부터 `_2`, `_3`을 붙여 다른 사람 파일이 섞이지 않게 합니다.
+ */
+export function bulkReceiptPaths(targets: readonly { donorName: string; phoneLast4: string }[], year: string, demo: boolean): { folder: string; file: string }[] {
+  const seen = new Map<string, number>();
+  return targets.map(({ donorName, phoneLast4 }) => {
+    const base = folderPart(phoneLast4 ? `${donorName}_${phoneLast4}` : donorName);
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    const mid = phoneLast4 ? `${filePart(phoneLast4)}_` : '';
+    return { folder: n === 1 ? base : `${base}_${n}`, file: `${demo ? '시연용_' : ''}기부금영수증_${year}_${mid}${filePart(donorName)}.pdf` };
+  });
 }
