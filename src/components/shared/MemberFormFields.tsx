@@ -43,7 +43,7 @@ export function MemberFormFields({ draft, setField, headOptions, positionOptions
         </label>
       </div>
       <div>
-        <span className={`label ${draft.isFamilyHead ? 'text-gray-400' : ''}`}>소속 대표자 연결</span>
+        <span className={`label ${draft.isFamilyHead ? 'text-gray-500' : ''}`}>소속 대표자 연결</span>
         <MemberPicker
           options={headOptions}
           value={draft.headMemberId}

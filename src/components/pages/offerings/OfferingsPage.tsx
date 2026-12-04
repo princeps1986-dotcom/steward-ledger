@@ -70,7 +70,7 @@ export function OfferingsPage() {
                   p.dropRow();
                 }}
                 onDragEnd={p.endDrag}
-                className={`${t.isActive ? '' : 'text-gray-400'} ${p.dragId === t.id ? 'opacity-40' : ''} ${p.dragId && p.drop?.id === t.id && p.dragId !== t.id ? (p.drop.after ? 'shadow-[inset_0_-2px_0_#2563eb]' : 'shadow-[inset_0_2px_0_#2563eb]') : ''}`}
+                className={`${t.isActive ? '' : 'text-gray-500'} ${p.dragId === t.id ? 'opacity-40' : ''} ${p.dragId && p.drop?.id === t.id && p.dragId !== t.id ? (p.drop.after ? 'shadow-[inset_0_-2px_0_#2563eb]' : 'shadow-[inset_0_2px_0_#2563eb]') : ''}`}
               >
                 <td className="td cursor-grab select-none" title="끌어서 순서 바꾸기">
                   <svg aria-hidden="true" viewBox="0 0 12 18" width="12" height="18" className="mr-1.5 inline-block align-middle text-gray-500">

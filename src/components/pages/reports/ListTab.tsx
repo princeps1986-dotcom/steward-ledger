@@ -30,7 +30,7 @@ export function ListTab({ f }: { f: ReportFilters }) {
   const cells = (row: Row, no: number) =>
     !row.donation ? (
       // 그 달의 내역을 읽는 중(다른 달로 막 넘어온 페이지)
-      <span className="col-span-full pl-3 text-xs text-gray-400">{no}번 불러오는 중…</span>
+      <span className="col-span-full pl-3 text-xs text-gray-500">{no}번 불러오는 중…</span>
     ) : (
       <>
         <span className="text-center text-xs text-gray-500">{no}</span>
@@ -59,7 +59,7 @@ export function ListTab({ f }: { f: ReportFilters }) {
         <input className="input w-72" value={r.query} onChange={(e) => r.setQuery(e.target.value)} placeholder="이름 (예: 김철수, 무명)" aria-label="이름으로 거르기" />
         <p className="pb-2 text-sm text-gray-600">
           <b>{f.label}</b> · {formatNumber(r.count)}건 · 합계 <b>{formatWon(r.total)}</b>
-          {r.loading ? <span className="ml-2 text-xs text-gray-400">불러오는 중…</span> : null}
+          {r.loading ? <span className="ml-2 text-xs text-gray-500">불러오는 중…</span> : null}
         </p>
         {r.failed ? (
           <p role="alert" className="pb-2 text-sm text-red-600">

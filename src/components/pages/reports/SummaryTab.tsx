@@ -36,12 +36,12 @@ function PeriodSummary({ f, hidden }: { f: ReportFilters; hidden: ReadonlySet<st
           <div className="text-2xl font-bold">{formatWon(r.anonymousTotal)}</div>
         </div>
       </div>
-      <div className="overflow-x-auto print:-mt-4">
+      <div className="print-fit overflow-x-auto print:-mt-4 print:overflow-visible">
         <table className="rpt-table w-full">
           <thead>
             <SpacerRow cols={r.months.length + 2} />
             <tr>
-              <th className="th">헌금 종류</th>
+              <th className="th rpt-type">헌금 종류</th>
               {r.months.map((m) => (
                 <th key={m} className="th text-right">
                   {m}월
@@ -53,7 +53,7 @@ function PeriodSummary({ f, hidden }: { f: ReportFilters; hidden: ReadonlySet<st
           <tbody>
             {r.rows.map((row) => (
               <tr key={row.id}>
-                <td className="rpt-name td font-medium">{row.name}</td>
+                <td className="rpt-name rpt-type td font-medium">{row.name}</td>
                 {row.cells.map((v, i) => (
                   <td key={i} className="td text-right tabular-nums">
                     {v ? formatNumber(v) : '-'}

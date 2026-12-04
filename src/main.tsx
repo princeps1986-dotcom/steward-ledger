@@ -5,10 +5,12 @@ import { AuthGate } from './components/auth/AuthGate';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { AppProviders } from './contexts/AppProviders';
 import { openStorage } from './services/storage/storageService';
+import { installPrintFit } from './services/printFit';
 import { applyStoredTheme } from './services/theme';
 import './index.css';
 
 applyStoredTheme();
+installPrintFit();
 
 function showFatal(err: unknown): void {
   const root = document.getElementById('root');

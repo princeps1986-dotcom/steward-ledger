@@ -26,7 +26,7 @@ function SortTh({ sortKey, label, className, sort, onSort }: { sortKey: MemberSo
     <th className={className} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="font-semibold hover:text-blue-700" onClick={() => onSort(sortKey)} title="누르면 이 열 기준으로 정렬합니다">
         {label}
-        <span aria-hidden="true" className={`ml-1 text-[10px] ${active ? 'text-blue-600' : 'text-gray-300'}`}>
+        <span aria-hidden="true" className={`ml-1 text-[10px] ${active ? 'text-blue-700' : 'text-gray-500'}`}>
           {active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
         </span>
       </button>
@@ -75,7 +75,7 @@ export function MembersPage() {
           </thead>
           <tbody>
             {p.rows.slice(paging.from, paging.to).map(({ member: m, familyLabel, stateLabel, registeredLabel }, k) => (
-              <tr key={m.id} className={m.isActive ? '' : 'text-gray-400'}>
+              <tr key={m.id} className={m.isActive ? '' : 'text-gray-500'}>
                 <td className="td text-center text-xs text-gray-500">{paging.from + k + 1}</td>
                 <td className="td sticky left-0 bg-white font-medium">{m.name}</td>
                 <td className="td">{normalizePosition(m.position) || '-'}</td>

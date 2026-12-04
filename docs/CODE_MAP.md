@@ -14,7 +14,7 @@
 - 화면: `src/components/pages/reports/ReportsPage.tsx`, 탭 `SummaryTab.tsx`·`ListTab.tsx`·`PersonalTab.tsx`·`AuditTab.tsx`, 수정 `DonationEditModal.tsx`, 인쇄 머리글 `PrintHeader.tsx`
 - 로직(탭마다 한 파일, 모두 `src/hooks/`): `useReportFilters.ts`(기간 선택·250ms 지연, 분기·연도 달별 합계, 공통 `useDebouncedValue`·`useMonthVersionKey`), 종합 `useSummaryReport.ts`(분기·연도 표·주별/월별 표·헌금 종류 표시·인쇄 가능 여부), 전체 내역 `useDonationListReport.ts`, 개인별 `usePersonalReport.ts`, 이력 `useAuditLogTab.ts`, 인쇄·PDF `useReportExport.ts`, `useDonationEditor.ts`, `usePaging.ts`, `useIsPrinting.ts`, `useNameTag.ts`
 - 규칙: `src/services/domain/periodSummary.ts`(집계), `weekly.ts`, `donationList.ts`, `listPager.ts`, `auditFilter.ts`(수정·삭제 이력), `family.ts`(대표자 합산), `memberName.ts`(동명이인 표기), `positions.ts`(직분), `monthCache.ts`(월 캐시), `compare.ts`
-- PDF 저장: `useReportExport.ts`(보고서)·`ReceiptModal.tsx`(영수증) → `desktopBridge.savePdf` → `electron/main.cjs`의 `report:save-pdf`
+- PDF 저장: `useReportExport.ts`(보고서)·`ReceiptModal.tsx`(영수증) → `desktopBridge.savePdf` → `electron/main.cjs`의 `report:save-pdf`. 넓은 표를 종이 폭에 맞추기: `src/services/printFit.ts`(`main.tsx`에서 설치, 표를 감싼 상자에 `print-fit`)
 - 기부금영수증(개인별·대표자별 탭, 연도별): 발급 창 `ReceiptModal.tsx`, 서식 인쇄 화면 `ReceiptSheet.tsx`(body에 그리고 열려 있는 동안만 A4 세로 인쇄 규칙을 넣음, 모양은 `index.css`의 `.receipt-sheet`), 계산·막는 사유·서식 문구 `src/services/domain/receipt.ts`, 시험 `receipt.test.ts`·`ReceiptModal.test.tsx`(PDF 저장 뒤 창 닫힘)
 - 일별 헌금 내역 불러오기(일별 보고서, [PDF 저장] 오른쪽): 화면 `DonationImportModal.tsx`(ReportsPage에서 엶), 로직 `src/hooks/useDonationImport.ts`, 줄 읽기·붙여넣은 표 변환(`parsePastedDonations`)·성도/종류 매칭·상태 판정(순수 함수) `src/services/import/donationImportService.ts`, 시험 `donationImportService.test.ts`, 화면 시험 `DonationImportModal.test.tsx`
 

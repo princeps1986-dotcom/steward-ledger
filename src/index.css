@@ -60,7 +60,7 @@
     --color-gray-50: #fdf0e0; --color-gray-100: #fbe6d0; --color-gray-200: #f0d9c3; --color-gray-300: #e3c7ab;
     --color-gray-400: #a98c75; --color-gray-500: #7a604b; --color-gray-600: #6a523f; --color-gray-700: #4e3a2b; --color-gray-800: #3f2e22;
     --color-blue-50: #fff0e2; --color-blue-100: #ffe3cd; --color-blue-200: #f7c9a6; --color-blue-400: #d9793f; --color-blue-500: #c8643a; --color-blue-600: #b4532a; --color-blue-700: #964320;
-    --color-slate-300: #ffe3d2; --color-slate-800: #b4532a; --color-slate-900: #96431f;
+    --color-slate-300: #ffe3d2; --color-slate-800: #9c4422; --color-slate-900: #83391c;
   }
   :root[data-theme="CALM"] {
     --app-bg: #e9eee6; --app-fg: #2a332d; --color-white: #f6f8f3;
@@ -68,6 +68,8 @@
     --color-gray-400: #8a978a; --color-gray-500: #58655c; --color-gray-600: #4a564e; --color-gray-700: #38443c; --color-gray-800: #2f3a33;
     --color-blue-50: #e1eee8; --color-blue-100: #d3e6dc; --color-blue-200: #b3d3c5; --color-blue-400: #5f9a8b; --color-blue-500: #4a8576; --color-blue-600: #3b7366; --color-blue-700: #2f5d52;
     --color-slate-300: #d3ddd6; --color-slate-800: #47594f; --color-slate-900: #364640;
+    /* 회녹색 바탕(흰색이 #f6f8f3)에서 빨간 글씨·단추 대비가 4.5에 못 미쳐 조금 진하게 */
+    --color-red-600: #c81e1e;
   }
   :root[data-theme="DARK"] {
     color-scheme: dark;
@@ -78,23 +80,29 @@
     --color-slate-300: #9aa6bb; --color-slate-800: #0f1522; --color-slate-900: #0a0e18;
     --color-red-50: #3a1d22; --color-red-100: #4a2228; --color-red-200: #6b2f37; --color-red-300: #e08a93; --color-red-500: #e5646f; --color-red-600: #ea5c69; --color-red-700: #f2757f; --color-red-800: #f59aa2;
     --color-emerald-50: #12302a; --color-emerald-100: #174236; --color-emerald-200: #1f5b4a; --color-emerald-600: #2f9e7a; --color-emerald-700: #5ad0a6;
-    --color-amber-50: #3a2e12; --color-amber-200: #6b5420; --color-amber-400: #c99a2e; --color-amber-700: #f0c35a; --color-amber-900: #f7dc9c;
+    --color-amber-50: #3a2e12; --color-amber-200: #6b5420; --color-amber-400: #c99a2e; --color-amber-700: #f0c35a; --color-amber-800: #f4cf7e; --color-amber-900: #f7dc9c;
+    /* 진한 글씨용 색(제목 gray-900, 경고 red-900, 안내 blue-800/900)도 어두운 바탕에서 읽히도록 밝게 */
+    --color-gray-900: #f1f4fa; --color-red-900: #f8c2c7; --color-blue-800: #a9c1ff; --color-blue-900: #c3d4ff;
   }
   /* 어두운 테마에서 '흰색'은 바탕색 변수이므로, 색 단추 위의 흰 글씨는 따로 흰색으로 고정합니다. */
   :root[data-theme="DARK"] .text-white, :root[data-theme="DARK"] .hover\:text-white:hover, :root[data-theme="DARK"] .btn-primary, :root[data-theme="DARK"] .btn-danger { color: #fff; }
   :root[data-theme="DARK"] .btn-primary:hover { background-color: #4f82f0; }
+  :root[data-theme="DARK"] .btn-danger { background-color: #c23744; }
   :root[data-theme="DARK"] .btn-danger:hover { background-color: #d9434f; }
 }
 
-/* 비활성 단추: 흐리게(opacity)만 주면 어두운 테마에서 활성 단추와 구분되지 않으므로, 회색 계열 변수로 바꿔 모든 테마에서 구분합니다(hover 색도 막음). */
+/* 비활성 단추: 흐리게(opacity)만 주면 어두운 테마에서 활성 단추와 구분되지 않으므로, 회색 바탕으로 바꿔 모든 테마에서 구분합니다(hover 색도 막음). 글씨는 읽히도록 gray-500. */
 :root :is(.btn, .btn-primary, .btn-accent, .btn-danger, .btn-danger-outline):disabled,
 :root :is(.btn, .btn-primary, .btn-accent, .btn-danger, .btn-danger-outline):disabled:hover {
   opacity: 1;
   background-color: var(--color-gray-100);
   border-color: var(--color-gray-200);
-  color: var(--color-gray-400);
+  color: var(--color-gray-500);
   box-shadow: none;
 }
+
+/* 입력 칸 안내 글(placeholder): 기본값은 글자색을 반쯤 흐린 색이라 대비가 3 안팎이므로, 모든 테마에서 읽히는 회색으로 */
+.input::placeholder { color: var(--color-gray-500); }
 
 /* 표 행 강조(화면 전용): 마우스를 올린 행 전체를 옅은 강조색으로 표시합니다. 합계 행·머리글은 제외, 고정 열도 같은 색을 씁니다. */
 @media screen {
@@ -173,6 +181,11 @@ tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
 .receipt-sheet .rc-seal-church { width: 22mm; height: 22mm; object-fit: contain; }
 .receipt-sheet .rc-seal-pastor { width: 15mm; height: 15mm; object-fit: contain; }
 .print-spacer, .print-foot { display: none; }
+/* 보고서 표의 금액 열 머리글(헌금 종류·월·합계, 오른쪽 정렬): 내역이 없는 좁은 열에서 이름이 한 글자씩 세로로 꺾이지 않게 최소 너비(한글 4자가 한 줄에 들어가는 5em)를 둡니다.
+   더 긴 이름은 두 줄로 나뉩니다. 한 줄로 고정하면(keep-all) 빈 열까지 이름 길이만큼 넓어져 표 전체가 크게 줄어듭니다(화면·인쇄 공통). */
+.rpt-table th.text-right { min-width: 5em; }
+/* 머리글이 두 줄 이상이 될 때 줄 길이를 고르게("구제헌/금" 대신 "구제/헌금") */
+.rpt-table th { text-wrap: balance; }
 
 @media print {
   /* 여백을 0으로 두면 브라우저가 넣는 머리글(날짜·문서 제목)과 바닥글(주소·쪽번호)이 인쇄되지 않습니다.
@@ -198,11 +211,15 @@ tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
   .rpt-table { border-collapse: collapse; width: 100%; font-size: 9.5pt; line-height: 1.2; }
   /* .th/.td 유틸리티가 글자 크기·줄 높이를 직접 지정하므로 인쇄에서는 셀 단위로 다시 지정합니다. */
   .rpt-table th, .rpt-table td { font-size: 9.5pt; line-height: 1.25; }
-  .rpt-table th { background: var(--pt-th-bg); color: var(--pt-th-fg); font-weight: 800; border: 1.5px solid var(--pt-line); padding: 2px 6px; }
-  .rpt-table td { border: 1px solid var(--pt-grid); padding: 1.5px 6px; color: #000; }
+  .rpt-table th { background: var(--pt-th-bg); color: var(--pt-th-fg); font-weight: 800; border: 1.5px solid var(--pt-line); padding: 2px 4px; }
+  .rpt-table td { border: 1px solid var(--pt-grid); padding: 1.5px 4px; color: #000; }
   .rpt-table tr.print-spacer td { border: 0; padding: 0; height: 5mm; background: transparent; }
-  /* 성도명 칸: 이름과 (동명이인 표기)가 한 줄에 다 보이도록 화면용 좁은 너비 제한을 풀고 넉넉하게 */
-  .rpt-table th.rpt-name-col, .rpt-table td.rpt-name { width: 9.5rem; min-width: 9.5rem; max-width: none; white-space: nowrap; }
+  /* 성도명 칸: 이름과 (동명이인 표기)가 한 줄에 다 보이도록 화면용 너비 제한을 풀고, 더 긴 이름은 칸이 저절로 넓어집니다 */
+  .rpt-table th.rpt-name-col, .rpt-table td.rpt-name { width: 5.5rem; min-width: 5.5rem; max-width: none; white-space: nowrap; }
+  /* 분기·연도 표의 헌금 종류 이름 열(이름이 성도명보다 길어 조금 넓게) */
+  .rpt-table th.rpt-type, .rpt-table td.rpt-type { width: 6rem; min-width: 6rem; }
+  /* 인쇄에서는 금액 열 머리글 최소 너비를 한글 2자 폭으로 줄여 표를 좁힙니다(4자 이름은 2자씩 두 줄, 세로로 한 글자씩 꺾이지는 않음). */
+  .rpt-table th.text-right { min-width: 3.6em; }
   .rpt-table .rpt-name { font-weight: 800; background: var(--pt-name-bg); }
   .rpt-table .rpt-total { font-weight: 800; background: var(--pt-name-bg); }
   .rpt-table tr.rpt-total-row td { font-weight: 800; background: var(--pt-total-bg); color: var(--pt-th-fg); border-top: 2px solid var(--pt-line); border-bottom: 2px solid var(--pt-line); }
