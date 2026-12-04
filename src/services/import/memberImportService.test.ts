@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPreview, LINE_KEY, normalizeRows, parsePastedTable } from './memberImportService';
+import { applyImport, buildPreview, LINE_KEY, normalizeRows, parsePastedTable } from './memberImportService';
 
 describe('성도 명단 붙여넣기(이름만 읽음)', () => {
   it('이름 한 열을 읽고 미리보기까지 이어진다', () => {
@@ -35,6 +35,21 @@ describe('성도 명단 붙여넣기(이름만 읽음)', () => {
     const preview = buildPreview(rows, existing);
     expect(preview.map((r) => r.status)).toEqual(['DUPLICATE', 'OK', 'ERROR', 'OK']);
     expect(preview[3].headRef).toEqual({ kind: 'EXISTING', memberId: 'k' });
+  });
+
+  it('동명이인 중 연락처까지 같은 성도를 덮어쓴다(연락처 없는 동명이인이 먼저 있어도)', () => {
+    const base = { position: '', isActive: true, isFamilyHead: false, createdAt: '', updatedAt: '' };
+    const existing = [
+      { ...base, id: 'a', name: '김철수' },
+      { ...base, id: 'b', name: '김철수', phoneLast4: '1234' },
+    ];
+    const preview = buildPreview(normalizeRows([{ 이름: '김철수', 직분: '장로', 연락처뒷4자리: '1234' }]), existing);
+    expect(preview[0].duplicateOfId).toBe('b');
+    const { members } = applyImport(preview, new Set([preview[0].rowNo]), existing);
+    expect(members.map((m) => [m.id, m.phoneLast4, m.position])).toEqual([
+      ['a', undefined, ''],
+      ['b', '1234', '장로'],
+    ]);
   });
 
   it('이름 제목이 없으면 안내 오류', () => {

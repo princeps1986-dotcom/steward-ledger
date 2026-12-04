@@ -218,7 +218,9 @@ export function buildPreview(rows: ImportRow[], existing: Member[]): PreviewRow[
   // 기존 성도와 중복
   for (const row of preview) {
     if (row.status === 'ERROR') continue;
-    const dup = existingByName.get(compact(row.name))?.find((m) => isSamePerson(m, row));
+    // 연락처가 없는 동명이인도 같은 사람 후보가 되므로, 연락처까지 같은 성도를 먼저 고릅니다(덮어쓰기가 엉뚱한 성도를 고치지 않게).
+    const cands = existingByName.get(compact(row.name))?.filter((m) => isSamePerson(m, row)) ?? [];
+    const dup = cands.find((m) => row.phoneLast4 && m.phoneLast4 === row.phoneLast4) ?? cands[0];
     if (dup) {
       row.duplicateOfId = dup.id;
       row.status = 'DUPLICATE';
