@@ -9,7 +9,8 @@ import type { Donation } from '../../../contexts/types';
 import { desktop } from '../../../services/desktopBridge';
 import { formatWon } from '../../../services/domain/amount';
 import { todayString } from '../../../services/domain/dates';
-import { bulkReceiptPaths, bulkReceiptTargets, bulkReceiptTopFolder, missingChurchFields, receiptByType, receiptLines, receiptTotals, type ReceiptLine } from '../../../services/domain/receipt';
+import { bulkReceiptPaths, bulkReceiptTag, bulkReceiptTargets, bulkReceiptTopFolder, missingChurchFields, receiptByType, receiptLines, receiptTotals, type BulkReceiptMode, type ReceiptLine } from '../../../services/domain/receipt';
+import { duplicateNames } from '../../../services/domain/memberName';
 import { useDemoActive } from '../../../services/demo/demoState';
 import { readMonth } from '../../../services/storage/storageService';
 import { Modal } from '../../shared/Modal';
@@ -17,6 +18,8 @@ import { Notice } from '../../shared/Notice';
 import { Pager } from '../../shared/Pager';
 import { usePaging } from '../../../hooks/usePaging';
 import { ReceiptSheet, type ReceiptData } from './ReceiptSheet';
+import { MissingChurchModal, ReceiptNotices } from './ReceiptCommon';
+import { NameWithTag } from './NameWithTag';
 
 interface Props {
   f: ReportFilters;
@@ -28,9 +31,15 @@ interface Row {
   key: string;
   donorName: string;
   phoneLast4: string;
+  /** 목록 성명 옆 구별 표시(뒷4자리 · 직분 · 동명이인 등록일) */
+  tag: string;
   lines: ReceiptLine[];
   total: number;
   count: number;
+  /** 대표자 합산에서 이 명의로 합쳐지는 성도별 금액(둘 이상이면 확인 필요) */
+  byMember: { memberId: string | null; name: string; amount: number }[];
+  /** 제외 사유(합계 0원·대표자 없음). 없으면 발급 대상 */
+  skip: string;
 }
 
 type Result = { saved: number; failed: { name: string; error: string }[]; stopped: boolean };
@@ -43,17 +52,19 @@ const painted = async () => {
   await Promise.all([...document.querySelectorAll<HTMLImageElement>('.receipt-print img')].map((img) => (img.decode ? img.decode() : Promise.resolve()).catch(() => undefined)));
 };
 
-/** 기부금영수증 일괄 발급(연도별, 개인 기준). 일련번호·주민등록번호·주소는 빈칸으로 인쇄합니다. */
+/** 기부금영수증 일괄 발급(연도별, 개인 기준·대표자 합산). 일련번호·주민등록번호·주소는 빈칸으로 인쇄합니다. */
 export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const members = useMembers();
   const memberById = useMemberById();
   const typeById = useOfferingTypeById();
-  const { churchInfo: church, lockedYears } = useSettings();
+  const { churchInfo: church } = useSettings();
   const demoActive = useDemoActive();
   const isDesktop = !!desktop();
   const [donations, setDonations] = useState<Donation[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [issueDate, setIssueDate] = useState(todayString);
+  const [mode, setModeState] = useState<BulkReceiptMode>('PERSON');
+  const [confirmedFor, setConfirmedFor] = useState(''); // 확인란을 체크했을 때의 선택 상태(바뀌면 확인이 풀림)
   const [excludedTypes, setExcludedTypes] = useState<ReadonlySet<string>>(new Set());
   const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
   const [askMissing, setAskMissing] = useState<null | 'print' | 'pdf'>(null);
@@ -81,19 +92,48 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
 
   const named = useMemo(() => (donations ?? []).filter((d) => d.memberId !== null), [donations]);
   const typeSums = useMemo(() => receiptByType(named, typeById), [named, typeById]);
+  const dup = useMemo(() => duplicateNames(members), [members]);
   const { rows, skipped } = useMemo(() => {
-    const all = bulkReceiptTargets(named, members, memberById, typeById, 'PERSON').map(
-      (t): Row => ({ key: t.key, donorName: t.donorName, phoneLast4: t.phoneLast4, lines: receiptLines(t.byType, excludedTypes), total: receiptTotals(t.donations, excludedTypes).total, count: t.donations.filter((d) => !excludedTypes.has(d.offeringTypeId)).length }),
-    );
-    return { rows: all.filter((r) => r.total > 0 && r.donorName), skipped: all.filter((r) => !(r.total > 0 && r.donorName)) };
-  }, [named, members, memberById, typeById, excludedTypes]);
-  // 포함 종류를 바꾸면 대상이 달라지므로 1쪽으로 돌아갑니다.
-  const paging = usePaging(rows.length, PAGE_SIZE, [...excludedTypes].sort().join(','));
+    const all = bulkReceiptTargets(named, members, memberById, typeById, mode).map((t): Row => {
+      const { total, byMember } = receiptTotals(t.donations, excludedTypes);
+      const holder = t.holderId ? memberById.get(t.holderId) : undefined;
+      return {
+        key: t.key,
+        donorName: t.donorName,
+        phoneLast4: t.phoneLast4,
+        tag: bulkReceiptTag(holder, dup),
+        lines: receiptLines(t.byType, excludedTypes),
+        total,
+        count: t.donations.filter((d) => !excludedTypes.has(d.offeringTypeId)).length,
+        byMember,
+        skip: !t.donorName ? '대표자 없음' : total <= 0 ? '합계 0원' : '',
+      };
+    });
+    return { rows: all.filter((r) => !r.skip), skipped: all.filter((r) => r.skip) };
+  }, [named, members, memberById, typeById, excludedTypes, mode, dup]);
+  // 기준·포함 종류를 바꾸면 대상이 달라지므로 1쪽으로 돌아갑니다.
+  const paging = usePaging(rows.length, PAGE_SIZE, `${mode}|${[...excludedTypes].sort().join(',')}`);
   const picked = rows.filter((r) => !unchecked.has(r.key));
   const pickedTotal = picked.reduce((s, r) => s + r.total, 0);
+  const merged = picked.filter((r) => r.byMember.length > 1);
+  // 확인은 지금 고른 대상·종류에만 유효합니다. 기준·종류·체크가 바뀌면 다시 확인해야 합니다.
+  const selectionKey = `${mode}|${[...excludedTypes].sort().join(',')}|${[...unchecked].sort().join(',')}`;
+  const confirmed = confirmedFor === selectionKey;
   const missing = missingChurchFields(church);
-  const blocked = loadFailed ? '헌금 내역을 읽지 못했습니다. 창을 닫고 다시 열어 주세요.' : !donations ? '헌금 내역을 불러오는 중입니다.' : picked.length === 0 ? '발급할 성도가 없습니다.' : null;
+  const blocked = loadFailed
+    ? '헌금 내역을 읽지 못했습니다. 창을 닫고 다시 열어 주세요.'
+    : !donations
+      ? '헌금 내역을 불러오는 중입니다.'
+      : picked.length === 0
+        ? '발급할 성도가 없습니다.'
+        : merged.length && !confirmed
+          ? '합산되는 묶음의 성도별 금액을 확인하고 아래 확인란을 체크하세요.'
+          : null;
 
+  const setMode = (m: BulkReceiptMode) => {
+    setModeState(m);
+    setUnchecked(new Set()); // 개인과 묶음은 목록 키가 달라 체크를 처음 상태로 돌립니다.
+  };
   const toggleType = (id: string) => setExcludedTypes((cur) => flip(cur, id));
   const toggleRow = (key: string) => setUnchecked((cur) => flip(cur, key));
   const sheetOf = (r: Row): ReceiptData => ({ serial: '', donorName: r.donorName, rrn: '', address: '', year: f.year, lines: r.lines, total: r.total, issueDate, church: church ?? {}, demo: demoActive });
@@ -200,8 +240,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
       >
         <div className="space-y-4 text-sm">
           <Notice message={message} />
-          {demoActive ? <Notice message={{ kind: 'error', text: '시연 데이터가 있어 시험용으로만 인쇄됩니다. 영수증 전체에 "시연용 · 효력 없음"이 크게 찍힙니다.' }} /> : null}
-          {!lockedYears.includes(f.year) ? <Notice message={{ kind: 'error', text: `${f.year}년은 아직 마감하지 않은 연도입니다. 발급 뒤 헌금을 고치면 영수증과 장부가 달라집니다.` }} /> : null}
+          <ReceiptNotices year={f.year} />
           {progress ? (
             <p className="font-semibold text-blue-700" role="status">
               {progress.done} / {progress.total} 저장 중…
@@ -226,18 +265,27 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
           ) : null}
 
           <div className="grid grid-cols-2 gap-3">
+            <div>
+              <span className="label">발급 기준</span>
+              <div className="flex overflow-hidden rounded border border-gray-300">
+                <button type="button" disabled={busy} className={`flex-1 px-3 py-1.5 text-sm ${mode === 'PERSON' ? 'bg-blue-600 text-white' : 'bg-white'}`} aria-pressed={mode === 'PERSON'} onClick={() => setMode('PERSON')}>
+                  개인 기준
+                </button>
+                <button type="button" disabled={busy} className={`flex-1 px-3 py-1.5 text-sm ${mode === 'FAMILY' ? 'bg-blue-600 text-white' : 'bg-white'}`} aria-pressed={mode === 'FAMILY'} onClick={() => setMode('FAMILY')}>
+                  대표자 합산
+                </button>
+              </div>
+            </div>
             <label className="block">
               <span className="label">발급일</span>
               <input type="date" className="input" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} disabled={busy} />
             </label>
             {isDesktop ? (
-              <div>
-                <span className="label">저장 위치</span>
-                <p className="py-2 text-gray-600">
-                  문서\{bulkReceiptTopFolder(f.year, demoActive)} 폴더에 성도별로 저장됩니다.
-                </p>
-              </div>
+              <p className="col-span-2 text-gray-600">
+                저장 위치: 문서\{bulkReceiptTopFolder(f.year, demoActive)} 폴더에 {mode === 'FAMILY' ? '대표자' : '성도'}별로 저장됩니다.
+              </p>
             ) : null}
+            {mode === 'FAMILY' ? <p className="col-span-2 text-gray-600">대표자 합산은 현재 묶음 기준으로 묶고 현재 대표자 명의로 발급합니다. 묶음이 없는 성도는 본인 명의입니다.</p> : null}
           </div>
 
           <fieldset disabled={busy}>
@@ -254,7 +302,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
 
           <fieldset disabled={busy}>
             <div className="mb-1 flex items-center gap-3">
-              <span className="label mb-0">발급 대상 (개인 기준)</span>
+              <span className="label mb-0">발급 대상 ({mode === 'FAMILY' ? '대표자 합산' : '개인 기준'})</span>
               <button type="button" className="btn px-2 py-0.5 text-xs" onClick={() => setUnchecked(new Set())}>
                 전체 선택
               </button>
@@ -271,21 +319,32 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
                   <tr>
                     <th className="w-10 px-2 py-1" />
                     <th className="w-12 px-2 py-1">번호</th>
-                    <th className="px-2 py-1">성명</th>
+                    <th className="px-2 py-1">{mode === 'FAMILY' ? '명의(대표자)' : '성명'}</th>
                     <th className="px-2 py-1 text-right">건수</th>
                     <th className="px-2 py-1 text-right">금액</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.slice(paging.from, paging.to).map((r, i) => (
-                    <tr key={r.key} className="border-t border-gray-100">
+                    <tr key={r.key} className="border-t border-gray-100 align-top">
                       <td className="px-2 py-1">
                         <input type="checkbox" aria-label={`${r.donorName} 발급`} checked={!unchecked.has(r.key)} onChange={() => toggleRow(r.key)} />
                       </td>
                       <td className="px-2 py-1 text-gray-500">{paging.from + i + 1}</td>
                       <td className="px-2 py-1">
-                        {r.donorName}
-                        {r.phoneLast4 ? <span className="ml-1 text-xs text-gray-500">({r.phoneLast4})</span> : null}
+                        <NameWithTag name={r.donorName} tag={r.tag || null} />
+                        {r.byMember.length > 1 ? (
+                          <details className="text-xs text-amber-800">
+                            <summary className="cursor-pointer">합산 {r.byMember.length}명</summary>
+                            <ul className="ml-4 list-disc">
+                              {r.byMember.map((m) => (
+                                <li key={m.memberId ?? m.name}>
+                                  {m.name} {formatWon(m.amount)}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        ) : null}
                       </td>
                       <td className="px-2 py-1 text-right">{r.count}</td>
                       <td className="px-2 py-1 text-right">{formatWon(r.total)}</td>
@@ -295,34 +354,27 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
               </table>
             </div>
             <Pager paging={paging} unit="명" />
-            {skipped.length ? <p className="mt-1 text-xs text-gray-500">제외(합계 0원): {skipped.map((r) => r.donorName).join(', ')}</p> : null}
+            {skipped.length ? <p className="mt-1 text-xs text-gray-500">제외: {skipped.map((r) => `${r.donorName || '(대표자 없음)'}(${r.skip})`).join(', ')}</p> : null}
           </fieldset>
+
+          {merged.length ? (
+            <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3">
+              <p>
+                고른 대상 중 <b>{merged.length}개 묶음</b>은 여러 성도의 헌금이 대표자 명의로 합쳐집니다. 목록의 [합산 N명]을 펼쳐 성도별 금액을 확인하세요.
+              </p>
+              <p className="text-xs text-amber-800">실제 기부자와 영수증 명의가 다르면 사실과 다른 발급이 될 수 있습니다. 세무서에 확인하세요.</p>
+              <label className="flex items-center gap-1.5 font-semibold">
+                <input type="checkbox" disabled={busy} checked={confirmed} onChange={(e) => setConfirmedFor(e.target.checked ? selectionKey : '')} />
+                합산되는 {merged.length}개 묶음의 성도별 금액과 실제 기부자·공제 대상 여부를 확인했습니다
+              </label>
+            </div>
+          ) : null}
           {blocked ? <p className="text-amber-700">{blocked}</p> : null}
-          <p className="text-xs text-gray-500">※ 전자기부금영수증을 이미 발급한 성도는 목록에서 체크를 풀어 중복 발급하지 마세요.</p>
+          <p className="text-xs text-gray-500">※ 전자기부금영수증을 이미 발급한 성도는 목록에서 체크를 풀어 중복 발급하지 마세요. 같은 성도를 개인 기준과 대표자 합산으로 두 번 발급하지 마세요.</p>
         </div>
       </Modal>
 
-      <Modal
-        open={askMissing !== null}
-        onClose={() => setAskMissing(null)}
-        title="교회 정보가 비어 있습니다"
-        footer={
-          <>
-            {onNavigate ? (
-              <button className="btn" onClick={() => onNavigate('offerings')}>
-                헌금 종류로 이동
-              </button>
-            ) : null}
-            <button className="btn-primary" onClick={() => askMissing && run(askMissing)}>
-              빈칸으로 인쇄(종이에 직접 적기)
-            </button>
-          </>
-        }
-      >
-        <p className="text-sm">
-          교회 정보 중 <b>{missing.join(', ')}</b>이(가) 비어 있습니다. 헌금 종류 화면에서 먼저 입력하세요.
-        </p>
-      </Modal>
+      <MissingChurchModal open={askMissing !== null} missing={missing} onClose={() => setAskMissing(null)} onPrint={() => askMissing && run(askMissing)} onNavigate={onNavigate} />
 
       <Modal
         open={oneDrive !== null}

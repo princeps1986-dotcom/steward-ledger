@@ -1,7 +1,8 @@
 import type { ChurchInfo, Donation, Member, OfferingType } from '../../contexts/types';
 import { compareFixed, compareKo } from './compare';
 import { familyKeyOf } from './family';
-import { currentHeadOf } from './memberRules';
+import { currentHeadOf, registeredDateOf } from './memberRules';
+import { normalizePosition } from './positions';
 
 /** 「법인세법 시행규칙」 별지 제63호의3서식. 서식이 개정되면 여기만 고칩니다. */
 export const RECEIPT_FORM_HEADER = '■ 법인세법 시행규칙 [별지 제63호의3서식] <개정 2026. 1. 2.>';
@@ -119,6 +120,8 @@ export type BulkReceiptMode = 'PERSON' | 'FAMILY';
 /** 일괄 발급 대상 한 명(개인) 또는 한 묶음(대표자 합산) */
 export interface BulkReceiptTarget {
   key: string;
+  /** 명의자 성도 id(대표자 없는 묶음은 null) */
+  holderId: string | null;
   /** 영수증 명의: 개인은 본인, 대표자 합산은 현재 대표자(없으면 '') */
   donorName: string;
   phoneLast4: string;
@@ -128,7 +131,7 @@ export interface BulkReceiptTarget {
 
 /**
  * 일괄 발급 대상: 무명/방문자를 빼고 개인(memberId) 또는 현재 묶음(familyKeyOf CURRENT)으로 묶습니다.
- * 묶음이 없는 성도는 본인 명의 1인 묶음. 순서는 명의 가나다 → 연락처 뒷4자리(있는 사람 먼저).
+ * 묶음이 없는 성도는 본인 명의 1인 묶음. 순서는 명의 가나다 → 연락처 뒷4자리(있는 사람 먼저) → 성도·묶음 id(동명이인의 `_2` 폴더가 실행마다 바뀌지 않게).
  */
 export function bulkReceiptTargets(
   donations: readonly Donation[],
@@ -154,9 +157,20 @@ export function bulkReceiptTargets(
   return [...groups.entries()]
     .map(([key, list]) => {
       const holder = holderOf(key);
-      return { key, donorName: holder?.name ?? '', phoneLast4: holder?.phoneLast4 ?? '', donations: list, byType: receiptByType(list, typeById) };
+      return { key, holderId: holder?.id ?? null, donorName: holder?.name ?? '', phoneLast4: holder?.phoneLast4 ?? '', donations: list, byType: receiptByType(list, typeById) };
     })
-    .sort((a, b) => compareKo(a.donorName, b.donorName) || (a.phoneLast4 === b.phoneLast4 ? 0 : !a.phoneLast4 ? 1 : !b.phoneLast4 ? -1 : compareFixed(a.phoneLast4, b.phoneLast4)));
+    .sort((a, b) => compareKo(a.donorName, b.donorName) || (a.phoneLast4 === b.phoneLast4 ? 0 : !a.phoneLast4 ? 1 : !b.phoneLast4 ? -1 : compareFixed(a.phoneLast4, b.phoneLast4)) || compareFixed(a.key, b.key));
+}
+
+/**
+ * 일괄 발급 목록의 성명 옆 구별 표시: 연락처 뒷4자리 · 직분. 동명이인인데 뒷4자리가 없으면 등록일도 붙여
+ * 목록에서 누구인지 고를 수 있게 합니다(예: `집사 · 등록 2024-03-01`).
+ */
+export function bulkReceiptTag(m: Member | undefined, dupNames: ReadonlySet<string>): string {
+  if (!m) return '';
+  const dup = dupNames.has(m.name.replace(/\s/g, ''));
+  const reg = dup && !m.phoneLast4 ? registeredDateOf(m) : '';
+  return [m.phoneLast4 ?? '', normalizePosition(m.position), reg ? `등록 ${reg}` : ''].filter(Boolean).join(' · ');
 }
 
 /** 폴더 이름 조각: 공백·파일 이름에 못 쓰는 문자는 _로, Windows가 거부하는 끝 마침표는 지움 */

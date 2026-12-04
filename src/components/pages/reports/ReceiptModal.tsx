@@ -12,6 +12,7 @@ import { ConfirmFooter } from '../../shared/ConfirmFooter';
 import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
 import { ReceiptSheet } from './ReceiptSheet';
+import { MissingChurchModal, ReceiptNotices } from './ReceiptCommon';
 
 interface Props {
   r: ReturnType<typeof usePersonalReport>;
@@ -26,7 +27,6 @@ interface Props {
  */
 export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
   const church = useSettings().churchInfo;
-  const lockedYears = useSettings().lockedYears;
   const demoActive = useDemoActive();
   const [serial, setSerial] = useState('');
   const [rrn, setRrn] = useState('');
@@ -89,8 +89,7 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
       >
         <div className="space-y-4 text-sm">
           <Notice message={message} />
-          {demoActive ? <Notice message={{ kind: 'error', text: '시연 데이터가 있어 시험용으로만 인쇄됩니다. 영수증 전체에 "시연용 · 효력 없음"이 크게 찍힙니다.' }} /> : null}
-          {!lockedYears.includes(f.year) ? <Notice message={{ kind: 'error', text: `${f.year}년은 아직 마감하지 않은 연도입니다. 발급 뒤 헌금을 고치면 영수증과 장부가 달라집니다.` }} /> : null}
+          <ReceiptNotices year={f.year} />
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -153,27 +152,7 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
         </div>
       </Modal>
 
-      <Modal
-        open={askMissing}
-        onClose={() => setAskMissing(false)}
-        title="교회 정보가 비어 있습니다"
-        footer={
-          <>
-            {onNavigate ? (
-              <button className="btn" onClick={() => onNavigate('offerings')}>
-                헌금 종류로 이동
-              </button>
-            ) : null}
-            <button className="btn-primary" onClick={() => void print()}>
-              빈칸으로 인쇄(종이에 직접 적기)
-            </button>
-          </>
-        }
-      >
-        <p className="text-sm">
-          교회 정보 중 <b>{missing.join(', ')}</b>이(가) 비어 있습니다. 헌금 종류 화면에서 먼저 입력하세요.
-        </p>
-      </Modal>
+      <MissingChurchModal open={askMissing} missing={missing} onClose={() => setAskMissing(false)} onPrint={() => void print()} onNavigate={onNavigate} />
 
       <ReceiptSheet d={{ serial, donorName: r.donorName, rrn, address, year: f.year, lines, total: totals.total, issueDate, church: church ?? {}, demo: demoActive }} />
     </>

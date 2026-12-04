@@ -62,12 +62,14 @@ async function runChecks() {
     const d = JSON.parse(m.data);
     if (d.id && pending.has(d.id)) (pending.get(d.id)(d), pending.delete(d.id));
   };
-  const ev = async (expression) => {
-    const r = await new Promise((res) => {
+  const send = (method, params) =>
+    new Promise((res) => {
       const i = ++id;
       pending.set(i, res);
-      ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+      ws.send(JSON.stringify({ id: i, method, params }));
     });
+  const ev = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails));
     return r.result?.result?.value;
   };
@@ -137,6 +139,43 @@ async function runChecks() {
   check('PC 키: 최신 종료 백업이 [전체 복원] 대상으로 잡힘', latest?.path === 'auto:latest' && /^backup_/.test(latest?.name ?? ''), JSON.stringify(latest));
   check('PC 키: 같은 키로 검증됨(체크섬 통과)', (await ev('window.desktop.verifyBackupFile("auto:latest")')) === '');
   check('PC 키: 이 PC의 키로 잠긴 백업으로 인식됨', JSON.stringify(await ev('window.desktop.inspectBackupFile("auto:latest")')) === '{"kind":"pc"}');
+
+  // 기부금영수증 성도별 PDF: 로그인 없이는 저장 위치도 알려 주지 않고 쓰지도 않습니다(관리자·재정담당만).
+  const receiptCalls = await ev('Promise.all([window.desktop.receiptBaseInfo(), window.desktop.receiptSavePdfTo("documents", "2026_기부금_영수증", "a", "a.pdf")])');
+  check('영수증 IPC: 로그인 없이는 저장 위치 안내·PDF 저장 모두 거절', receiptCalls.every((r) => r?.error?.includes('권한이 없습니다')), JSON.stringify(receiptCalls));
+  // 영수증 인쇄 모양: 앱의 실제 CSS(index.css의 .receipt-sheet, 이어 그리면 새 쪽)를 인쇄 매체로 흉내 내 확인합니다.
+  // 디버깅 연결에서는 PDF를 만들 수 없어(Page.printToPDF 없음) 쪽 수 대신 크기·쪽 나눔·앱 화면 숨김을 봅니다.
+  // 규칙 문자열은 ReceiptSheet.tsx의 PRINT_RULES와 같아야 합니다(textContent로만 넣음).
+  await ev(`(() => {
+    const st = document.createElement('style');
+    st.className = 'smoke-receipt';
+    st.textContent = '@media print { @page { size: A4 portrait; margin: 0; } body > *:not(.receipt-print) { display: none !important; } .receipt-print { display: block !important; } }';
+    document.body.append(st);
+    for (let i = 0; i < 3; i++) {
+      const d = document.createElement('div');
+      d.className = 'receipt-print smoke-receipt';
+      const sheet = document.createElement('div');
+      sheet.className = 'receipt-sheet';
+      sheet.textContent = '기 부 금 영 수 증';
+      d.append(sheet);
+      document.body.append(d);
+    }
+    return true;
+  })()`);
+  await send('Emulation.setEmulatedMedia', { media: 'print' });
+  const look = await ev(`(() => {
+    const s = [...document.querySelectorAll('.receipt-print.smoke-receipt')];
+    const css = (e) => getComputedStyle(e);
+    return { shown: s.every((e) => css(e).display === 'block'), heights: s.map((e) => Math.round(e.firstChild.getBoundingClientRect().height)), breaks: s.map((e) => css(e).breakBefore), app: css(document.getElementById('root')).display };
+  })()`);
+  await send('Emulation.setEmulatedMedia', { media: '' });
+  await ev(`(document.querySelectorAll('.smoke-receipt').forEach((e) => e.remove()), true)`);
+  // A4 세로 297mm ≈ 1122px(96dpi). 한 장은 그보다 작아야 한 쪽에 들어가고, 둘째 장부터 새 쪽에서 시작해야 합니다.
+  check(
+    '영수증 인쇄: 한 장이 A4 한 쪽 안, 이어 그린 장은 새 쪽, 앱 화면은 숨김',
+    look.shown && look.heights.every((h) => h > 1000 && h <= 1122) && look.breaks[0] !== 'page' && look.breaks.slice(1).every((b) => b === 'page') && look.app === 'none',
+    JSON.stringify(look),
+  );
   ws.close();
 }
 
