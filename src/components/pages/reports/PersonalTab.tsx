@@ -129,7 +129,7 @@ export function PersonalTab({ f, onNavigate }: { f: ReportFilters; onNavigate?(p
                       ))}
                     </div>
                   ))}
-                  <p role="status" className="px-3 py-4 text-center text-sm text-gray-400">
+                  <p role="status" className="px-3 py-4 text-center text-sm text-gray-500">
                     내역을 불러오고 있습니다…
                   </p>
                 </>

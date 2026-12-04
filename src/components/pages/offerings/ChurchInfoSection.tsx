@@ -50,7 +50,7 @@ export function ChurchInfoSection() {
           <div key={s.key} className="space-y-1">
             <span className="label">{s.label}</span>
             <div className="flex h-24 w-24 items-center justify-center rounded border border-dashed border-gray-300 bg-white">
-              {c.draft[s.key] ? <img src={c.draft[s.key]} alt={`${s.label} 미리보기`} className="max-h-full max-w-full" /> : <span className="text-xs text-gray-400">없음</span>}
+              {c.draft[s.key] ? <img src={c.draft[s.key]} alt={`${s.label} 미리보기`} className="max-h-full max-w-full" /> : <span className="text-xs text-gray-500">없음</span>}
             </div>
             <div className="flex gap-2">
               <label className="btn cursor-pointer px-2 py-1 text-xs">

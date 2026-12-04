@@ -22,7 +22,7 @@ export function Pager({ paging: p, unit = '건' }: { paging: Paging; unit?: stri
           </button>
           {pageNumbers(p.page, p.pages).map((n, i) =>
             n === '…' ? (
-              <span key={`gap${i}`} className="px-1 text-gray-400" aria-hidden="true">
+              <span key={`gap${i}`} className="px-1 text-gray-500" aria-hidden="true">
                 …
               </span>
             ) : (
