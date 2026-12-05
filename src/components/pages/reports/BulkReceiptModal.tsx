@@ -34,6 +34,8 @@ interface Row {
   /** 목록 성명 옆 구별 표시(뒷4자리 · 직분 · 동명이인 등록일) */
   tag: string;
   lines: ReceiptLine[];
+  /** 이 명의의 헌금 전부(포함하지 않는 종류도 포함). 헌금 종류 옆 합계를 체크한 사람만으로 낼 때 씀 */
+  donations: Donation[];
   total: number;
   count: number;
   /** 대표자 합산에서 이 명의로 합쳐지는 성도별 금액(둘 이상이면 확인 필요) */
@@ -66,7 +68,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const [mode, setModeState] = useState<BulkReceiptMode>('PERSON');
   const [confirmedFor, setConfirmedFor] = useState(''); // 확인란을 체크했을 때의 선택 상태(바뀌면 확인이 풀림)
   const [excludedTypes, setExcludedTypes] = useState<ReadonlySet<string>>(new Set());
-  const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set()); // 처음에는 아무도 고르지 않음(실수로 전원 발급하지 않게)
   const [askMissing, setAskMissing] = useState<null | 'print' | 'pdf'>(null);
   const [oneDrive, setOneDrive] = useState<string | null>(null); // OneDrive 경고에 보여 줄 폴더 경로
   const [sheets, setSheets] = useState<ReceiptData[]>([]);
@@ -103,6 +105,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
         phoneLast4: t.phoneLast4,
         tag: bulkReceiptTag(holder, dup),
         lines: receiptLines(t.byType, excludedTypes),
+        donations: t.donations,
         total,
         count: t.donations.filter((d) => !excludedTypes.has(d.offeringTypeId)).length,
         byMember,
@@ -113,29 +116,33 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   }, [named, members, memberById, typeById, excludedTypes, mode, dup]);
   // 기준·포함 종류를 바꾸면 대상이 달라지므로 1쪽으로 돌아갑니다.
   const paging = usePaging(rows.length, PAGE_SIZE, `${mode}|${[...excludedTypes].sort().join(',')}`);
-  const picked = rows.filter((r) => !unchecked.has(r.key));
+  const picked = useMemo(() => rows.filter((r) => checked.has(r.key)), [rows, checked]);
   const pickedTotal = picked.reduce((s, r) => s + r.total, 0);
+  // 헌금 종류 목록은 연도 전체에서(아무도 고르지 않아도 켜고 끌 수 있게), 옆 금액은 체크한 사람들만의 합계
+  const pickedTypeSums = useMemo(() => new Map(receiptByType(picked.flatMap((r) => r.donations), typeById).map((t) => [t.id, t.amount])), [picked, typeById]);
   const merged = picked.filter((r) => r.byMember.length > 1);
   // 확인은 지금 고른 대상·종류에만 유효합니다. 기준·종류·체크가 바뀌면 다시 확인해야 합니다.
-  const selectionKey = `${mode}|${[...excludedTypes].sort().join(',')}|${[...unchecked].sort().join(',')}`;
+  const selectionKey = `${mode}|${[...excludedTypes].sort().join(',')}|${[...checked].sort().join(',')}`;
   const confirmed = confirmedFor === selectionKey;
   const missing = missingChurchFields(church);
   const blocked = loadFailed
     ? '헌금 내역을 읽지 못했습니다. 창을 닫고 다시 열어 주세요.'
     : !donations
       ? '헌금 내역을 불러오는 중입니다.'
-      : picked.length === 0
+      : rows.length === 0
         ? '발급할 성도가 없습니다.'
+        : picked.length === 0
+          ? '발급할 성도를 체크하세요.'
         : merged.length && !confirmed
           ? '합산되는 묶음의 성도별 금액을 확인하고 아래 확인란을 체크하세요.'
           : null;
 
   const setMode = (m: BulkReceiptMode) => {
     setModeState(m);
-    setUnchecked(new Set()); // 개인과 묶음은 목록 키가 달라 체크를 처음 상태로 돌립니다.
+    setChecked(new Set()); // 개인과 묶음은 목록 키가 달라 체크를 처음 상태(모두 해제)로 돌립니다.
   };
   const toggleType = (id: string) => setExcludedTypes((cur) => flip(cur, id));
-  const toggleRow = (key: string) => setUnchecked((cur) => flip(cur, key));
+  const toggleRow = (key: string) => setChecked((cur) => flip(cur, key));
   const sheetOf = (r: Row): ReceiptData => ({ serial: '', donorName: r.donorName, rrn: '', address: '', year: f.year, lines: r.lines, total: r.total, issueDate, church: church ?? {}, demo: demoActive });
 
   const printAll = async () => {
@@ -229,7 +236,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
               <button className="btn" onClick={onClose}>
                 닫기
               </button>
-              <button className="btn" onClick={() => onAction('print')} disabled={!!blocked}>
+              <button className="btn-accent" onClick={() => onAction('print')} disabled={!!blocked}>
                 인쇄·PDF
               </button>
               {isDesktop ? (
@@ -297,7 +304,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
               {typeSums.map((t) => (
                 <label key={t.id} className="flex items-center gap-1.5">
                   <input type="checkbox" checked={!excludedTypes.has(t.id)} onChange={() => toggleType(t.id)} />
-                  {t.name} <span className="text-gray-500">{formatWon(t.amount)}</span>
+                  {t.name} <span className="text-gray-500">{formatWon(pickedTypeSums.get(t.id) ?? 0)}</span>
                 </label>
               ))}
             </div>
@@ -306,10 +313,10 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
           <fieldset disabled={busy}>
             <div className="mb-1 flex items-center gap-3">
               <span className="label mb-0">발급 대상 ({mode === 'FAMILY' ? '대표자 합산' : '개인 기준'})</span>
-              <button type="button" className="btn px-2 py-0.5 text-xs" onClick={() => setUnchecked(new Set())}>
+              <button type="button" className="btn px-2 py-0.5 text-xs" onClick={() => setChecked(new Set(rows.map((r) => r.key)))}>
                 전체 선택
               </button>
-              <button type="button" className="btn px-2 py-0.5 text-xs" onClick={() => setUnchecked(new Set(rows.map((r) => r.key)))}>
+              <button type="button" className="btn px-2 py-0.5 text-xs" onClick={() => setChecked(new Set())}>
                 전체 해제
               </button>
               <span className="ml-auto font-semibold">
@@ -331,7 +338,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
                   {rows.slice(paging.from, paging.to).map((r, i) => (
                     <tr key={r.key} className="border-t border-gray-100 align-top">
                       <td className="px-2 py-1">
-                        <input type="checkbox" aria-label={`${r.donorName} 발급`} checked={!unchecked.has(r.key)} onChange={() => toggleRow(r.key)} />
+                        <input type="checkbox" aria-label={`${r.donorName} 발급`} checked={checked.has(r.key)} onChange={() => toggleRow(r.key)} />
                       </td>
                       <td className="px-2 py-1 text-gray-500">{paging.from + i + 1}</td>
                       <td className="px-2 py-1">
@@ -373,7 +380,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
             </div>
           ) : null}
           {blocked ? <p className="text-amber-700">{blocked}</p> : null}
-          <p className="text-xs text-gray-500">※ 전자기부금영수증을 이미 발급한 성도는 목록에서 체크를 풀어 중복 발급하지 마세요. 같은 성도를 개인 기준과 대표자 합산으로 두 번 발급하지 마세요.</p>
+          <p className="text-xs text-gray-500">※ 전자기부금영수증을 이미 발급한 성도는 체크하지 마세요(중복 발급). 같은 성도를 개인 기준과 대표자 합산으로 두 번 발급하지 마세요.</p>
         </div>
       </Modal>
 

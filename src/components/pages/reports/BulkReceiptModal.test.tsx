@@ -42,12 +42,19 @@ function setup(api: Partial<DesktopApi>) {
   render(<BulkReceiptModal f={f} onClose={() => undefined} />);
   return window.desktop;
 }
+// 처음에는 모두 해제되어 있으므로, 내역이 다 불러와진 뒤 [전체 선택]을 누릅니다.
+const selectAll = async () => {
+  await screen.findByRole('checkbox', { name: '김철수 발급' });
+  fireEvent.click(screen.getByRole('button', { name: '전체 선택' }));
+};
+const typeLabel = () => screen.getByText(/십일조/, { selector: 'label' });
 const savePdf = () => fireEvent.click(screen.getByRole('button', { name: '성도별 PDF 저장' }));
 
 describe('기부금영수증 일괄 발급 창', () => {
   it('무명은 빼고 성도마다 이름_뒷4자리 폴더에 저장하고 결과를 알린다', async () => {
     const save = vi.fn(async (_b: string, _t: string, folder: string, file: string) => ({ path: `D:\\${folder}\\${file}` }));
     const d = setup({ receiptBaseInfo: async () => ({ label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });
+    await selectAll();
     expect(await screen.findByText(/3명 · 합계/)).toBeTruthy();
     savePdf();
     expect(await screen.findByText('3건 저장')).toBeTruthy();
@@ -62,7 +69,8 @@ describe('기부금영수증 일괄 발급 창', () => {
   it('체크를 푼 성도는 저장하지 않는다', async () => {
     const save = vi.fn(async () => ({ path: 'D:\\a.pdf' }));
     setup({ receiptBaseInfo: async () => ({ label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });
-    fireEvent.click(await screen.findByRole('checkbox', { name: '이영희 발급' }));
+    await selectAll();
+    fireEvent.click(screen.getByRole('checkbox', { name: '이영희 발급' }));
     savePdf();
     expect(await screen.findByText('2건 저장')).toBeTruthy();
     expect(save).toHaveBeenCalledTimes(2);
@@ -75,6 +83,7 @@ describe('기부금영수증 일괄 발급 창', () => {
       .mockResolvedValueOnce({ token: 'pick:1', label: 'C:\\OneDrive\\x', onOneDrive: true })
       .mockResolvedValueOnce({ token: 'pick:2', label: 'E:\\영수증', onOneDrive: false });
     setup({ receiptBaseInfo: async () => ({ label: 'C:\\OneDrive\\문서', onOneDrive: true }), receiptPickBase: pick, receiptSavePdfTo: save });
+    await selectAll();
     await screen.findByText(/3명 · 합계/);
     savePdf();
     expect(await screen.findByText('C:\\OneDrive\\문서')).toBeTruthy();
@@ -90,6 +99,7 @@ describe('기부금영수증 일괄 발급 창', () => {
   it('첫 파일부터 실패하면 나머지를 시도하지 않는다', async () => {
     const save = vi.fn(async () => ({ error: '이 작업을 할 권한이 없습니다.' }));
     setup({ receiptBaseInfo: async () => ({ label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });
+    await selectAll();
     await screen.findByText(/3명 · 합계/);
     savePdf();
     expect(await screen.findByText('0건 저장, 1건 실패')).toBeTruthy();
@@ -100,6 +110,7 @@ describe('기부금영수증 일괄 발급 창', () => {
   it('인쇄·PDF: 영수증을 그린 뒤 인쇄하고, 인쇄가 끝났다는 알림을 받아야 지운다', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     setup({});
+    await selectAll();
     await screen.findByText(/3명 · 합계/);
     // 두 번 눌러도 인쇄 창은 한 번만 엽니다.
     fireEvent.click(screen.getByRole('button', { name: '인쇄·PDF' }));
@@ -117,8 +128,10 @@ describe('기부금영수증 일괄 발급 창', () => {
   it('대표자 합산: 묶음은 대표자 명의 한 장, 확인란을 체크해야 저장되고 체크를 바꾸면 확인이 풀린다', async () => {
     const save = vi.fn(async (..._args: string[]) => ({ path: 'D:\\a.pdf' }));
     setup({ receiptBaseInfo: async () => ({ label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });
+    await selectAll();
     await screen.findByText(/3명 · 합계/);
     fireEvent.click(screen.getByRole('button', { name: '대표자 합산' }));
+    await selectAll(); // 기준을 바꾸면 체크가 처음 상태(모두 해제)로 돌아갑니다.
     expect(await screen.findByText(/2명 · 합계/)).toBeTruthy();
     expect(screen.getByText('합산 2명')).toBeTruthy();
     const pdf = () => screen.getByRole('button', { name: '성도별 PDF 저장' }) as HTMLButtonElement;
@@ -133,5 +146,18 @@ describe('기부금영수증 일괄 발급 창', () => {
     savePdf();
     expect(await screen.findByText('1건 저장')).toBeTruthy();
     expect(save.mock.calls).toEqual([['documents', '2026_기부금_영수증', '김철수_1234', '기부금영수증_2026_1234_김철수.pdf']]);
+  });
+
+  it('처음에는 아무도 고르지 않고, 헌금 종류 옆 금액은 체크한 사람들만의 합계다', async () => {
+    setup({});
+    await screen.findByRole('checkbox', { name: '김철수 발급' });
+    expect(screen.getByText(/0명 · 합계/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: '성도별 PDF 저장' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('발급할 성도를 체크하세요.')).toBeTruthy();
+    expect(typeLabel().textContent).toContain('0원');
+    fireEvent.click(screen.getByRole('checkbox', { name: '박민수 발급' }));
+    expect(typeLabel().textContent).toContain('70원');
+    fireEvent.click(screen.getByRole('checkbox', { name: '김철수 발급' }));
+    expect(typeLabel().textContent).toContain('170원');
   });
 });
