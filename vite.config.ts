@@ -30,5 +30,6 @@ export default defineConfig({
   // papaparse는 CSV를 처음 읽을 때만 동적으로 불러와, 미리 묶어 두지 않으면 개발 서버가 나중에 발견하며 캐시 주소(?v=)가 바뀌어 "Failed to fetch dynamically imported module"이 납니다.
   optimizeDeps: { include: ['papaparse'] },
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 2000 },
-  test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'] },
+  // globals: @testing-library/react가 시험마다 그린 화면을 자동으로 내리게(안 내리면 시험 환경이 닫힌 뒤 React가 일해 CI에서 'window is not defined')
+  test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'], globals: true },
 });
