@@ -37,7 +37,7 @@ vi.mock('../../../contexts/SettingsContext', () => ({
   useSettings: () => ({ lockedYears: ['2026'], churchInfo: { name: '교회', address: '주소', registrationNo: '1', legalBasis: '법', pastorName: '목사', sealImage: 'x', pastorSealImage: 'y' } }),
 }));
 
-const f = { year: '2026' } as unknown as ReportFilters;
+const f = { year: '2026', yearOptions: ['2026', '2025'] } as unknown as ReportFilters;
 
 afterEach(() => {
   cleanup();
@@ -180,5 +180,24 @@ describe('기부금영수증 일괄 발급 창', () => {
     savePdf();
     expect(await screen.findByText('1건 저장')).toBeTruthy();
     expect(save.mock.calls[0][2]).toBe('최민수_2');
+  });
+
+  it('창 안에서 발급 연도를 바꾸면 그 해 내역을 다시 읽고 체크를 푼다', async () => {
+    setup({});
+    await selectAll();
+    expect(await screen.findByText(/3명 · 합계/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: '발급 연도' }), { target: { value: '2025' } });
+    expect(await screen.findByText('발급할 성도가 없습니다.')).toBeTruthy(); // 2025년에는 내역이 없음
+    expect(screen.getByText(/기부금영수증 일괄 발급 · 2025년/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: '발급 연도' }), { target: { value: '2026' } });
+    await screen.findByRole('checkbox', { name: '김철수 발급' });
+    expect(screen.getByText(/0명 · 합계/)).toBeTruthy();
+  });
+
+  it('브라우저에도 [성도별 PDF 저장] 단추가 있고, 누르면 PC 앱 전용이라는 안내와 인쇄 창으로 PDF 만드는 방법을 알린다', async () => {
+    render(<BulkReceiptModal f={f} onClose={() => undefined} />); // window.desktop 없음 = 브라우저
+    await selectAll();
+    savePdf();
+    expect(await screen.findByText(/성도별 PDF 저장은 PC 앱에서만 됩니다/)).toBeTruthy();
   });
 });

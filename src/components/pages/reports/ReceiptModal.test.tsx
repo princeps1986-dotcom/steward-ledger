@@ -86,9 +86,16 @@ describe('기부금영수증 발급 창', () => {
     print.mockRestore();
   });
 
-  it('브라우저에서는 [PDF 저장] 단추가 없다', async () => {
-    renderModal(vi.fn());
-    await screen.findByRole('button', { name: '인쇄' });
-    expect(screen.queryByRole('button', { name: 'PDF 저장' })).toBeNull();
+  it('브라우저의 [PDF 저장]은 인쇄 창을 열고(대상에서 PDF로 저장), 인쇄가 끝나면 창을 닫는다', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const onClose = vi.fn();
+    renderModal(onClose);
+    expect(await screen.findByText(/인쇄 창의 대상\(프린터\)에서 'PDF로 저장'/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'PDF 저장' }));
+    fireEvent.click(await screen.findByRole('button', { name: '빈칸으로 인쇄(종이에 직접 적기)' }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event('afterprint'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    print.mockRestore();
   });
 });

@@ -56,14 +56,15 @@ describe('역할별 보고서 탭', () => {
     expect(tabNames()).toHaveLength(4);
   });
 
-  it('PC앱 재정담당은 주별(처음 기간)에서도 일괄 발급 단추를 보고, 누르면 연도별로 바뀌며 창이 열린다', async () => {
+  it('PC앱 재정담당은 주별(처음 기간)에서도 일괄 발급 단추를 보고, 누르면 창이 열린 채로 남는다', async () => {
     login('finance');
     renderPage(<ReportsPage />);
     fireEvent.click(screen.getByRole('tab', { name: '개인별·대표자별 내역' }));
     fireEvent.click(screen.getByRole('button', { name: '기부금영수증 일괄 발급' }));
     expect(await screen.findByRole('dialog', { name: /기부금영수증 일괄 발급/ })).toBeTruthy();
-    // 연도별에서만 보이는 단추(기간 적용은 잠깐 늦게 반영되고, 창 뒤 화면은 보조기술에서 숨겨지므로 hidden)
-    expect(await screen.findByRole('button', { name: '대표자 합산 조회', hidden: true })).toBeTruthy();
+    // 기간 적용(250ms 지연)이 지나도 보고서가 종합 보고서 탭으로 돌아가며 창이 닫히지 않아야 합니다.
+    await new Promise((ok) => setTimeout(ok, 400));
+    expect(screen.getByRole('dialog', { name: /기부금영수증 일괄 발급/ })).toBeTruthy();
   });
 });
 

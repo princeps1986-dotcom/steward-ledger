@@ -55,10 +55,10 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
     window.print();
   };
 
-  // PDF 저장(PC 앱): 저장 위치를 고르게 하고, 저장하면 창을 닫습니다.
+  // PDF 저장: PC 앱은 저장 위치를 고르게 하고 저장하면 창을 닫습니다. 브라우저는 인쇄 창을 열어 대상에서 'PDF로 저장'을 고르게 합니다.
   const savePdf = async () => {
     const d = desktop();
-    if (!d) return;
+    if (!d) return print();
     setBusy(true);
     let saved = false;
     try {
@@ -95,11 +95,9 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
             <button className="btn-accent" onClick={() => onAction('print')} disabled={busy || !!blocked}>
               인쇄
             </button>
-            {isDesktop ? (
-              <button className="btn-primary" onClick={() => onAction('pdf')} disabled={busy || !!blocked}>
-                PDF 저장
-              </button>
-            ) : null}
+            <button className="btn-primary" onClick={() => onAction('pdf')} disabled={busy || !!blocked}>
+              PDF 저장
+            </button>
           </>
         }
       >
@@ -164,7 +162,7 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
           ) : null}
 
           {blocked ? <p className="text-amber-700">{blocked}</p> : null}
-          <p className="text-xs text-gray-500">※ 전자기부금영수증을 이미 발급했으면 중복 발급하지 마세요. PDF로 저장하면 주민등록번호가 파일에 남습니다.</p>
+          <p className="text-xs text-gray-500">※ 전자기부금영수증을 이미 발급했으면 중복 발급하지 마세요. PDF로 저장하면 주민등록번호가 파일에 남습니다.{isDesktop ? '' : " 브라우저에서는 [PDF 저장]을 누른 뒤 인쇄 창의 대상(프린터)에서 'PDF로 저장'을 고르세요."}</p>
         </div>
       </Modal>
 

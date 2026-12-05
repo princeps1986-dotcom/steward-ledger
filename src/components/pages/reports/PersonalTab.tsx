@@ -59,15 +59,9 @@ export function PersonalTab({ f, onNavigate }: { f: ReportFilters; onNavigate?(p
             </div>
           </div>
         ) : null}
-        {/* 기간이 주별·월별이어도 보이게 하고, 누르면 연도별로 바꿔 엽니다(영수증은 연도 단위). */}
+        {/* 기간이 주별·월별이어도 보입니다. 발급 연도는 창 안에서 고릅니다(기간을 바꾸면 보고서가 종합 보고서 탭으로 돌아가 창이 닫히므로 바꾸지 않음). */}
         {canIssue ? (
-          <button
-            className="btn ml-auto"
-            onClick={() => {
-              if (f.periodType !== 'YEAR') f.setPeriodType('YEAR');
-              setBulkOpen(true);
-            }}
-          >
+          <button className="btn ml-auto" onClick={() => setBulkOpen(true)}>
             기부금영수증 일괄 발급
           </button>
         ) : null}

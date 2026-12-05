@@ -64,6 +64,8 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const isDesktop = !!desktop();
   const [donations, setDonations] = useState<Donation[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  // 발급 연도: 보고서 화면에서 고른 연도로 시작하고 창 안에서 바꿀 수 있습니다(주별 화면에서 열거나, 1월에 지난해 영수증을 낼 때).
+  const [year, setYearState] = useState(f.year);
   const [issueDate, setIssueDate] = useState(todayString);
   const [mode, setModeState] = useState<BulkReceiptMode>('PERSON');
   const [confirmedFor, setConfirmedFor] = useState(''); // 확인란을 체크했을 때의 선택 상태(바뀌면 확인이 풀림)
@@ -80,9 +82,11 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
 
   useEffect(() => {
     let stop = false;
+    setDonations(null);
+    setLoadFailed(false);
     void (async () => {
       const out: Donation[] = [];
-      for (const mm of MONTHS) out.push(...(await readMonth(`${f.year}-${mm}`)));
+      for (const mm of MONTHS) out.push(...(await readMonth(`${year}-${mm}`)));
       return out;
     })()
       .then((list) => !stop && setDonations(list))
@@ -90,7 +94,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
     return () => {
       stop = true;
     };
-  }, [f.year]);
+  }, [year]);
 
   const named = useMemo(() => (donations ?? []).filter((d) => d.memberId !== null), [donations]);
   const typeSums = useMemo(() => receiptByType(named, typeById), [named, typeById]);
@@ -141,9 +145,13 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
     setModeState(m);
     setChecked(new Set()); // 개인과 묶음은 목록 키가 달라 체크를 처음 상태(모두 해제)로 돌립니다.
   };
+  const setYear = (y: string) => {
+    setYearState(y);
+    setChecked(new Set()); // 다른 해의 대상은 금액이 달라 체크를 처음 상태(모두 해제)로 돌립니다.
+  };
   const toggleType = (id: string) => setExcludedTypes((cur) => flip(cur, id));
   const toggleRow = (key: string) => setChecked((cur) => flip(cur, key));
-  const sheetOf = (r: Row): ReceiptData => ({ serial: '', donorName: r.donorName, rrn: '', address: '', year: f.year, lines: r.lines, total: r.total, issueDate, church: church ?? {}, demo: demoActive });
+  const sheetOf = (r: Row): ReceiptData => ({ serial: '', donorName: r.donorName, rrn: '', address: '', year, lines: r.lines, total: r.total, issueDate, church: church ?? {}, demo: demoActive });
 
   const printAll = async () => {
     if (sheets.length) return; // 영수증이 그려져 있으면 인쇄가 진행 중: 두 번 눌러도 인쇄 창은 한 번만
@@ -157,9 +165,9 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const saveAll = async (base: string) => {
     const d = desktop();
     if (!d) return;
-    const top = bulkReceiptTopFolder(f.year, demoActive);
+    const top = bulkReceiptTopFolder(year, demoActive);
     // 동명이인의 _2 폴더는 체크 여부와 상관없이 전체 목록 순서로 정합니다(나눠 발급해도 두 사람이 같은 폴더에 섞이지 않게).
-    const all = bulkReceiptPaths(rows, f.year, demoActive);
+    const all = bulkReceiptPaths(rows, year, demoActive);
     const paths = picked.map((r) => all[rows.indexOf(r)]);
     const list = picked;
     stopRef.current = false;
@@ -192,7 +200,8 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
 
   const startPdf = async () => {
     const d = desktop();
-    if (!d) return;
+    // 브라우저는 파일을 폴더에 바로 쓸 수 없습니다. 단추는 같은 자리에 두고(헷갈리지 않게) 할 수 있는 방법을 알려 줍니다.
+    if (!d) return setMessage({ kind: 'info', text: "성도별 PDF 저장은 PC 앱에서만 됩니다. 브라우저에서는 [인쇄]를 누른 뒤 인쇄 창의 대상(프린터)에서 'PDF로 저장'을 고르면 고른 성도 전원이 PDF 파일 하나로 저장됩니다." });
     const info = await d.receiptBaseInfo().catch((err: Error) => ({ error: err.message }));
     if ('error' in info) return setMessage({ kind: 'error', text: info.error });
     if (info.onOneDrive) return setOneDrive(info.label);
@@ -218,14 +227,15 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
     if (what === 'print') void printAll();
     else void startPdf();
   };
-  const onAction = (what: 'print' | 'pdf') => (missing.length ? setAskMissing(what) : run(what));
+  // 브라우저의 성도별 PDF 저장은 안내만 하므로 교회 정보 확인창을 거치지 않습니다.
+  const onAction = (what: 'print' | 'pdf') => (missing.length && (what === 'print' || isDesktop) ? setAskMissing(what) : run(what));
 
   return (
     <>
       <Modal
         open
         onClose={busy ? () => undefined : onClose}
-        title={`기부금영수증 일괄 발급 · ${f.year}년`}
+        title={`기부금영수증 일괄 발급 · ${year}년`}
         description="일련번호·주민등록번호·주소는 빈칸으로 인쇄됩니다. 종이에 직접 적어 주세요."
         widthClass="max-w-3xl"
         footer={
@@ -241,18 +251,15 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
               <button className="btn-accent" onClick={() => onAction('print')} disabled={!!blocked}>
                 인쇄
               </button>
-              {isDesktop ? (
-                <button className="btn-primary" onClick={() => onAction('pdf')} disabled={!!blocked}>
-                  성도별 PDF 저장
-                </button>
-              ) : null}
+              <button className="btn-primary" onClick={() => onAction('pdf')} disabled={!!blocked}>
+                성도별 PDF 저장
+              </button>
             </>
           )
         }
       >
         <div className="space-y-4 text-sm">
-          <Notice message={message} />
-          <ReceiptNotices year={f.year} />
+          <ReceiptNotices year={year} />
           {progress ? (
             <p className="font-semibold text-blue-700" role="status">
               {progress.done} / {progress.total} 저장 중…
@@ -276,7 +283,17 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
+            <label className="block">
+              <span className="label">발급 연도</span>
+              <select className="input" value={year} onChange={(e) => setYear(e.target.value)} disabled={busy}>
+                {[...new Set([year, ...f.yearOptions])].sort().reverse().map((y) => (
+                  <option key={y} value={y}>
+                    {y}년
+                  </option>
+                ))}
+              </select>
+            </label>
             <div>
               <span className="label">발급 기준</span>
               <div className="flex overflow-hidden rounded border border-gray-300">
@@ -293,11 +310,11 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
               <input type="date" className="input" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} disabled={busy} />
             </label>
             {isDesktop ? (
-              <p className="col-span-2 text-gray-600">
-                저장 위치: 문서\{bulkReceiptTopFolder(f.year, demoActive)} 폴더에 {mode === 'FAMILY' ? '대표자' : '성도'}별로 저장됩니다.
+              <p className="col-span-3 text-gray-600">
+                저장 위치: 문서\{bulkReceiptTopFolder(year, demoActive)} 폴더에 {mode === 'FAMILY' ? '대표자' : '성도'}별로 저장됩니다.
               </p>
             ) : null}
-            {mode === 'FAMILY' ? <p className="col-span-2 text-gray-600">대표자 합산은 현재 묶음 기준으로 묶고 현재 대표자 명의로 발급합니다. 묶음이 없는 성도는 본인 명의입니다.</p> : null}
+            {mode === 'FAMILY' ? <p className="col-span-3 text-gray-600">대표자 합산은 현재 묶음 기준으로 묶고 현재 대표자 명의로 발급합니다. 묶음이 없는 성도는 본인 명의입니다.</p> : null}
           </div>
 
           <fieldset disabled={busy}>
@@ -381,6 +398,8 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
               </label>
             </div>
           ) : null}
+          {/* 안내·오류는 단추 바로 위에(목록을 내려 본 채 단추를 눌러도 보이게) */}
+          <Notice message={message} />
           {blocked ? <p className="text-amber-700">{blocked}</p> : null}
           <p className="text-xs text-gray-500">※ 전자기부금영수증을 이미 발급한 성도는 체크하지 마세요(중복 발급). 같은 성도를 개인 기준과 대표자 합산으로 두 번 발급하지 마세요.</p>
         </div>
