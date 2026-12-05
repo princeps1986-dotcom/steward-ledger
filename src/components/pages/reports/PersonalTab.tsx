@@ -18,7 +18,7 @@ import { NameWithTag } from './NameWithTag';
 const PAGE_SIZE = 100;
 const ROW_HEIGHT = 40;
 // 칸 너비를 고정합니다(1fr은 머리글·내역 줄마다 따로 정해져 칸이 어긋남). 옆으로 스크롤하면 전체가 함께 움직입니다.
-const GRID = 'grid grid-cols-[135px_150px_140px_130px_224px_120px] items-center';
+const GRID = 'grid grid-cols-[135px_180px_140px_130px_448px_120px] items-center';
 
 export function PersonalTab({ f, onNavigate }: { f: ReportFilters; onNavigate?(page: PageKey): void }) {
   const r = usePersonalReport(f);

@@ -11,8 +11,8 @@ import { PAGER_RESERVE, REPORT_SCROLL, useFitHeight } from './reportScroll';
 
 const PAGE_SIZE = 100;
 const ROW_HEIGHT = 30;
-// 번호 · 헌금일 · 입력일 · 표기명 · 종류 · 금액 · 메모(남는 폭) · 관리 — 날짜·표기명·종류·금액은 여유 있게, 메모는 남는 폭만
-const GRID = 'grid grid-cols-[2.75rem_9rem_9rem_10rem_8.5rem_9rem_10rem_7.5rem] items-center';
+// 번호 · 헌금일 · 입력일 · 표기명 · 종류 · 금액 · 메모 · 관리 — 메모는 넓게(20rem), 표기명은 직분 표시까지 들어가게(12rem)
+const GRID = 'grid grid-cols-[2.75rem_9rem_9rem_12rem_8.5rem_9rem_20rem_7.5rem] items-center';
 
 type Row = ReturnType<ReturnType<typeof useDonationListReport>['rowAt']>;
 
