@@ -158,7 +158,9 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
     const d = desktop();
     if (!d) return;
     const top = bulkReceiptTopFolder(f.year, demoActive);
-    const paths = bulkReceiptPaths(picked, f.year, demoActive);
+    // 동명이인의 _2 폴더는 체크 여부와 상관없이 전체 목록 순서로 정합니다(나눠 발급해도 두 사람이 같은 폴더에 섞이지 않게).
+    const all = bulkReceiptPaths(rows, f.year, demoActive);
+    const paths = picked.map((r) => all[rows.indexOf(r)]);
     const list = picked;
     stopRef.current = false;
     setResult(null);

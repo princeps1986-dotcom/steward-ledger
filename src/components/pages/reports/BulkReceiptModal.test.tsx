@@ -15,8 +15,15 @@ const members = [
 ];
 const don = (memberId: string | null, amount: number) => ({ id: `${memberId}-${amount}`, memberId, donorDisplayName: '', offeringTypeId: 't1', amount, date: '2026-03-01' }) as Donation;
 
+// 시험에서 성도·헌금을 덧붙일 수 있게 3월 내역을 배열로 둡니다(afterEach에서 처음 상태로 되돌림).
+const march: Donation[] = [];
+const resetData = () => {
+  members.splice(3);
+  march.splice(0, march.length, don('a', 100), don('b', 50), don('c', 70), don(null, 999));
+};
+resetData();
 vi.mock('../../../services/storage/storageService', () => ({
-  readMonth: async (ym: string) => (ym === '2026-03' ? [don('a', 100), don('b', 50), don('c', 70), don(null, 999)] : []),
+  readMonth: async (ym: string) => (ym === '2026-03' ? march : []),
 }));
 vi.mock('../../../contexts/MemberContext', () => ({
   useMembers: () => members,
@@ -34,6 +41,7 @@ const f = { year: '2026' } as unknown as ReportFilters;
 
 afterEach(() => {
   cleanup();
+  resetData();
   delete window.desktop;
 });
 
@@ -159,5 +167,18 @@ describe('기부금영수증 일괄 발급 창', () => {
     expect(typeLabel().textContent).toContain('70원');
     fireEvent.click(screen.getByRole('checkbox', { name: '김철수 발급' }));
     expect(typeLabel().textContent).toContain('170원');
+  });
+
+  it('동명이인을 따로 발급해도 두 번째 사람은 _2 폴더에 저장한다(체크한 사람끼리만 비교하지 않음)', async () => {
+    members.push(member('d', '최민수'), member('e', '최민수'));
+    march.push(don('d', 10), don('e', 20));
+    const save = vi.fn(async (..._args: string[]) => ({ path: 'D:\\a.pdf' }));
+    setup({ receiptBaseInfo: async () => ({ label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });
+    await screen.findByRole('checkbox', { name: '김철수 발급' });
+    // 목록은 이름 → 성도 id 순이라 두 번째 최민수가 e입니다. e만 체크해 저장합니다.
+    fireEvent.click(screen.getAllByRole('checkbox', { name: '최민수 발급' })[1]);
+    savePdf();
+    expect(await screen.findByText('1건 저장')).toBeTruthy();
+    expect(save.mock.calls[0][2]).toBe('최민수_2');
   });
 });
