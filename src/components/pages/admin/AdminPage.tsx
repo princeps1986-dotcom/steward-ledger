@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { useAdminPage } from '../../../hooks/useAdminPage';
+import { usePaging } from '../../../hooks/usePaging';
 import { ROLES, ROLE_LABEL, type Role } from '../../../services/auth/roles';
 import { formatDateTime } from '../../../services/domain/dates';
 import { ConfirmFooter } from '../../shared/ConfirmFooter';
 import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
+import { Pager } from '../../shared/Pager';
 import { PeriodDeleteSection } from '../settings/PeriodDeleteSection';
 
 /** 관리자 전용 탭(PC앱): 계정·역할 관리와 로그인·변경 기록. */
@@ -13,6 +15,7 @@ export function AdminPage() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('finance');
   const [myNewRole, setMyNewRole] = useState<Role | null>(null); // 본인 역할을 낮추기 전 확인(바꾸면 [관리] 탭이 바로 사라짐)
+  const logPaging = usePaging(a.log.length, 10, ''); // 로그인·변경 기록은 10건씩(최근 것이 1쪽)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -142,8 +145,8 @@ export function AdminPage() {
             </tr>
           </thead>
           <tbody>
-            {a.log.map((l, i) => (
-              <tr key={`${l.at}-${i}`}>
+            {a.log.slice(logPaging.from, logPaging.to).map((l, i) => (
+              <tr key={`${l.at}-${logPaging.from + i}`}>
                 <td className="td whitespace-nowrap">{formatDateTime(l.at)}</td>
                 <td className="td">{l.who}</td>
                 <td className="td">{l.text}</td>
@@ -158,6 +161,7 @@ export function AdminPage() {
             ) : null}
           </tbody>
         </table>
+        <Pager paging={logPaging} />
       </section>
     </div>
   );

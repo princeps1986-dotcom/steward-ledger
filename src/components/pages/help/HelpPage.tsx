@@ -35,9 +35,8 @@ function Line({ text }: { text: string }) {
 }
 
 /** 메뉴별 설명서 */
-/** initialSection: [? 도움말]·F1로 열 때 처음 보여 줄 절(보던 화면의 설명) */
-export function HelpPage({ initialSection }: { initialSection?: string }) {
-  const h = useHelpPage(initialSection);
+export function HelpPage() {
+  const h = useHelpPage();
   return (
     <div className="space-y-4">
     <div className="card flex flex-wrap items-center gap-3">

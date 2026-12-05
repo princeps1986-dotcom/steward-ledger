@@ -44,6 +44,19 @@ describe('관리자 탭', () => {
     expect(rows.findIndex((t) => t.includes('최근 기록'))).toBeLessThan(rows.findIndex((t) => t.includes('오래된 기록')));
   });
 
+  it('기록은 10건씩 쪽을 나눠, 1쪽에 최근 10건을 보이고 다음 쪽에 나머지를 보인다', async () => {
+    const api = setDesktop();
+    api.usersLog.mockResolvedValue({ log: Array.from({ length: 12 }, (_, i) => ({ at: `2026-11-24T${String(i).padStart(2, '0')}:00:00Z`, who: 'me@b.c', text: `기록${i + 1}번` })), rebuiltAt: null });
+    render(<AdminPage />);
+    expect(await screen.findByText('기록12번')).toBeTruthy();
+    expect(screen.getByText('기록3번')).toBeTruthy();
+    expect(screen.queryByText('기록2번')).toBeNull();
+    expect(screen.getByText(/총 12건 중 1–10/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
+    expect(screen.getByText('기록1번')).toBeTruthy();
+    expect(screen.queryByText('기록12번')).toBeNull();
+  });
+
   it('계정 목록이 새로 만들어졌으면 경고를 보이고, [확인했습니다]를 누르면 사라진다', async () => {
     const api = setDesktop(undefined, { at: '2026-11-24T03:00:00Z' });
     render(<AdminPage />);
