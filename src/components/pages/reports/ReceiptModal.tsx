@@ -8,7 +8,6 @@ import { formatWon } from '../../../services/domain/amount';
 import { todayString } from '../../../services/domain/dates';
 import { missingChurchFields, receiptBlockReason, receiptLines, receiptTotals } from '../../../services/domain/receipt';
 import { useDemoActive } from '../../../services/demo/demoState';
-import { ConfirmFooter } from '../../shared/ConfirmFooter';
 import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
 import { ReceiptSheet } from './ReceiptSheet';
@@ -34,7 +33,7 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
   const [issueDate, setIssueDate] = useState(todayString);
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const [confirmed, setConfirmed] = useState(false);
-  const [askMissing, setAskMissing] = useState(false);
+  const [askMissing, setAskMissing] = useState<null | 'print' | 'pdf'>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -48,14 +47,18 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
 
   const toggle = (id: string) => setExcluded((cur) => flip(cur, id));
 
-  const print = async () => {
-    setAskMissing(false);
+  const isDesktop = !!desktop();
+
+  // 인쇄: 인쇄 창이 닫혔다는 알림을 받고 창을 닫아 입력한 주민등록번호를 지웁니다(window.print()가 멈춘다고 기대하지 않음).
+  const print = () => {
+    window.addEventListener('afterprint', onClose, { once: true });
+    window.print();
+  };
+
+  // PDF 저장(PC 앱): 저장 위치를 고르게 하고, 저장하면 창을 닫습니다.
+  const savePdf = async () => {
     const d = desktop();
-    if (!d) {
-      window.print(); // 브라우저 인쇄 창이 닫힐 때까지 기다립니다.
-      onClose();
-      return;
-    }
+    if (!d) return;
     setBusy(true);
     let saved = false;
     try {
@@ -69,7 +72,12 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
     // 저장하면 창을 닫아 입력한 주민등록번호도 지웁니다(완료 안내·[파일 열기]는 보고서 화면에 뜸). 저장 창에서 취소하면 그대로 둡니다.
     if (saved) onClose();
   };
-  const onPrint = () => (missing.length ? setAskMissing(true) : void print());
+  const run = (what: 'print' | 'pdf') => {
+    setAskMissing(null);
+    if (what === 'print') print();
+    else void savePdf();
+  };
+  const onAction = (what: 'print' | 'pdf') => (missing.length ? setAskMissing(what) : run(what));
 
   return (
     <>
@@ -79,7 +87,21 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
         title={`기부금영수증 발급 · ${f.year}년`}
         description="일련번호·주민등록번호·주소·발급일은 저장하지 않습니다. 창을 닫으면 지워집니다."
         widthClass="max-w-2xl"
-        footer={<ConfirmFooter onCancel={onClose} onConfirm={onPrint} confirmLabel="인쇄·PDF" cancelLabel="닫기" busy={busy} confirmDisabled={!!blocked} />}
+        footer={
+          <>
+            <button className="btn" onClick={onClose} disabled={busy}>
+              닫기
+            </button>
+            <button className="btn-accent" onClick={() => onAction('print')} disabled={busy || !!blocked}>
+              인쇄
+            </button>
+            {isDesktop ? (
+              <button className="btn-primary" onClick={() => onAction('pdf')} disabled={busy || !!blocked}>
+                PDF 저장
+              </button>
+            ) : null}
+          </>
+        }
       >
         <div className="space-y-4 text-sm">
           <Notice message={message} />
@@ -146,7 +168,7 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
         </div>
       </Modal>
 
-      <MissingChurchModal open={askMissing} missing={missing} onClose={() => setAskMissing(false)} onPrint={() => void print()} onNavigate={onNavigate} />
+      <MissingChurchModal open={askMissing !== null} missing={missing} onClose={() => setAskMissing(null)} onPrint={() => askMissing && run(askMissing)} onNavigate={onNavigate} />
 
       <ReceiptSheet d={{ serial, donorName: r.donorName, rrn, address, year: f.year, lines, total: totals.total, issueDate, church: church ?? {}, demo: demoActive }} />
     </>

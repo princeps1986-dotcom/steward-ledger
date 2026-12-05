@@ -29,16 +29,19 @@ afterEach(() => {
   delete window.desktop;
 });
 
-// 교회 정보가 비어 있으므로 [인쇄·PDF] → 확인창 [빈칸으로 인쇄]로 저장합니다.
-async function printWith(savePdf: () => Promise<boolean>, donorName = '김철수', fileName = '기부금영수증_2026_김철수.pdf') {
-  const onClose = vi.fn();
+const renderModal = (onClose: () => void, donorName = '김철수') =>
   render(
     <AppProviders>
       <ReceiptModal r={{ ...r, donorName }} f={f} onClose={onClose} />
     </AppProviders>,
   );
+
+// 교회 정보가 비어 있으므로 [PDF 저장] → 확인창 [빈칸으로 인쇄]로 저장합니다. [PDF 저장]은 PC 앱에서만 보이므로 desktop을 먼저 둡니다.
+async function printWith(savePdf: () => Promise<boolean>, donorName = '김철수', fileName = '기부금영수증_2026_김철수.pdf') {
+  const onClose = vi.fn();
   window.desktop = { savePdf: vi.fn(savePdf) } as unknown as DesktopApi;
-  fireEvent.click(await screen.findByRole('button', { name: '인쇄·PDF' }));
+  renderModal(onClose, donorName);
+  fireEvent.click(await screen.findByRole('button', { name: 'PDF 저장' }));
   fireEvent.click(await screen.findByRole('button', { name: '빈칸으로 인쇄(종이에 직접 적기)' }));
   await waitFor(() => expect(window.desktop!.savePdf).toHaveBeenCalledWith(fileName));
   return onClose;
@@ -66,5 +69,26 @@ describe('기부금영수증 발급 창', () => {
 
   it('파일 이름에 못 쓰는 문자는 _로 바꾼다', async () => {
     await printWith(async () => true, '김철수(집사/권사)', '기부금영수증_2026_김철수(집사_권사).pdf');
+  });
+
+  it('[인쇄]는 PDF를 저장하지 않고 인쇄하며, 인쇄가 끝났다는 알림을 받아야 창을 닫는다', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const onClose = vi.fn();
+    window.desktop = { savePdf: vi.fn(async () => true) } as unknown as DesktopApi;
+    renderModal(onClose);
+    fireEvent.click(await screen.findByRole('button', { name: '인쇄' }));
+    fireEvent.click(await screen.findByRole('button', { name: '빈칸으로 인쇄(종이에 직접 적기)' }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    expect(window.desktop!.savePdf).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled(); // 인쇄 창이 아직 열려 있음
+    window.dispatchEvent(new Event('afterprint'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    print.mockRestore();
+  });
+
+  it('브라우저에서는 [PDF 저장] 단추가 없다', async () => {
+    renderModal(vi.fn());
+    await screen.findByRole('button', { name: '인쇄' });
+    expect(screen.queryByRole('button', { name: 'PDF 저장' })).toBeNull();
   });
 });

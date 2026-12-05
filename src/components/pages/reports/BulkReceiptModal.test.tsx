@@ -115,14 +115,14 @@ describe('기부금영수증 일괄 발급 창', () => {
     await waitFor(() => expect(screen.getByText(/김철수\(1234\): 이 작업을 할 권한이 없습니다/)).toBeTruthy());
   });
 
-  it('인쇄·PDF: 영수증을 그린 뒤 인쇄하고, 인쇄가 끝났다는 알림을 받아야 지운다', async () => {
+  it('인쇄: 영수증을 그린 뒤 인쇄하고, 인쇄가 끝났다는 알림을 받아야 지운다', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     setup({});
     await selectAll();
     await screen.findByText(/3명 · 합계/);
     // 두 번 눌러도 인쇄 창은 한 번만 엽니다.
-    fireEvent.click(screen.getByRole('button', { name: '인쇄·PDF' }));
-    fireEvent.click(screen.getByRole('button', { name: '인쇄·PDF' }));
+    fireEvent.click(screen.getByRole('button', { name: '인쇄' }));
+    fireEvent.click(screen.getByRole('button', { name: '인쇄' }));
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     await new Promise((ok) => setTimeout(ok, 50));
     expect(print).toHaveBeenCalledTimes(1);

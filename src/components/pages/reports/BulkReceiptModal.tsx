@@ -239,7 +239,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
                 닫기
               </button>
               <button className="btn-accent" onClick={() => onAction('print')} disabled={!!blocked}>
-                인쇄·PDF
+                인쇄
               </button>
               {isDesktop ? (
                 <button className="btn-primary" onClick={() => onAction('pdf')} disabled={!!blocked}>
