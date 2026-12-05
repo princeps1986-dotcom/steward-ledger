@@ -21,7 +21,7 @@ const { createDataKeyStore } = require('./dataKey.cjs');
 const { parseRestoreLog } = require('./restoreLog.cjs');
 const { verifyBackupFile, isEncryptedFile } = require('./backupVerify.cjs');
 const { createBackupReaders } = require('./backupReader.cjs');
-const { isOnOneDrive, receiptFilePath, writeNewFile } = require('./receiptFiles.cjs');
+const { isOnOneDrive, receiptFilePath, writeNewFile, PDF_NAME } = require('./receiptFiles.cjs');
 const { pcHeader, passwordHeader, parseHeader, deriveKey, createEncryptStream } = require('./backupCrypto.cjs');
 
 // 설치한 앱은 환경변수로 다른 주소를 열지 않습니다(그 페이지가 백업 읽기 기능을 쓰지 못하게).
@@ -113,7 +113,6 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     await fs.unlink(s.tmp).catch(() => undefined);
   }
   // 세션 번호: 서로 다른 백업(주기·종료·직접)이 겹쳐도 줄이 섞이지 않게 합니다(새로 시작하면 이전 세션은 취소됨).
-  // 백업은 렌더러가 한 달치씩 줄 단위(NDJSON)로 보내고 main이 gzip 파일로 바로 씁니다. 메모리는 한 달치 수준에 머뭅니다.
   let sessionCounter = 0;
   const SAFE_STREAM_NAME_RE = /^[A-Za-z0-9_-]+\.slbk$/;
 
@@ -153,7 +152,6 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   }
   // 백업 시작. kind: close(종료 때) · periodic(앱을 쓰는 동안) · manual(저장 위치를 고름, 취소하면 null)
   ipcMain.handle('backup:begin', async (event, spec) => {
-    await abortAutoSession();
     const kind = spec && spec.kind;
     if (kind === 'manual' && !(await roleIs('admin', 'finance'))) throw new Error(NOT_ALLOWED); // 직접 백업 만들기는 관리자·재정담당만
     if (kind === 'manual') {
@@ -498,7 +496,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
 
   // PDF 저장: 현재 화면을 인쇄 모양(A4 가로, @page)대로 PDF로 만들어 저장 위치를 선택하게 합니다. 저장하면 download:done으로 알립니다.
   ipcMain.handle('report:save-pdf', async (event, name) => {
-    if (typeof name !== 'string' || !/^[^\\/:*?"<>|]+\.pdf$/i.test(name)) throw new Error('잘못된 파일 이름');
+    if (typeof name !== 'string' || !PDF_NAME.test(name)) throw new Error('잘못된 파일 이름');
     const win = BrowserWindow.fromWebContents(event.sender);
     const res = await dialog.showSaveDialog(win, {
       title: 'PDF 저장',
