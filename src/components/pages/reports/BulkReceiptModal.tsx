@@ -62,7 +62,8 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const { churchInfo: church } = useSettings();
   const demoActive = useDemoActive();
   const isDesktop = !!desktop();
-  const [donations, setDonations] = useState<Donation[] | null>(null);
+  // 읽어 온 연도와 내역. 연도를 바꾸는 동안에는 앞 연도 목록을 흐리게 둔 채 읽어(창 크기가 줄었다 늘지 않게) loading으로 막습니다.
+  const [loaded, setLoaded] = useState<{ year: string; list: Donation[] } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   // 발급 연도: 보고서 화면에서 고른 연도로 시작하고 창 안에서 바꿀 수 있습니다(주별 화면에서 열거나, 1월에 지난해 영수증을 낼 때).
   const [year, setYearState] = useState(f.year);
@@ -79,17 +80,18 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
   const stopRef = useRef(false);
   const busy = progress !== null;
+  const loading = !loadFailed && loaded?.year !== year;
+  const donations = loaded?.list ?? null;
 
   useEffect(() => {
     let stop = false;
-    setDonations(null);
     setLoadFailed(false);
     void (async () => {
       const out: Donation[] = [];
       for (const mm of MONTHS) out.push(...(await readMonth(`${year}-${mm}`)));
       return out;
     })()
-      .then((list) => !stop && setDonations(list))
+      .then((list) => !stop && setLoaded({ year, list }))
       .catch(() => !stop && setLoadFailed(true));
     return () => {
       stop = true;
@@ -119,7 +121,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
     return { rows: all.filter((r) => !r.skip), skipped: all.filter((r) => r.skip) };
   }, [named, members, memberById, typeById, excludedTypes, mode, dup]);
   // 기준·포함 종류를 바꾸면 대상이 달라지므로 1쪽으로 돌아갑니다.
-  const paging = usePaging(rows.length, PAGE_SIZE, `${mode}|${[...excludedTypes].sort().join(',')}`);
+  const paging = usePaging(rows.length, PAGE_SIZE, `${year}|${mode}|${[...excludedTypes].sort().join(',')}`);
   const picked = useMemo(() => rows.filter((r) => checked.has(r.key)), [rows, checked]);
   const pickedTotal = picked.reduce((s, r) => s + r.total, 0);
   // 헌금 종류 목록은 연도 전체에서(아무도 고르지 않아도 켜고 끌 수 있게), 옆 금액은 체크한 사람들만의 합계
@@ -131,7 +133,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const missing = missingChurchFields(church);
   const blocked = loadFailed
     ? '헌금 내역을 읽지 못했습니다. 창을 닫고 다시 열어 주세요.'
-    : !donations
+    : loading
       ? '헌금 내역을 불러오는 중입니다.'
       : rows.length === 0
         ? '발급할 성도가 없습니다.'
@@ -317,9 +319,9 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
             {mode === 'FAMILY' ? <p className="col-span-3 text-gray-600">대표자 합산은 현재 묶음 기준으로 묶고 현재 대표자 명의로 발급합니다. 묶음이 없는 성도는 본인 명의입니다.</p> : null}
           </div>
 
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || loading}>
             <legend className="label">포함할 헌금 종류</legend>
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <div className={`flex flex-wrap gap-x-4 gap-y-1 ${loading ? 'opacity-50' : ''}`}>
               {typeSums.map((t) => (
                 <label key={t.id} className="flex items-center gap-1.5">
                   <input type="checkbox" checked={!excludedTypes.has(t.id)} onChange={() => toggleType(t.id)} />
@@ -329,7 +331,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
             </div>
           </fieldset>
 
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || loading} aria-busy={loading}>
             <div className="mb-1 flex items-center gap-3">
               <span className="label mb-0">발급 대상 ({mode === 'FAMILY' ? '대표자 합산' : '개인 기준'})</span>
               <button type="button" className="btn px-2 py-0.5 text-xs" onClick={() => setChecked(new Set(rows.map((r) => r.key)))}>
@@ -338,11 +340,18 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
               <button type="button" className="btn px-2 py-0.5 text-xs" onClick={() => setChecked(new Set())}>
                 전체 해제
               </button>
-              <span className="ml-auto font-semibold">
-                {picked.length}명 · 합계 <span className="text-blue-700">{formatWon(pickedTotal)}</span>
-              </span>
+              {loading ? (
+                <span className="ml-auto flex items-center gap-1.5 font-semibold text-blue-700" role="status">
+                  <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" aria-hidden />
+                  {year}년 내역을 불러오는 중…
+                </span>
+              ) : (
+                <span className="ml-auto font-semibold">
+                  {picked.length}명 · 합계 <span className="text-blue-700">{formatWon(pickedTotal)}</span>
+                </span>
+              )}
             </div>
-            <div ref={paging.scrollRef} className="overflow-auto rounded border border-gray-200">
+            <div ref={paging.scrollRef} className={`overflow-auto rounded border border-gray-200 transition-opacity ${loading ? 'opacity-50' : ''}`}>
               <table className="w-full text-left">
                 <thead className="sticky top-0 bg-gray-50">
                   <tr>

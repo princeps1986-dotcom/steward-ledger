@@ -22,8 +22,13 @@ const resetData = () => {
   march.splice(0, march.length, don('a', 100), don('b', 50), don('c', 70), don(null, 999));
 };
 resetData();
+// 2025년 내역 읽기를 시험에서 잠시 멈출 수 있게 합니다(불러오는 중 화면 확인용).
+let hold2025: Promise<void> | null = null;
 vi.mock('../../../services/storage/storageService', () => ({
-  readMonth: async (ym: string) => (ym === '2026-03' ? march : []),
+  readMonth: async (ym: string) => {
+    if (ym.startsWith('2025') && hold2025) await hold2025;
+    return ym === '2026-03' ? march : [];
+  },
 }));
 vi.mock('../../../contexts/MemberContext', () => ({
   useMembers: () => members,
@@ -192,6 +197,24 @@ describe('기부금영수증 일괄 발급 창', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '발급 연도' }), { target: { value: '2026' } });
     await screen.findByRole('checkbox', { name: '김철수 발급' });
     expect(screen.getByText(/0명 · 합계/)).toBeTruthy();
+  });
+
+  it('연도를 바꾸는 동안 앞 목록을 그대로(흐리게) 두고 불러오는 중을 보이며, 다 읽으면 바꾼다', async () => {
+    let release = () => undefined as void;
+    hold2025 = new Promise<void>((ok) => (release = ok));
+    try {
+      setup({});
+      await screen.findByRole('checkbox', { name: '김철수 발급' });
+      fireEvent.change(screen.getByRole('combobox', { name: '발급 연도' }), { target: { value: '2025' } });
+      expect(await screen.findByText('2025년 내역을 불러오는 중…')).toBeTruthy();
+      expect(screen.getByRole('checkbox', { name: '김철수 발급' })).toBeTruthy(); // 목록이 비지 않아 창 크기가 그대로
+      expect(screen.getByRole('button', { name: '전체 선택' }).matches(':disabled')).toBe(true); // 막힌 fieldset 안
+      release();
+      expect(await screen.findByText('발급할 성도가 없습니다.')).toBeTruthy();
+      expect(screen.queryByText('2025년 내역을 불러오는 중…')).toBeNull();
+    } finally {
+      hold2025 = null;
+    }
   });
 
   it('브라우저에도 [성도별 PDF 저장] 단추가 있고, 누르면 PC 앱 전용이라는 안내와 인쇄 창으로 PDF 만드는 방법을 알린다', async () => {

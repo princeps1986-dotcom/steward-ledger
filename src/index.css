@@ -188,6 +188,8 @@ tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
 .receipt-sheet .rc-seal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: none; mix-blend-mode: multiply; }
 .receipt-sheet .rc-seal-church { width: 22mm; height: 22mm; object-fit: contain; }
 .receipt-sheet .rc-seal-pastor { width: 15mm; height: 15mm; object-fit: contain; }
+/* 직인(22mm)과 담임목사 도장(15mm)이 겹치지 않게 두 줄 중심 간격을 19mm로: (22+15)/2 = 18.5mm. 종류 8줄 영수증에서도 아래 여백 안에 들어감 */
+.receipt-sheet .rc-issue .rc-signline + .rc-signline { margin-top: 9.5mm; }
 .print-spacer, .print-foot { display: none; }
 /* 보고서 표의 금액 열 머리글(헌금 종류·월·합계, 오른쪽 정렬): 내역이 없는 좁은 열에서 이름이 한 글자씩 세로로 꺾이지 않게 최소 너비(한글 4자가 한 줄에 들어가는 5em)를 둡니다.
    더 긴 이름은 두 줄로 나뉩니다. 한 줄로 고정하면(keep-all) 빈 열까지 이름 길이만큼 넓어져 표 전체가 크게 줄어듭니다(화면·인쇄 공통). */
