@@ -1,7 +1,9 @@
 import { allowed } from '../../../services/auth/access';
 import type { useSettingsPage } from '../../../hooks/useSettingsPage';
 
-type Props = { s: ReturnType<typeof useSettingsPage> };
+declare const __APP_VERSION__: string; // vite.config.ts의 define(package.json version)
+
+type Props ={ s: ReturnType<typeof useSettingsPage> };
 
 /** 프로그램 업데이트 영역(데스크톱 앱, 관리자·재정담당). 상태와 동작은 useAppUpdate.ts */
 export function AppUpdateSection({ s }: Props) {
@@ -11,7 +13,7 @@ export function AppUpdateSection({ s }: Props) {
       {s.isDesktop && allowed('update:check') ? (
         <section className="card space-y-3" aria-labelledby="app-update-title">
           <h3 id="app-update-title" className="font-semibold">
-            프로그램 업데이트
+            프로그램 업데이트 <span className="ml-1 text-sm font-normal text-gray-500">현재 버전 {__APP_VERSION__}</span>
           </h3>
           <p className="text-sm text-gray-600">[업데이트 확인]을 누를 때만 인터넷에 접속합니다. 새 버전은 바뀐 부분만 내려받고, 앱을 닫을 때 설치된 뒤 앱이 자동으로 다시 열리며 데이터는 그대로 유지됩니다.</p>
           <div className="flex flex-wrap items-center gap-2" aria-live="polite">
