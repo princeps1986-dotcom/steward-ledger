@@ -162,14 +162,17 @@ export function bulkReceiptTargets(
     .sort((a, b) => compareKo(a.donorName, b.donorName) || (a.phoneLast4 === b.phoneLast4 ? 0 : !a.phoneLast4 ? 1 : !b.phoneLast4 ? -1 : compareFixed(a.phoneLast4, b.phoneLast4)) || compareFixed(a.key, b.key));
 }
 
+/** 동명이인인데 연락처 뒷4자리가 없으면 등록일(구별용), 아니면 빈 문자열 */
+export const dupRegisteredDate = (m: Member | undefined, dupNames: ReadonlySet<string>): string =>
+  m && !m.phoneLast4 && dupNames.has(m.name.replace(/\s/g, '')) ? registeredDateOf(m) : '';
+
 /**
  * 일괄 발급 목록의 성명 옆 구별 표시: 연락처 뒷4자리 · 직분. 동명이인인데 뒷4자리가 없으면 등록일도 붙여
  * 목록에서 누구인지 고를 수 있게 합니다(예: `집사 · 등록 2024-03-01`).
  */
 export function bulkReceiptTag(m: Member | undefined, dupNames: ReadonlySet<string>): string {
   if (!m) return '';
-  const dup = dupNames.has(m.name.replace(/\s/g, ''));
-  const reg = dup && !m.phoneLast4 ? registeredDateOf(m) : '';
+  const reg = dupRegisteredDate(m, dupNames);
   return [m.phoneLast4 ?? '', normalizePosition(m.position), reg ? `등록 ${reg}` : ''].filter(Boolean).join(' · ');
 }
 
@@ -182,13 +185,14 @@ const filePart = (s: string): string => s.trim().replace(/[\\/:*?"<>|\u0000-\u00
 export const bulkReceiptTopFolder = (year: string, demo: boolean): string => `${demo ? '시연용_' : ''}${year}_기부금_영수증`;
 
 /**
- * 성도별 PDF 저장 위치: 성도 폴더 `이름_뒷4자리`(없으면 이름), 파일 `기부금영수증_연도_뒷4자리_이름.pdf`.
- * 같은 실행에서 폴더 이름이 겹치면 두 번째부터 `_2`, `_3`을 붙여 다른 사람 파일이 섞이지 않게 합니다.
+ * 성도별 PDF 저장 위치: 성도 폴더 `이름_뒷4자리`(없으면 동명이인은 `이름_등록일`, 아니면 이름), 파일 `기부금영수증_연도_뒷4자리_이름.pdf`.
+ * 등록일은 실행마다 바뀌지 않아, 대상이 달라져도 같은 사람은 같은 폴더에 들어갑니다.
+ * 그래도 폴더 이름이 겹치면(같은 날 등록한 동명이인) 두 번째부터 `_2`, `_3`을 붙여 다른 사람 파일이 섞이지 않게 합니다.
  */
-export function bulkReceiptPaths(targets: readonly { donorName: string; phoneLast4: string }[], year: string, demo: boolean): { folder: string; file: string }[] {
+export function bulkReceiptPaths(targets: readonly { donorName: string; phoneLast4: string; registered?: string }[], year: string, demo: boolean): { folder: string; file: string }[] {
   const seen = new Map<string, number>();
-  return targets.map(({ donorName, phoneLast4 }) => {
-    const base = folderPart(phoneLast4 ? `${donorName}_${phoneLast4}` : donorName);
+  return targets.map(({ donorName, phoneLast4, registered }) => {
+    const base = folderPart(phoneLast4 ? `${donorName}_${phoneLast4}` : registered ? `${donorName}_${registered}` : donorName);
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
     const mid = phoneLast4 ? `${filePart(phoneLast4)}_` : '';

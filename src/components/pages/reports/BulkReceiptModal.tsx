@@ -9,7 +9,7 @@ import type { Donation } from '../../../contexts/types';
 import { desktop } from '../../../services/desktopBridge';
 import { formatWon } from '../../../services/domain/amount';
 import { todayString } from '../../../services/domain/dates';
-import { bulkReceiptPaths, bulkReceiptTag, bulkReceiptTargets, bulkReceiptTopFolder, missingChurchFields, receiptByType, receiptLines, receiptTotals, type BulkReceiptMode, type ReceiptLine } from '../../../services/domain/receipt';
+import { bulkReceiptPaths, bulkReceiptTag, bulkReceiptTargets, bulkReceiptTopFolder, dupRegisteredDate, missingChurchFields, receiptByType, receiptLines, receiptTotals, type BulkReceiptMode, type ReceiptLine } from '../../../services/domain/receipt';
 import { duplicateNames } from '../../../services/domain/memberName';
 import { useDemoActive } from '../../../services/demo/demoState';
 import { readMonth } from '../../../services/storage/storageService';
@@ -33,6 +33,8 @@ interface Row {
   phoneLast4: string;
   /** 목록 성명 옆 구별 표시(뒷4자리 · 직분 · 동명이인 등록일) */
   tag: string;
+  /** 뒷4자리 없는 동명이인의 등록일(성도별 PDF 폴더 구별용) */
+  registered: string;
   lines: ReceiptLine[];
   /** 이 명의의 헌금 전부(포함하지 않는 종류도 포함). 헌금 종류 옆 합계를 체크한 사람만으로 낼 때 씀 */
   donations: Donation[];
@@ -101,7 +103,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const named = useMemo(() => (donations ?? []).filter((d) => d.memberId !== null), [donations]);
   const typeSums = useMemo(() => receiptByType(named, typeById), [named, typeById]);
   const dup = useMemo(() => duplicateNames(members), [members]);
-  const { rows, skipped } = useMemo(() => {
+  const { all: everyone, rows, skipped } = useMemo(() => {
     const all = bulkReceiptTargets(named, members, memberById, typeById, mode).map((t): Row => {
       const { total, byMember } = receiptTotals(t.donations, excludedTypes);
       const holder = t.holderId ? memberById.get(t.holderId) : undefined;
@@ -110,6 +112,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
         donorName: t.donorName,
         phoneLast4: t.phoneLast4,
         tag: bulkReceiptTag(holder, dup),
+        registered: dupRegisteredDate(holder, dup),
         lines: receiptLines(t.byType, excludedTypes),
         donations: t.donations,
         total,
@@ -118,7 +121,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
         skip: !t.donorName ? '대표자 없음' : total <= 0 ? '합계 0원' : '',
       };
     });
-    return { rows: all.filter((r) => !r.skip), skipped: all.filter((r) => r.skip) };
+    return { all, rows: all.filter((r) => !r.skip), skipped: all.filter((r) => r.skip) };
   }, [named, members, memberById, typeById, excludedTypes, mode, dup]);
   // 기준·포함 종류를 바꾸면 대상이 달라지므로 1쪽으로 돌아갑니다.
   const paging = usePaging(rows.length, PAGE_SIZE, `${year}|${mode}|${[...excludedTypes].sort().join(',')}`);
@@ -168,9 +171,9 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
     const d = desktop();
     if (!d) return;
     const top = bulkReceiptTopFolder(year, demoActive);
-    // 동명이인의 _2 폴더는 체크 여부와 상관없이 전체 목록 순서로 정합니다(나눠 발급해도 두 사람이 같은 폴더에 섞이지 않게).
-    const all = bulkReceiptPaths(rows, year, demoActive);
-    const paths = picked.map((r) => all[rows.indexOf(r)]);
+    // 동명이인 폴더는 등록일로 나누고, 그래도 겹칠 때의 _2는 체크·제외 여부와 상관없이 걸러 내기 전 목록 순서로 정합니다(나눠 발급해도 섞이지 않게).
+    const all = bulkReceiptPaths(everyone, year, demoActive);
+    const paths = picked.map((r) => all[everyone.indexOf(r)]);
     const list = picked;
     stopRef.current = false;
     setResult(null);

@@ -174,14 +174,26 @@ describe('기부금영수증 일괄 발급 창', () => {
     expect(typeLabel().textContent).toContain('170원');
   });
 
-  it('동명이인을 따로 발급해도 두 번째 사람은 _2 폴더에 저장한다(체크한 사람끼리만 비교하지 않음)', async () => {
-    members.push(member('d', '최민수'), member('e', '최민수'));
+  it('뒷자리 없는 동명이인은 등록일 폴더에 저장해, 따로·나중에 발급해도 섞이지 않는다', async () => {
+    members.push({ ...member('d', '최민수'), registeredAt: '2024-03-01' }, { ...member('e', '최민수'), registeredAt: '2025-05-05' });
     march.push(don('d', 10), don('e', 20));
     const save = vi.fn(async (..._args: string[]) => ({ path: 'D:\\a.pdf' }));
     setup({ receiptBaseInfo: async () => ({ label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });
     await screen.findByRole('checkbox', { name: '김철수 발급' });
     // 목록은 이름 → 성도 id 순이라 두 번째 최민수가 e입니다. e만 체크해 저장합니다.
     fireEvent.click(screen.getAllByRole('checkbox', { name: '최민수 발급' })[1]);
+    savePdf();
+    expect(await screen.findByText('1건 저장')).toBeTruthy();
+    expect(save.mock.calls[0][2]).toBe('최민수_2025-05-05');
+  });
+
+  it('등록일로도 못 나누는 동명이인은, 앞사람이 합계 0원으로 빠져도 뒷사람이 _2 폴더를 그대로 쓴다', async () => {
+    members.push(member('d', '최민수'), member('e', '최민수'));
+    march.push(don('d', 0), don('e', 20));
+    const save = vi.fn(async (..._args: string[]) => ({ path: 'D:\\a.pdf' }));
+    setup({ receiptBaseInfo: async () => ({ label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });
+    // d는 0원이라 목록에서 빠지고 e만 보입니다. 걸러 내기 전 순서(d → e)로 번호를 정하므로 e는 _2입니다.
+    fireEvent.click(await screen.findByRole('checkbox', { name: '최민수 발급' }));
     savePdf();
     expect(await screen.findByText('1건 저장')).toBeTruthy();
     expect(save.mock.calls[0][2]).toBe('최민수_2');

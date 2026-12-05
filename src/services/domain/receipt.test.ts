@@ -174,4 +174,12 @@ describe('기부금영수증 일괄 발급', () => {
     ]);
     expect(bulkReceiptPaths([{ donorName: '홍길동', phoneLast4: '1234' }], '2026', true)[0].file).toBe('시연용_기부금영수증_2026_1234_홍길동.pdf');
   });
+
+  it('뒷자리 없는 동명이인은 등록일 폴더: 앞사람이 빠져도 같은 폴더, 같은 날 등록이면 _2', () => {
+    const a = { donorName: '김영희', phoneLast4: '', registered: '2024-03-01' };
+    const b = { donorName: '김영희', phoneLast4: '', registered: '2025-05-05' };
+    expect(bulkReceiptPaths([a, b], '2026', false).map((p) => p.folder)).toEqual(['김영희_2024-03-01', '김영희_2025-05-05']);
+    expect(bulkReceiptPaths([b], '2026', false)[0].folder).toBe('김영희_2025-05-05');
+    expect(bulkReceiptPaths([a, { ...b, registered: '2024-03-01' }], '2026', false).map((p) => p.folder)).toEqual(['김영희_2024-03-01', '김영희_2024-03-01_2']);
+  });
 });
