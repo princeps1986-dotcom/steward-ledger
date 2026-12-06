@@ -17,7 +17,7 @@ type Step =
   | { kind: 'password'; email: string; isDefaultAdmin: boolean }
   | { kind: 'create'; email: string; mode: 'set' | 'signup'; isDefaultAdmin: boolean; needsCode?: boolean }
   | { kind: 'done'; email: string; result: 'created' | 'signedUp'; isDefaultAdmin: boolean }
-  | { kind: 'status'; email: string; status: 'pending' | 'disabled' | 'wait'; until?: number; isDefaultAdmin: boolean }
+  | { kind: 'status'; email: string; status: 'pending' | 'disabled' | 'wait'; until?: number; isDefaultAdmin: boolean; back?: Step }
   | { kind: 'recover'; email: string }
   | { kind: 'code'; email: string; code: string };
 
@@ -43,9 +43,9 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
     setStep(next);
   };
   const toStart = () => go({ kind: 'email' });
-  /** 5번 틀려 막혔으면 기다리는 안내로, 아니면 칸 아래에 오류 */
-  const showError = (r: AuthError, e: string, isDefaultAdmin: boolean) => {
-    if (r.waitSeconds) go({ kind: 'status', email: e, status: 'wait', until: Date.now() + r.waitSeconds * 1000, isDefaultAdmin });
+  /** 5번 틀려 막혔으면 기다리는 안내로(기다린 뒤 [다시 시도]는 막힌 그 화면으로), 아니면 칸 아래에 오류 */
+  const showError = (r: AuthError, back: Extract<Step, { email: string }>) => {
+    if (r.waitSeconds) go({ kind: 'status', email: back.email, status: 'wait', until: Date.now() + r.waitSeconds * 1000, isDefaultAdmin: 'isDefaultAdmin' in back ? back.isDefaultAdmin : true, back });
     else setError(r.error);
   };
   const run = async (fn: () => Promise<void>) => {
@@ -102,7 +102,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
         const r = await login({ email: step.email, password: pw });
         if (r) {
           setPw('');
-          showError(r, step.email, step.isDefaultAdmin);
+          showError(r, step);
         }
       });
     };
@@ -145,7 +145,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
           return go({ kind: 'done', email: step.email, result: 'signedUp', isDefaultAdmin: step.isDefaultAdmin });
         }
         const r = await call(api?.authCreatePassword(step.needsCode ? { ...form, code } : form));
-        if ('error' in r) return showError(r, step.email, step.isDefaultAdmin);
+        if ('error' in r) return showError(r, step);
         go(r.recoveryCode ? { kind: 'code', email: step.email, code: r.recoveryCode } : { kind: 'done', email: step.email, result: 'created', isDefaultAdmin: step.isDefaultAdmin });
       });
     };
@@ -219,7 +219,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
     );
   }
 
-  if (step.kind === 'status') return <StatusCard step={step} onRetry={() => go({ kind: 'password', email: step.email, isDefaultAdmin: step.isDefaultAdmin })} onBack={toStart} />;
+  if (step.kind === 'status') return <StatusCard step={step} onRetry={() => go(step.back ?? { kind: 'password', email: step.email, isDefaultAdmin: step.isDefaultAdmin })} onBack={toStart} />;
 
   // 복구 코드로 재설정(기본 관리자)
   const ready = formatRecoveryCode(code).length === 19 && passwordOk(pw) && pw === again;
@@ -228,7 +228,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
     if (!ready) return;
     void run(async () => {
       const r = await call(api?.authRecover({ email: step.email, code, password: pw }));
-      if ('error' in r) return showError(r, step.email, true);
+      if ('error' in r) return showError(r, step);
       go({ kind: 'code', email: step.email, code: r.recoveryCode });
     });
   };
@@ -282,7 +282,7 @@ function StatusCard({ step, onRetry, onBack }: { step: Extract<Step, { kind: 'st
   const text = {
     pending: ['승인을 기다리고 있습니다', `${step.email}의 가입 신청을 관리자가 아직 승인하지 않았습니다. 승인되면 로그인할 수 있습니다.`],
     disabled: ['사용이 중지된 계정입니다', `${step.email} 계정은 쓸 수 없습니다. 관리자에게 문의하세요.`],
-    wait: ['잠시 뒤에 다시 시도하세요', `비밀번호를 5번 틀려 잠시 막았습니다. ${Math.floor(left / 60)}분 ${left % 60}초 뒤에 다시 시도할 수 있습니다.`],
+    wait: ['잠시 뒤에 다시 시도하세요', `5번 틀려 잠시 막았습니다. ${Math.floor(left / 60)}분 ${left % 60}초 뒤에 다시 시도할 수 있습니다.`],
   }[step.status];
   return (
     <AuthCard title={text[0]} lead={<p role="status">{text[1]}</p>}>

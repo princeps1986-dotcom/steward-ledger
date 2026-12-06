@@ -67,7 +67,7 @@ export function AdminPage() {
                   <td className="td">{u.email}</td>
                   <td className="td whitespace-nowrap">{formatDateTime(u.addedAt)}</td>
                   <td className="td">
-                    <select className="input" aria-label={`${u.email} 줄 역할`} value={grant[u.email] ?? 'viewer'} onChange={(e) => setGrant({ ...grant, [u.email]: e.target.value as Role })}>
+                    <select className="input" aria-label={`${u.email} 줄 역할`} value={grant[u.email] ?? (u.isDefaultAdmin ? 'admin' : 'viewer')} onChange={(e) => setGrant({ ...grant, [u.email]: e.target.value as Role })}>
                       {ROLES.map((r) => (
                         <option key={r} value={r}>
                           {ROLE_LABEL[r]}
@@ -76,7 +76,7 @@ export function AdminPage() {
                     </select>
                   </td>
                   <td className="td whitespace-nowrap text-right">
-                    <button type="button" className="btn-primary" disabled={a.busy} onClick={() => void a.approve(u.email, grant[u.email] ?? 'viewer')}>
+                    <button type="button" className="btn-primary" disabled={a.busy} onClick={() => void a.approve(u.email, grant[u.email] ?? (u.isDefaultAdmin ? 'admin' : 'viewer'))}>
                       승인
                     </button>{' '}
                     <button type="button" className="btn-danger-outline" disabled={a.busy} onClick={() => setAsk({ kind: 'reject', email: u.email })}>
@@ -93,7 +93,7 @@ export function AdminPage() {
       <section className="card space-y-3">
         <h2 className="text-base font-semibold">계정·역할</h2>
         <p className="text-sm text-gray-600">
-          계정은 최대 10명, 관리자는 1~3명입니다. 기본 관리자는 다른 관리자가 바꾸거나 지울 수 없고, 마지막 관리자는 내리거나 중지할 수 없습니다. 비밀번호를 잊은 사람은 [비밀번호 초기화]를 누르면 다음 로그인 때 새로 만듭니다.
+          계정은 최대 10명, 관리자는 1~3명입니다. 기본 관리자는 다른 관리자가 내리거나 지울 수 없고(가입 신청이면 [관리]로만 승인), 마지막 관리자는 내리거나 중지할 수 없습니다. 비밀번호를 잊은 사람은 [비밀번호 초기화]를 누르면 다음 로그인 때 새로 만듭니다.
           백업 복원·전체 초기화는 [설정 정보]에서, 기간 헌금 삭제는 이 탭 아래에서 관리자만 할 수 있습니다.
         </p>
         {a.rebuiltAt ? (
@@ -122,7 +122,7 @@ export function AdminPage() {
           <tbody>
             {a.users.map((u) => {
               const self = u.email === a.me;
-              const locked = u.isDefaultAdmin; // 기본 관리자: 역할·중지·초기화·삭제 모두 불가(본인도 역할은 못 바꿈)
+              const locked = u.isDefaultAdmin; // 기본 관리자: 중지·초기화·삭제 불가, 역할은 관리로 올리기만 됨(내리기는 main이 거절)
               return (
                 <tr key={u.email}>
                   <td className="td">
@@ -135,7 +135,7 @@ export function AdminPage() {
                       className="input"
                       aria-label={`${u.email} 역할`}
                       value={u.role}
-                      disabled={a.busy || locked}
+                      disabled={a.busy || (locked && u.role === 'admin')}
                       onChange={(e) => {
                         const next = e.target.value as Role;
                         if (self && next !== 'admin') setMyNewRole(next);

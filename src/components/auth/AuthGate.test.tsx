@@ -172,6 +172,23 @@ describe('AuthGate', () => {
     await waitFor(() => expect(api.authCreatePassword).toHaveBeenCalledWith({ email: 'a@b.c', password: PW, code: 'K7QM-4RTX-9HWP-C2ND' }));
   });
 
+  it('복구 코드를 5번 틀려 막혔다가 [다시 시도]하면 막힌 그 화면(복구 코드 칸)으로 돌아간다', async () => {
+    const api = setDesktop({ lookup: { state: 'noPassword', isDefaultAdmin: true, needsCode: true } as Lookup });
+    api.authCreatePassword.mockResolvedValue({ error: '5분 뒤에 다시 시도하세요.', waitSeconds: 0.001 } as never);
+    render(app);
+    await screen.findByLabelText('이메일');
+    await enterEmail();
+    await screen.findByLabelText('복구 코드');
+    type('복구 코드', 'k7qm4rtx9hwpc2nd');
+    type('새 비밀번호', PW);
+    type('새 비밀번호 확인', PW);
+    fireEvent.click(await screen.findByRole('button', { name: '비밀번호 만들기' }));
+    const retry = (await screen.findByRole('button', { name: '다시 시도' })) as HTMLButtonElement;
+    await waitFor(() => expect(retry.disabled).toBe(false), { timeout: 2500 });
+    fireEvent.click(retry);
+    expect(await screen.findByLabelText('복구 코드')).toBeTruthy();
+  });
+
   it('승인 대기 중인 이메일은 안내만 보여 준다', async () => {
     setDesktop({ lookup: { state: 'pending', isDefaultAdmin: false } });
     render(app);

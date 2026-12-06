@@ -188,7 +188,7 @@ export interface AuthStatus {
   email: string | null;
   role: Role | null;
   hasPin: boolean;
-  /** 기본 관리자(복구 코드를 다루고, 다른 관리자가 바꾸거나 지울 수 없음) */
+  /** 기본 관리자(복구 코드를 다루고, 다른 관리자가 내리거나 지울 수 없음) */
   isDefaultAdmin?: boolean;
   /** 화면을 다시 불러와 잠김: PIN·비밀번호로 풀기 전에는 main이 데이터 열쇠를 주지 않음 */
   locked?: boolean;

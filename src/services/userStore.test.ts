@@ -307,6 +307,31 @@ describe('관리자 규칙', () => {
   });
 });
 
+describe('예전 목록에 기본 관리자가 없거나 낮은 역할일 때', () => {
+  const legacy = (users: { email: string; role: Role }[]) => {
+    const d = dir();
+    writeFileSync(join(d, 'users.json'), JSON.stringify({ version: 1, users: users.map((u, i) => ({ sub: `g-${i}`, addedAt: '2026-01-01T00:00:00.000Z', disabled: false, pin: null, ...u })) }));
+    return open(d);
+  };
+
+  it('가입 신청한 기본 관리자는 관리 역할로만 승인된다', async () => {
+    const s = legacy([{ email: B, role: 'admin' }]);
+    await s.createPassword({ email: B, password: PW });
+    expect(await s.lookup(ADMIN)).toMatchObject({ state: 'unknown', isDefaultAdmin: true });
+    await s.signUp({ email: ADMIN, password: PW });
+    await expect(s.approve(ADMIN, 'viewer', B)).rejects.toThrow('[관리] 역할로 승인');
+    await s.approve(ADMIN, 'admin', B);
+    expect(await s.login({ email: ADMIN, password: PW })).toMatchObject({ role: 'admin' });
+  });
+
+  it('낮은 역할로 들어 있던 기본 관리자는 관리로 올릴 수 있지만, 다시 내릴 수는 없다', async () => {
+    const s = legacy([{ email: B, role: 'admin' }, { email: ADMIN, role: 'finance' }]);
+    await s.setRole(ADMIN, 'admin', B);
+    expect((await s.list()).find((u) => u.email === ADMIN)?.role).toBe('admin');
+    await expect(s.setRole(ADMIN, 'viewer', B)).rejects.toThrow('내릴 수 없습니다');
+  });
+});
+
 describe('복구 코드(기본 관리자)', () => {
   it('맞는 코드(대소문자·빈칸·하이픈 무시)로 비밀번호를 바꾸고 새 코드를 받으며, 예전 코드는 더 못 쓴다', async () => {
     const { s, recoveryCode } = await withAdmin();

@@ -396,6 +396,8 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         const users = await read();
         const u = need(users, email);
         if (!u.pending) fail('이미 승인된 계정입니다.');
+        // 기본 관리자는 역할을 내릴 수 없으므로(setRole) 처음부터 관리 역할로만 승인합니다.
+        if (isDefault(u) && role !== 'admin') fail('기본 관리자는 [관리] 역할로 승인하세요.');
         if (approved(users).length >= MAX_USERS) fail(`계정은 최대 ${MAX_USERS}명입니다. 먼저 쓰지 않는 계정을 지우세요.`);
         if (role === 'admin' && adminCount(users) >= MAX_ADMINS) fail(`관리자는 최대 ${MAX_ADMINS}명입니다. 다른 역할로 승인하세요.`);
         u.pending = false;
@@ -438,7 +440,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         const u = need(users, email);
         if (u.pending) fail('가입 신청은 [승인]에서 역할을 정하세요.');
         if (u.role === role) return;
-        if (isDefault(u)) fail('기본 관리자의 역할은 바꿀 수 없습니다.');
+        if (isDefault(u) && role !== 'admin') fail('기본 관리자의 역할은 내릴 수 없습니다.'); // 관리로 올리는 것은 됨
         if (role === 'admin' && adminCount(users) >= MAX_ADMINS) fail(`관리자는 최대 ${MAX_ADMINS}명입니다. 먼저 다른 관리자를 내리세요.`);
         if (isActiveAdmin(u) && activeAdminCount(users) < 2) fail('마지막 관리자는 내릴 수 없습니다. 먼저 다른 관리자를 추가하세요.');
         const was = u.role;
@@ -522,4 +524,4 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
   };
 }
 
-module.exports = { createUserStore, passwordProblem, MAX_USERS, MAX_ADMINS, MAX_PENDING, PIN_MAX_FAILS, PW_MAX_FAILS, MAX_LOG };
+module.exports = { createUserStore, passwordProblem };
