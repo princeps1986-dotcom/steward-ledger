@@ -19,7 +19,8 @@
     "electron:dev": "cross-env ELECTRON_DEV_URL=http://localhost:5173 electron .",
     "electron:start": "npm run build && electron .",
     "smoke": "node scripts/smoke.mjs",
-    "dist": "node scripts/check-release.mjs && npm run lint && npm test && npm run build && electron-builder --win nsis"
+    "bundle:electron": "node scripts/bundle-electron.mjs",
+    "dist": "node scripts/check-release.mjs && npm run lint && npm test && npm run build && npm run bundle:electron && electron-builder --win nsis"
   },
   "build": {
     "appId": "org.church.offering-ledger",
@@ -33,9 +34,13 @@
     },
     "files": [
       "dist/**/*",
-      "electron/**/*",
+      "dist-electron/main.cjs",
+      "dist-electron/preload.cjs",
       "package.json"
     ],
+    "extraMetadata": {
+      "main": "dist-electron/main.cjs"
+    },
     "win": {
       "icon": "build/icon.ico",
       "target": [

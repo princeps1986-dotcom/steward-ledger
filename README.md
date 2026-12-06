@@ -35,10 +35,12 @@ npm test           # 자동 테스트
 npm run lint       # 코드 규칙 검사(oxlint: 훅·접근성 등, 경고도 실패)
 npm run build      # 타입 검사 + 웹 빌드
 npm run smoke      # 빌드한 앱을 임시 데이터 폴더로 띄워 동작 확인 (build 후)
-npm run dist       # 설치 파일(release/) — 기본 관리자 이메일 확인·lint·test·build를 거침
+npm run dist       # 설치 파일(release/) — 기본 관리자 이메일 확인·lint·test·build·main 묶기를 거침
 ```
 
 - `npm install` 뒤 Electron 실행 파일이 받아지지 않았으면(`node_modules/electron/dist`가 없음) `node node_modules/electron/install.js`를 한 번 실행하세요.
-- 설치용으로 묶은 앱은 `npx electron-builder --win dir --publish never` 뒤 `SMOKE_EXE=release\win-unpacked\StewardLedger.exe npm run smoke`로 시험합니다.
+- 설치 파일에는 `electron/` 원본 대신 `npm run bundle:electron`이 한 파일씩 묶어 압축한 `dist-electron/main.cjs`·`preload.cjs`만 들어갑니다(원래 파일 이름·주석이 남지 않음). 개발 실행·시험은 원본을 그대로 씁니다.
+- 소스맵(묶은 위치 → 원래 파일·줄)은 설치 파일에 넣지 않고 `release/sourcemaps/<버전>/`에 남깁니다. 오류 로그 위치를 찾을 때 쓰고, 원본 코드가 들어 있으니 남에게 넘기지 마세요.
+- 묶은 main은 `npm run bundle:electron` 뒤 `SMOKE_ENTRY=dist-electron/main.cjs npm run smoke`로, 설치용으로 묶은 앱은 `npx electron-builder --win dir --publish never` 뒤 `SMOKE_EXE=release\win-unpacked\StewardLedger.exe npm run smoke`로 시험합니다.
 
 나머지 명령은 `package.json`의 `scripts`를 보세요. 시험용 데이터는 `npm run testdata`로 백업 파일을 만든 뒤 [백업 파일 복원]으로 불러옵니다. 폴더 구조, 릴리스 절차, 시연 페이지 배포는 [ARCHITECTURE.md §4](ARCHITECTURE.md#4-코드-구조)와 [§18](ARCHITECTURE.md#18-빌드--실행--배포)을 보세요.

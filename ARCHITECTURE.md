@@ -97,7 +97,7 @@ src/
     ├── shared/         DatePicker, Modal, Notice, ThemePicker, MemberFormFields, MemberPicker, Pager, ErrorBoundary …
     └── pages/          donation-input · reports · members · offerings · settings · help
 electron/               main.cjs(창·백업 IPC), preload.cjs(노출 API), backupCrypto.cjs(백업 암호화), backupVerify.cjs(백업 검증), backupReader.cjs(풀린 백업 읽기), restoreLog.cjs(복원 기록), dataPaths.cjs(데이터 폴더), pcKey.cjs(자동 백업용 PC 키), receiptFiles.cjs(영수증 성도별 PDF 저장 위치 검사·OneDrive 판정)
-scripts/                testdata-core.mjs(생성 규칙), generate-test-data.mjs(파일 생성), smoke.mjs(스모크 시험), dev-app.mjs(개발 서버 + Electron 창)
+scripts/                testdata-core.mjs(생성 규칙), generate-test-data.mjs(파일 생성), smoke.mjs(스모크 시험), dev-app.mjs(개발 서버 + Electron 창), bundle-electron.mjs(설치용 main·preload 묶기, 소스맵은 release/sourcemaps에 따로)
 .github/workflows/      pages.yml (시연 페이지 자동 배포)
 ```
 
@@ -462,7 +462,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | `npm run testdata` | 시험 데이터 백업 파일 생성 |
 | `npm run smoke` | Electron 스모크 시험(`npm run build` 후) |
 | `npm run electron:dev` / `electron:start` | 데스크톱 앱 실행(개발 / 빌드 후) |
-| `npm run dist` | 코드 규칙 검사(`npm run lint`, 경고도 실패)와 시험(`npm test`)을 통과하면 Windows 설치 파일(`release/`, NSIS, 설치 경로 변경 가능, 삭제해도 데이터 보존) |
+| `npm run dist` | 코드 규칙 검사(`npm run lint`, 경고도 실패)와 시험(`npm test`)을 통과하고 main·preload를 `dist-electron/`에 묶은 뒤(소스맵은 설치 파일 밖 `release/sourcemaps/<버전>/`) Windows 설치 파일(`release/`, NSIS, 설치 경로 변경 가능, 삭제해도 데이터 보존) |
 
 * **시연 페이지:** `main`에 올리면 `.github/workflows/pages.yml`이 빌드해 GitHub Pages에 배포합니다(저장소 Settings → Pages의 Source가 “GitHub Actions”여야 함).
 * **새 버전 알림(웹만):** 빌드마다 `dist/version.json`(`{id}`)을 만들고 같은 값을 번들에 `__BUILD_ID__`로 넣습니다. 열려 있는 화면은 10분마다·탭으로 돌아올 때 `version.json`을 확인하고, 다르거나 나중에 불러오는 파일(엑셀 등)이 없어져 `vite:preloadError`가 나면 `NewVersionBanner`로 [새로고침]을 안내합니다(자동 새로고침은 입력 중 내용 유실 때문에 하지 않음). 이미 열려 있던 옛 화면은 새로고침해야 새 버전이 됩니다.

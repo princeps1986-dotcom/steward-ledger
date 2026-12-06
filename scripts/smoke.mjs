@@ -12,6 +12,7 @@ const PORT = 9400 + Math.floor(Math.random() * 500);
 const appData = mkdtempSync(join(tmpdir(), 'steward-smoke-'));
 // SMOKE_EXE=설치 전 묶음(release\win-unpacked\StewardLedger.exe)을 주면 포장된 앱이 원격 디버깅 옵션을 거절하고 바로 끝나는지만 봅니다.
 const exe = process.env.SMOKE_EXE;
+// SMOKE_ENTRY=dist-electron/main.cjs를 주면 설치 파일에 들어갈 묶은 main으로 같은 검사를 합니다(npm run bundle:electron 뒤).
 const backupDir = join(appData, 'backups');
 // 지난번에 쓰다 끊긴 임시 파일: 앱이 시작할 때 지워야 합니다.
 const STALE_TMP = 'autosave_20200101_000000.slbk.tmp';
@@ -19,7 +20,7 @@ if (!exe) {
   mkdirSync(backupDir, { recursive: true });
   writeFileSync(join(backupDir, STALE_TMP), 'x');
 }
-const child = spawn(exe || electronPath, exe ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`], { env: { ...process.env, STEWARD_TEST_APPDATA: appData, STEWARD_TEST_BACKUP_DIR: backupDir, STEWARD_DEFAULT_ADMIN: 'admin@smoke.test' }, stdio: 'ignore' });
+const child = spawn(exe || electronPath, exe ? [`--remote-debugging-port=${PORT}`] : [process.env.SMOKE_ENTRY || '.', `--remote-debugging-port=${PORT}`], { env: { ...process.env, STEWARD_TEST_APPDATA: appData, STEWARD_TEST_BACKUP_DIR: backupDir, STEWARD_DEFAULT_ADMIN: 'admin@smoke.test' }, stdio: 'ignore' });
 const failures = [];
 const check = (name, ok, detail = '') => {
   console.log(`${ok ? '통과' : '실패'}  ${name}${detail ? ` — ${detail}` : ''}`);
