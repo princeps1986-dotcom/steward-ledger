@@ -272,9 +272,11 @@ describe('관리자 규칙', () => {
   it('관리자끼리 비밀번호를 초기화하면 그 사람은 이메일만 넣고 새로 만든다(자기 자신은 안 됨)', async () => {
     const { s } = await withAdmin();
     await addUser(s, B, 'admin');
-    await addUser(s, C, 'admin');
+    const c = await addUser(s, C, 'admin');
+    await s.setPin(c.sub, '123456');
     await expect(s.resetPassword(B, B)).rejects.toThrow('[비밀번호 바꾸기]');
     await s.resetPassword(C, B);
+    expect(await s.verifyPin(c.sub, '123456')).toEqual({ ok: false, noPin: true }); // 초기화하면 PIN도 지움
     expect(await s.lookup(C)).toMatchObject({ state: 'noPassword' });
     await expect(s.login({ email: C, password: PW })).rejects.toThrow('먼저 비밀번호를 만드세요');
     await s.createPassword({ email: C, password: PW2 });

@@ -1,16 +1,18 @@
 import { checkPassword } from '../../services/auth/password';
 
-/** 입력하는 대로 맞춘 규칙을 보여 주는 체크리스트. again을 주면 "두 칸이 같음"도 봅니다. */
+/** 입력하는 대로 맞춘 규칙을 보여 주는 체크리스트. again을 주면(확인 칸 아래) "두 칸이 같음"만 봅니다. */
 export function PasswordRules({ pw, again }: { pw: string; again?: string }) {
   const c = checkPassword(pw);
-  const items: [string, boolean][] = [
-    ['8자 이상', c.length],
-    ['영문자', c.letter],
-    ['숫자', c.digit],
-    ['특수문자 (!@#$ 등)', c.special],
-  ];
-  if (!c.plain) items.push(['한글·빈칸은 쓸 수 없음', false]);
-  if (again !== undefined) items.push(['두 칸이 같음', pw.length > 0 && pw === again]);
+  const items: [string, boolean][] =
+    again !== undefined
+      ? [['두 칸이 같음', pw.length > 0 && pw === again]]
+      : [
+          ['8자 이상', c.length],
+          ['영문자', c.letter],
+          ['숫자', c.digit],
+          ['특수문자 (!@#$ 등)', c.special],
+          ...(c.plain ? [] : ([['한글·빈칸은 쓸 수 없음', false]] as [string, boolean][])),
+        ];
   return (
     <ul aria-label="비밀번호 규칙" className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
       {items.map(([text, ok]) => (

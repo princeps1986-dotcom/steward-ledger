@@ -410,8 +410,10 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         if (isDefault(u)) fail('기본 관리자의 비밀번호는 초기화할 수 없습니다(기본 관리자는 복구 코드로 재설정).');
         if (u.pending) fail('가입 신청은 먼저 승인하세요.');
         u.pw = null;
+        u.pin = null; // 초기화한 계정은 예전 PIN으로도 풀 수 없게(비밀번호를 새로 만든 뒤 PIN도 다시 만듦)
         u.fails = 0;
         u.waitUntil = null;
+        if (u.sub) pinFails.delete(u.sub);
         await write(users, [actorEmail, `${u.email} 비밀번호 초기화`, 'password']);
       }),
 

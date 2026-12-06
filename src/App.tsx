@@ -65,8 +65,8 @@ export function App() {
       <BrowserNotice />
       <DemoBanner />
       {preparing ? <DemoPreparing done={preparing.done} total={preparing.total} /> : null}
-      <header className="no-print flex items-center gap-6 bg-slate-800 px-4 text-white">
-        <h1 className="flex items-center gap-2 py-3 text-base font-bold">
+      <header className="no-print flex flex-wrap items-center gap-x-4 bg-slate-800 px-4 text-white">
+        <h1 className="flex items-center gap-2 whitespace-nowrap py-3 text-base font-bold">
           <img src={logoUrl} alt="" className="h-6 w-6" />
           청지기 장부
         </h1>
@@ -74,7 +74,7 @@ export function App() {
           {visiblePages().map((p) => (
             <button
               key={p.key}
-              className={`px-4 py-3 text-sm ${nav.page === p.key ? 'bg-slate-900 font-semibold' : 'text-slate-300 hover:text-white'}`}
+              className={`whitespace-nowrap px-3 py-3 text-sm ${nav.page === p.key ? 'bg-slate-900 font-semibold' : 'text-slate-300 hover:text-white'}`}
               aria-current={nav.page === p.key ? 'page' : undefined}
               onClick={() => goPage(p.key)}
             >

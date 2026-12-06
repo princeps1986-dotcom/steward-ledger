@@ -30,7 +30,7 @@ export function SessionBar() {
   };
   const digits = (v: string) => v.replace(/\D/g, '');
   return (
-    <div className="ml-auto flex items-center gap-3 text-xs text-slate-300">
+    <div className="ml-auto flex items-center gap-3 whitespace-nowrap py-2 text-xs text-slate-300">
       <span>
         {s.email} · {ROLE_LABEL[s.role]}
       </span>

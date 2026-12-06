@@ -13,7 +13,7 @@ export const LABEL = 'mb-1.5 block text-sm font-medium text-gray-700';
  */
 export function AuthCard({ title, lead, children }: { title: string; lead?: ReactNode; children: ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--app-bg)] p-4">
+    <main className="flex min-h-screen break-keep items-center justify-center bg-[var(--app-bg)] p-4">
       <div className="flex w-[48rem] max-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl max-sm:flex-col">
         <aside aria-hidden="true" className="relative flex w-56 shrink-0 flex-col justify-between gap-6 bg-slate-900 p-8 text-slate-300 print:hidden max-sm:w-full max-sm:flex-row max-sm:items-end max-sm:p-6">
           <span className="pointer-events-none absolute inset-2.5 rounded-xl border border-dashed border-slate-300/40" />
