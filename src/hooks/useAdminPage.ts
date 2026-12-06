@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { currentUser } from '../services/auth/currentUser';
 import type { Role } from '../services/auth/roles';
-import { desktop, type AccountLogEntry, type UserEntry } from '../services/desktopBridge';
+import { desktop, type UserEntry } from '../services/desktopBridge';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** 관리자 탭: 계정·역할 관리와 로그인·변경 기록. 실제 규칙(관리자 1~2명, 최대 10명 등)은 main의 userStore가 지키고, 여기서는 오류 문구만 보여 줍니다. */
+/**
+ * 관리자 탭: 가입 신청 승인·거절, 계정·역할 관리, 비밀번호 초기화, 기본 관리자의 복구 코드 새로 만들기.
+ * 실제 규칙(관리자 1~3명, 최대 10명, 기본 관리자 보호 등)은 main의 userStore가 지키고, 여기서는 오류 문구만 보여 줍니다. 기록은 [계정 기록] 메뉴.
+ */
 export function useAdminPage() {
   const api = desktop();
   const [users, setUsers] = useState<UserEntry[]>([]);
-  const [log, setLog] = useState<AccountLogEntry[]>([]);
   const [rebuiltAt, setRebuiltAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -21,7 +23,6 @@ export function useAdminPage() {
       if ('error' in u) return setError(u.error);
       if ('error' in l) return setError(l.error);
       setUsers(u.users);
-      setLog([...l.log].reverse()); // 최근 것이 위로
       setRebuiltAt(l.rebuiltAt ?? null);
     } catch (e) {
       setError(messageOf(e));
@@ -51,16 +52,29 @@ export function useAdminPage() {
     [reload],
   );
 
+  /** 기본 관리자 본인의 복구 코드 새로 만들기(현재 비밀번호 확인). 성공하면 { code }, 실패하면 { error } */
+  const renewRecovery = useCallback(
+    async (password: string): Promise<{ code: string } | { error: string }> => {
+      const r = await api?.authRenewRecovery(password).catch((e: unknown) => ({ error: messageOf(e) }));
+      if (!r) return { error: '이 PC 앱에서만 할 수 있습니다.' };
+      return 'error' in r ? { error: r.error } : { code: r.recoveryCode };
+    },
+    [api],
+  );
+
   return {
-    users,
-    log,
+    users: users.filter((u) => !u.pending),
+    requests: users.filter((u) => u.pending),
     rebuiltAt,
     error,
     busy,
     me: currentUser()?.email ?? null,
-    add: (email: string, role: Role) => change(() => api?.usersAdd({ email, role })),
+    approve: (email: string, role: Role) => change(() => api?.usersApprove(email, role)),
+    remove: (email: string) => change(() => api?.usersRemove(email)),
+    resetPassword: (email: string) => change(() => api?.usersResetPassword(email)),
     setRole: (email: string, role: Role) => change(() => api?.usersSetRole(email, role)),
     setDisabled: (email: string, disabled: boolean) => change(() => api?.usersSetDisabled(email, disabled)),
     ackRebuilt: () => change(() => api?.usersAckRebuilt()),
+    renewRecovery,
   };
 }

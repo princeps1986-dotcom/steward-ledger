@@ -19,7 +19,7 @@ if (!exe) {
   mkdirSync(backupDir, { recursive: true });
   writeFileSync(join(backupDir, STALE_TMP), 'x');
 }
-const child = spawn(exe || electronPath, exe ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`], { env: { ...process.env, STEWARD_TEST_APPDATA: appData, STEWARD_TEST_BACKUP_DIR: backupDir, STEWARD_TEST_NO_LOGIN: '1' }, stdio: 'ignore' });
+const child = spawn(exe || electronPath, exe ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`], { env: { ...process.env, STEWARD_TEST_APPDATA: appData, STEWARD_TEST_BACKUP_DIR: backupDir, STEWARD_DEFAULT_ADMIN: 'admin@smoke.test' }, stdio: 'ignore' });
 const failures = [];
 const check = (name, ok, detail = '') => {
   console.log(`${ok ? '통과' : '실패'}  ${name}${detail ? ` — ${detail}` : ''}`);
@@ -88,10 +88,13 @@ async function runChecks() {
   check('보안: 오른쪽 버튼 메뉴가 막힘', (await ev('(() => { const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; })()')) === true);
   const db = await ev(`new Promise((res, rej) => { const r = indexedDB.open('church-offering-ledger'); r.onsuccess = () => { const d = r.result; const o = { v: d.version, s: [...d.objectStoreNames].sort().join(',') }; d.close(); res(JSON.stringify(o)); }; r.onerror = () => rej(r.error); })`);
   check('저장소: kv·donations·audits가 만들어짐', JSON.parse(db).s === 'audits,donations,kv', db);
-  // 로그인 설정이 없는 환경(클라이언트 ID 없음)에서는 브라우저를 열지 않고 안내만 돌려준다. 화면에는 계정(이메일)만 오가고 토큰은 없다.
-  check('로그인 IPC: 설정이 없으면 안내만 돌려줌', JSON.stringify(await ev('window.desktop.authStatus()')) === '{"configured":false,"email":null,"role":null,"locked":false,"hasPin":false}');
-  const loginResult = await ev('window.desktop.authLogin()');
-  check('로그인 IPC: 설정이 없으면 로그인 시도가 안내 문구로 실패', typeof loginResult?.error === 'string' && loginResult.error.includes('클라이언트 ID'), JSON.stringify(loginResult));
+  // 로그인 전: 화면에는 계정(이메일·역할)만 오가고 비밀번호·해시는 없다. 등록 안 된 이메일은 로그인이 거절되고 [가입하기] 상태로 보인다.
+  check('로그인 IPC: 로그인 전 상태', JSON.stringify(await ev('window.desktop.authStatus()')) === '{"email":null,"role":null,"locked":false,"hasPin":false,"isDefaultAdmin":false}');
+  const loginResult = await ev('window.desktop.authLogin({ email: "nobody@x.co", password: "Abcd1234!" })');
+  check('로그인 IPC: 등록 안 된 이메일은 거절', loginResult?.error === '등록되지 않은 이메일입니다.', JSON.stringify(loginResult));
+  const looked = await ev('Promise.all([window.desktop.authLookup("nobody@x.co"), window.desktop.authLookup("admin@smoke.test")])');
+  // 설치한 앱(SMOKE_EXE)은 환경변수 대신 authConfig의 기본 관리자를 쓰므로 둘째 확인은 개발 실행에서만 합니다.
+  check('로그인 IPC: 처음 쓰는 PC에서는 기본 관리자만 비밀번호 만들기', looked[0]?.state === 'unknown' && (exe || looked[1]?.state === 'noPassword'), JSON.stringify(looked));
   // 로그인하지 않은 상태에서는 PIN 만들기·확인 모두 거절한다.
   const pinSet = await ev('window.desktop.authSetPin("123456")');
   check('로그인 IPC: 로그인 없이는 PIN을 만들 수 없음', pinSet?.error === '로그인이 필요합니다.', JSON.stringify(pinSet));
@@ -103,7 +106,7 @@ async function runChecks() {
   const keyReplace = await ev('window.desktop.dataKeyReplace()');
   check('열쇠 IPC: 로그인 없이는 열쇠 교체도 거절', keyReplace?.error === '로그인이 필요합니다.' && !('key' in keyReplace), JSON.stringify(keyReplace));
   // 계정·역할 관리는 로그인한 관리자만(로그인 없이는 목록·등록·역할 변경 모두 거절).
-  const userCalls = await ev('Promise.all([window.desktop.usersList(), window.desktop.usersAdd({ email: "x@y.co", role: "admin" }), window.desktop.usersSetRole("x@y.co", "viewer"), window.desktop.usersSetDisabled("x@y.co", true), window.desktop.usersLog()])');
+  const userCalls = await ev('Promise.all([window.desktop.usersList(), window.desktop.usersApprove("x@y.co", "admin"), window.desktop.usersRemove("x@y.co"), window.desktop.usersResetPassword("x@y.co"), window.desktop.usersSetRole("x@y.co", "viewer"), window.desktop.usersSetDisabled("x@y.co", true), window.desktop.usersLog()])');
   check('계정 관리 IPC: 로그인 없이는 모두 거절', userCalls.every((r) => r?.error === '로그인이 필요합니다.'), JSON.stringify(userCalls));
   const stale = await ev('window.desktop.backupWrite(999, "x").then(() => "통과됨", (e) => "거부")');
   check('백업 IPC: 모르는 세션의 쓰기는 거부', stale === '거부', stale);

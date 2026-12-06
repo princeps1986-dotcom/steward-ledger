@@ -40,11 +40,11 @@
 └────────────────────────────────────────────────────────────────┘
 ```
 
-서버가 없고 헌금 데이터는 네트워크로 나가지 않습니다(PC앱의 구글 로그인과 [업데이트 확인]만 main이 인터넷을 씁니다). 모든 데이터는 렌더러의 IndexedDB에 있고, 같은 코드가 일반 브라우저(시연용 GitHub Pages, 개발용)에서도 그대로 동작합니다.
+서버가 없고 헌금 데이터는 네트워크로 나가지 않습니다([업데이트 확인]만 main이 인터넷을 씁니다. 로그인도 PC 안에서 합니다). 모든 데이터는 렌더러의 IndexedDB에 있고, 같은 코드가 일반 브라우저(시연용 GitHub Pages, 개발용)에서도 그대로 동작합니다.
 
 ## 2. 설계 원칙
 
-1. **로컬 우선:** 서버 없이 로컬에서 즉시 영구 저장(로그인에만 인터넷, 헌금 자료는 전송하지 않음).
+1. **로컬 우선:** 서버 없이 로컬에서 즉시 영구 저장(로그인도 PC 안에서, 헌금 자료는 전송하지 않음).
 2. **로직과 보기의 분리:** `components/`의 `.tsx`에는 비즈니스 로직이 없고 값과 이벤트 핸들러를 연결만 합니다. 판단·상태는 `hooks/`, 규칙은 `services/domain/`(순수 함수, 단위 테스트 대상).
 3. **필요한 곳만 다시 그리기:** `use-context-selector`로 값이 바뀐 조각을 구독하는 컴포넌트만 렌더링합니다.
 4. **전부 아니면 전무:** 여러 키를 바꾸는 작업은 IndexedDB 트랜잭션(Dexie) 하나로 원자적으로 처리합니다.
@@ -375,7 +375,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 * `requestSingleInstanceLock()`으로 중복 실행 차단. `contextIsolation: true`, `nodeIntegration: false`. CSP는 응답 헤더로 강제. 서비스 워커·PWA 없음. 업데이트는 자동으로 확인하지 않고 사용자가 누를 때만 확인합니다(아래).
 * **영문 저장·백업 경로:** 데이터 폴더는 `%APPDATA%\StewardLedger`, 기본 백업 폴더는 그 안의 `backup`입니다(설치 폴더는 업데이트·재설치 때 설치 프로그램이 통째로 지우므로 쓰지 않음. 예전 기본 폴더 `문서\StewardLedgerBackup`의 파일은 옮기거나 지우지 않음). 이전 버전의 한글 데이터 폴더(`교회헌금회계`)가 있으면 앱이 데이터를 열기 전에 한 번 이름을 바꿔 옮기고(예전 한글 백업 폴더 `문서\교회헌금백업`은 옮기거나 지우지 않음), 옮기지 못하면(다른 프로그램이 사용 중 등) 데이터를 잃지 않도록 이전 폴더를 계속 씁니다. 설치 폴더 이름도 영문입니다: `productName`이 `StewardLedger`라 기본 설치 위치는 `%LOCALAPPDATA%\Programs\StewardLedger`, 설치 파일은 `StewardLedger Setup 1.0.0.exe`이며 데이터와는 별개입니다(바탕화면·시작 메뉴 바로가기 이름 `청지기 장부`와 창 제목은 표시용이라 한글 그대로). 이미 한글 폴더(`청지기장부`)에 설치된 PC에 새 설치 파일을 실행하면 설치 프로그램이 이전 설치 위치를 그대로 재사용할 수 있으므로, 영문 폴더로 옮기려면 기존 프로그램을 먼저 제거(데이터는 `deleteAppDataOnUninstall: false`로 보존)한 뒤 설치합니다. 테스트는 `src/services/dataPaths.test.ts`.
-* **프로그램 업데이트(`electron-updater`):** 설정 화면의 [업데이트 확인]을 누를 때만 main이 `update:check`로 GitHub 릴리스(`build.publish`)의 `latest.yml`을 읽습니다(평소에는 네트워크를 쓰지 않음, 포장된 앱에서만). [내려받기]는 `update:download`로 `.blockmap`을 비교해 바뀐 블록만 받고(`update:progress`로 진행률), 사용자가 앱을 닫으면 종료 백업이 끝난 뒤 안내창을 띄우고 `quitAndInstall(true, true)`로 화면 없이 설치한 다음 앱을 다시 엽니다(설치 중 사용자가 직접 연 앱은 설치 프로그램이 닫아 구글 로그인의 127.0.0.1 대기가 끊기기 때문). Windows 종료 때는 `autoInstallOnAppQuit`가 다시 열지 않고 설치합니다. 강제 재시작은 없습니다. 내려받은 파일은 `latest.yml`의 sha512로 확인합니다. 오류는 경로가 섞이지 않은 고정 문구로 바꿔 보냅니다. 화면용 라이브러리는 vite가 `dist`에 묶으므로 `devDependencies`에 두고, 설치 파일에는 `electron-updater`와 그 의존성만 들어갑니다.
+* **프로그램 업데이트(`electron-updater`):** 설정 화면의 [업데이트 확인]을 누를 때만 main이 `update:check`로 GitHub 릴리스(`build.publish`)의 `latest.yml`을 읽습니다(평소에는 네트워크를 쓰지 않음, 포장된 앱에서만). [내려받기]는 `update:download`로 `.blockmap`을 비교해 바뀐 블록만 받고(`update:progress`로 진행률), 사용자가 앱을 닫으면 종료 백업이 끝난 뒤 안내창을 띄우고 `quitAndInstall(true, true)`로 화면 없이 설치한 다음 앱을 다시 엽니다(설치 중 사용자가 직접 연 앱은 설치 프로그램이 닫아 버리기 때문). Windows 종료 때는 `autoInstallOnAppQuit`가 다시 열지 않고 설치합니다. 강제 재시작은 없습니다. 내려받은 파일은 `latest.yml`의 sha512로 확인합니다. 오류는 경로가 섞이지 않은 고정 문구로 바꿔 보냅니다. 화면용 라이브러리는 vite가 `dist`에 묶으므로 `devDependencies`에 두고, 설치 파일에는 `electron-updater`와 그 의존성만 들어갑니다.
   * **릴리스 절차:** `package.json`의 `version`과 `APP_VERSION`을 올리고 `src/changelog.ts`에 그 버전의 바뀐 점을 적은 뒤(주요 항목은 앞에 ★, 업데이트 후 창 맨 위에 강조됨) `npm run dist` → `release/`의 `StewardLedger Setup x.y.z.exe`, 같은 이름의 `.blockmap`, `latest.yml` 세 파일을 GitHub 릴리스(태그 `vx.y.z`)에 올립니다(`GH_TOKEN`을 설정하면 `npx electron-builder --win nsis --publish always`로도 가능).
 * **화면 멈춤 대응:** `render-process-gone`(비정상 종료)이면 창을 다시 불러오고(1분에 3번 넘으면 안내 후 중단), `unresponsive`이면 [기다리기 / 다시 불러오기]를 묻습니다. 데이터는 IndexedDB에 있어 다시 불러와도 이어서 쓸 수 있습니다. React 화면 오류는 `ErrorBoundary`가 화면 단위로 잡아 앱 전체가 하얗게 되지 않고 메뉴를 계속 쓸 수 있습니다(메뉴를 옮기면 새로 시작).
 * **preload**(`electron/preload.cjs`)는 `contextBridge`로 최소 API만 노출합니다: 자동 백업 쓰기·정리, 백업 파일 검사·풀어 읽기(파일 또는 main이 해석하는 전체 복원 표식), 가장 최근 종료 전체 백업 찾기(`latestAutoBackup`, 전체 복원용), 저장 파일 열기/폴더 보기, 다운로드 완료 알림, 업데이트.
@@ -388,14 +388,14 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ### 13.1 로그인·역할·데이터 열쇠 (권한 체계)
 
-계획·결정 이유는 `docs/plans/권한-체계-계획.md`입니다.
+계획·결정 이유는 `docs/plans/권한-체계-계획.md`, 이메일·비밀번호 로그인(1.5.0)은 `docs/plans/자체-로그인-계획.md`입니다.
 
-* **로그인(`electron/auth.cjs`, `idToken.cjs`):** 구글 OAuth 2.0 + PKCE(S256), 시스템 브라우저와 `127.0.0.1` 무작위 포트 loopback, `state`·`nonce`. 토큰 교환·키 조회는 main의 `fetch`(렌더러 CSP `connect-src 'self'`는 그대로)이고 ID 토큰은 Node `crypto`로 서명(RS256)·iss·aud·exp·nonce·`email_verified`를 확인합니다. 토큰은 저장하지 않고 화면에는 이메일·역할만 넘깁니다. 실행할 때마다 로그인합니다.
-* **계정·역할(`electron/userStore.cjs`):** `users.bin`(IndexedDB 밖, 백업 제외)에 계정·역할·PIN 해시(scrypt)·기록(최근 100건)을 `safeStorage`(DPAPI)로 잠가 둡니다(계획 `docs/plans/계정목록-보호-계획.md`). 빈 목록이면 처음 로그인한 사람이 관리자, 이메일 사전 등록은 첫 로그인에서 `sub`와 묶이고, 미등록·중지 계정은 거절(기록은 남김). 관리자 1~2명·최대 10명. 메모장으로 고친 목록은 풀리지 않아 로그인을 거절합니다(데이터 열쇠까지 풀리지 않으면 Windows가 바뀐 것으로 보고 새 PC처럼 처리). 목록을 지우면 `data-key.bin`에 적어 둔 관리자(앵커)만 다시 관리자가 되고, 다른 계정은 거절합니다. 예전 평문 `users.json`은 한 번 옮긴 뒤 지우고, 그 뒤에 들어온 평문은 거절합니다. 목록을 다시 만들면 `rebuiltAt`과 기록을 남기고, 관리자 탭이 [확인했습니다]를 누를 때까지 경고를 보입니다(`users:log`·`users:ack-rebuilt`). 한계: 같은 Windows 계정에서 DPAPI를 푸는 프로그램을 짜는 사람은 막지 못합니다(헌금 데이터 암호화와 같은 수준).
+* **로그인(`electron/auth.cjs`, `userStore.cjs`, 1.5.0):** 이메일 + 비밀번호를 main이 `users.bin`의 scrypt 해시(솔트 16바이트, `timingSafeEqual`)와 비교합니다. 인터넷·외부 서버를 쓰지 않습니다. `auth.cjs`는 로그인한 계정(`sub`·이메일·역할)과 잠김 여부만 메모리에 두는 세션입니다. 로그인 화면은 이메일을 먼저 받아 `auth:lookup`으로 상태(등록 안 됨·승인 대기·비밀번호 없음·사용 중·사용 중지)를 보고 비밀번호 입력·[가입하기]·비밀번호 만들기·안내로 나눕니다. 비밀번호·복구 코드는 5번 틀리면 5분 동안 막고(`waitUntil`), 비밀번호 규칙(8자 이상, 영문자·숫자·특수문자)은 main `passwordProblem`과 화면 `src/services/auth/password.ts`가 같게 확인합니다(시험 `password.test.ts`).
+* **계정·역할(`electron/userStore.cjs`):** `users.bin`(IndexedDB 밖, 백업 제외)에 계정·역할·비밀번호·PIN 해시(scrypt)·가입 신청(`pending`)·복구 코드 해시·기록(최근 2,000건, 구분 `kind`)을 `safeStorage`(DPAPI)로 잠가 둡니다(계획 `docs/plans/계정목록-보호-계획.md`). 새 사람은 [가입하기]로 승인 대기 계정을 만들고 관리자가 `users:approve`로 역할을 줍니다(대기 최대 10건, 거절은 `users:remove`). 비밀번호가 없는 계정(예전 구글 계정·`users:reset-password`로 초기화)은 이메일만으로 비밀번호를 만들고 다시 로그인합니다. 승인된 계정이 없으면 기본 관리자(`authConfig.cjs`의 `defaultAdmin`, 개발 실행은 `STEWARD_DEFAULT_ADMIN`)와 앵커의 관리자만 비밀번호를 만들어 관리자가 됩니다. 기본 관리자는 다른 관리자가 역할 변경·중지·초기화·삭제할 수 없고, 비밀번호를 만들 때 복구 코드(16자, 해시만 저장)를 받아 `auth:recover`로 재설정합니다(쓰면 새 코드, `auth:renew-recovery`로 새로 만듦). 관리자 1~3명·최대 10명. 메모장으로 고친 목록은 풀리지 않아 거절합니다(데이터 열쇠까지 풀리지 않으면 Windows가 바뀐 것으로 보고 새 PC처럼 처리). 목록을 지우면 기본 관리자와 `data-key.bin`에 적어 둔 관리자(앵커)만 다시 관리자가 됩니다. 예전 평문 `users.json`은 한 번 옮긴 뒤 지우고, 그 뒤에 들어온 평문은 거절합니다. 목록을 다시 만들면 `rebuiltAt`과 기록을 남기고, 관리자 탭이 [확인했습니다]를 누를 때까지 경고를 보입니다(`users:log`·`users:ack-rebuilt`). 알려진 위험: 비밀번호가 없는 계정은 이 PC 앞에서 그 이메일을 아는 사람이 먼저 비밀번호를 만들 수 있습니다(초기화 직후 본인이 바로 만들도록 안내, 만든 일은 기록). 한계: 같은 Windows 계정에서 DPAPI를 푸는 프로그램을 짜는 사람은 막지 못합니다(헌금 데이터 암호화와 같은 수준).
 * **데이터 열쇠(`electron/dataKey.cjs`, `src/services/storage/cipher.ts`):** 무작위 256비트 열쇠를 `safeStorage`(DPAPI)로 잠가 `data-key.bin`에 둡니다. 형식 2는 열쇠와 함께 계정 목록의 앵커(사용 중인 관리자 `admins`, 목록을 잠가 두기 시작했는지 `sealed`)를 담고, 예전 형식(열쇠 하나)도 읽습니다. 앵커를 다시 쓸 때는 새 내용을 풀어 열쇠가 같은지 확인한 뒤에만 바꾸며, 예전 형식 사본은 남기지 않습니다(되돌려 놓으면 앵커를 건너뛸 수 있으므로). 로그인한 사용자에게만 IPC `data:key`로 주고, 화면은 `extractable: false`로 가져와 메모리에만 둡니다(로그아웃·PIN 5회 실패에서 버림). 풀 수 없는 열쇠는 덮어쓰지 않고, 관리자가 두 번 확인해야만 `.old`로 옮기고 새로 시작합니다. 로그인 직후 `prepareData`가 열쇠 받기 → (필요하면) 이 PC 키 백업 → 달 단위 암호화 이전을 합니다.
 * **역할 판단(`src/services/auth/roles.ts`, `access.ts`):** `can(role, action)` 표 하나를 화면과 쓰기 길목이 함께 씁니다. **main이 실제로 막는 것**은 계정 관리 IPC, 업데이트, 직접 백업, 기부금영수증 성도별 PDF 저장(`receipt:*`, 관리자·재정담당), 열쇠 교체, 풀린 백업 읽기(`backup:open-reader`·`backup:read`, 관리자만)뿐이고, 헌금 쓰기·복원·초기화·잠금은 데이터가 렌더러에 있어 화면·진입 함수·`transact` 규칙으로만 막습니다.
-* **재로그인·다시 불러오기(점검 반영):** PIN이 없는 잠금은 구글 재로그인으로 풀므로 이때만 `prompt=login`·`max_age=0`을 붙이고 ID 토큰의 `auth_time`이 방금인지 확인합니다(이미 로그인된 브라우저에서 계정만 눌러 통과하는 것을 막음). 앱 기본 메뉴는 없애(`Menu.setApplicationMenu(null)`) Ctrl+R을 막고, 화면이 두 번째로 불러와지면(충돌 뒤 재로드 포함) main이 로그인은 두고 잠급니다(`auth.lock`). 잠긴 동안 `guards.cjs`는 PIN 확인(`whileLocked`) 말고는 모든 IPC를 거절해 데이터 열쇠를 주지 않고, 화면은 앱을 열지 않은 채 잠금 화면만 보입니다(`AuthPhase` `reloaded`). PIN·구글 재로그인으로 풀면 그때 데이터를 준비합니다. 로그인·역할 검사(`freshSession` 등)도 `guards.cjs`에 있어 단위 시험합니다.
-* **자동 잠금(`useIdleLock`, `AuthGate`):** 15분 무조작이면 잠금 화면이 앱을 `inert`로 가립니다(입력 내용·주기 백업 유지). PIN 또는 구글 재로그인으로 풀고, 열쇠 폐기는 로그아웃·PIN 5회 실패 때만입니다.
+* **잠금 해제·다시 불러오기(점검 반영):** 잠금은 PIN이나 로그인한 계정의 비밀번호(`auth:unlock-password`, 잠긴 동안 받는 `whileLocked`, 그 사이 계정이 지워졌으면 로그아웃)로 풉니다. 앱 기본 메뉴는 없애(`Menu.setApplicationMenu(null)`) Ctrl+R을 막고, 화면이 두 번째로 불러와지면(충돌 뒤 재로드 포함) main이 로그인은 두고 잠급니다(`auth.lock`). 잠긴 동안 `guards.cjs`는 PIN·비밀번호 확인(`whileLocked`) 말고는 모든 IPC를 거절해 데이터 열쇠를 주지 않고, 화면은 앱을 열지 않은 채 잠금 화면만 보입니다(`AuthPhase` `reloaded`). 풀면 그때 데이터를 준비합니다. 로그인·역할 검사(`freshSession` 등)도 `guards.cjs`에 있어 단위 시험합니다.
+* **자동 잠금(`useIdleLock`, `AuthGate`):** 15분 무조작이면 잠금 화면이 앱을 `inert`로 가립니다(입력 내용·주기 백업 유지). PIN 또는 비밀번호로 풀고, 열쇠 폐기는 로그아웃·PIN 5회 실패 때만입니다.
 
 ## 14. 저장소 버전
 
@@ -444,7 +444,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 * **이전 설치본으로 복구하기 불가:** 데이터베이스 버전이 올라간 뒤에는, 한 번 실행한 데이터를 그 이전 설치본으로 열 수 없습니다. 복구해야 하면 먼저 백업 파일을 만들고, 이전 설치본에서 복원하세요.
 * 매우 큰 데이터(수십만 건 이상)에서는 종료 시 백업이 오래 걸려 종료 안내가 길게 보입니다(5초 후 건너뛰기 가능, 상한 5분).
 * 자동 백업 폴더를 OneDrive가 동기화하는 문서 폴더나 USB·네트워크 드라이브로 두면 쓰기가 느리거나 실패할 수 있습니다(실패하면 종료 전에 묻습니다). 데이터 폴더는 Windows 계정별이므로 다른 계정으로 로그인하면 비어 있습니다.
-* **로그인이 필요합니다:** 앱을 켤 때마다 인터넷과 구글 로그인이 필요해, 장애가 있으면 앱을 열 수 없습니다(수동 백업 파일을 따로 보관). OAuth 클라이언트 ID는 git에 올리지 않는 `electron/authConfig.local.cjs`(템플릿 `authConfig.cjs`를 덮어씀)에 넣어야 하며 없으면 로그인할 수 없습니다.
+* **기본 관리자 이메일:** 설치 파일을 만들 때 git에 올리지 않는 `electron/authConfig.local.cjs`에 `defaultAdmin`을 적어야 합니다(없으면 `scripts/check-release.mjs`가 출시를 멈춤). 설치 파일 안에 들어가므로 비밀은 아닙니다. 기본 관리자가 비밀번호와 복구 코드를 모두 잃으면 `users.bin`을 치우고 다시 만드는 수밖에 없습니다(헌금 데이터는 남음).
 * **열쇠 소실:** Windows 계정 비밀번호 재설정·프로필 손상·재설치로 DPAPI 열쇠를 풀 수 없으면 PC 키로 잠근 자동 백업도 열 수 없습니다. 사용자가 암호를 정한 수동 백업이 유일한 복구 수단입니다.
 * **역할은 앱 안의 규칙:** 같은 Windows 계정으로 데이터·계정 목록을 직접 여는 사람과, 로그인된 화면을 보는 사람(PIN 잠금으로 보완)은 막지 못합니다. 열람 역할도 종합 보고서에서 성도별 금액을 봅니다.
 * Windows 10 이상 64비트만 지원합니다(Electron 45).

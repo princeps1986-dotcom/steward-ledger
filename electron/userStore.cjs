@@ -1,8 +1,10 @@
-// 계정·역할 목록(%APPDATA%\StewardLedger\users.bin, IndexedDB 밖·백업 제외)과 자동 잠금 해제용 PIN.
-// 규칙은 docs/plans/권한-체계-계획.md 4·6장: 목록이 비었을 때 처음 로그인한 사람이 관리자, 이메일 사전 등록 → 첫 로그인에서 sub 결합,
-// 목록에 없거나 사용 중지된 계정은 거절, 최대 10명, 관리자 1~2명(마지막 관리자는 내리거나 중지할 수 없음).
-// 목록은 Windows 보안 저장소(DPAPI)로 잠가 두므로 메모장으로 고치면 풀리지 않아 로그인이 거절됩니다. 지우면 데이터 열쇠 파일에 적어 둔
-// 관리자(앵커, electron/dataKey.cjs)만 다시 관리자가 됩니다. 예전 평문 users.json은 한 번 옮긴 뒤 지우고, 그 뒤로 들어온 평문은 거절합니다.
+// 계정·역할 목록(%APPDATA%\StewardLedger\users.bin, IndexedDB 밖·백업 제외)과 이메일 + 비밀번호 로그인, 자동 잠금 해제용 PIN.
+// 규칙(docs/plans/자체-로그인-계획.md): 아이디는 이메일, 비밀번호는 scrypt 해시만 저장. 새 사람은 [가입하기] → 관리자가 승인하며 역할을 줌.
+// 비밀번호가 없는 계정(예전 구글 계정·관리자가 초기화한 계정)은 이메일만 넣고 비밀번호를 만든 뒤 다시 로그인합니다.
+// 승인된 계정이 하나도 없으면 기본 관리자(defaultAdmin, electron/authConfig.cjs)만 비밀번호를 만들어 관리자가 되고 복구 코드를 받습니다.
+// 최대 10명(승인된 계정), 관리자 1~3명(마지막 관리자는 내리거나 중지할 수 없음), 기본 관리자는 다른 관리자가 바꾸거나 지울 수 없음.
+// 목록은 Windows 보안 저장소(DPAPI)로 잠가 두므로 메모장으로 고치면 풀리지 않아 거절됩니다. 지우면 데이터 열쇠 파일에 적어 둔
+// 관리자(앵커, electron/dataKey.cjs)와 기본 관리자만 다시 관리자가 됩니다. 예전 평문 users.json은 한 번 옮긴 뒤 지우고, 그 뒤로 들어온 평문은 거절합니다.
 // 한계: 같은 Windows 계정에서 DPAPI를 푸는 프로그램을 짜면 고칠 수 있습니다(헌금 데이터 암호화와 같은 수준).
 // 잠그기·풀기(seal·open)와 앵커(anchor)를 받아 쓰므로 Electron 없이 시험할 수 있습니다(src/services/userStore.test.ts).
 const fs = require('node:fs/promises');
@@ -13,25 +15,57 @@ const { writeKeyFile } = require('./pcKey.cjs');
 
 const scrypt = promisify(crypto.scrypt);
 const ROLES = ['admin', 'finance', 'viewer'];
+const ROLE_KO = { admin: '관리', finance: '재정담당', viewer: '열람' }; // 화면의 ROLE_LABEL(src/services/auth/roles.ts)과 같게
 const MAX_USERS = 10;
-const MAX_ADMINS = 2;
+const MAX_ADMINS = 3;
+const MAX_PENDING = 10;
 const PIN_MAX_FAILS = 5;
+const PW_MAX_FAILS = 5;
+const PW_WAIT_MS = 5 * 60 * 1000;
+const MAX_LOG = 2000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PIN_RE = /^\d{6}$/;
-const MAX_LOG = 100;
 const CORRUPT = '계정 목록 파일을 읽을 수 없습니다. 이 PC의 소유자가 파일(users.bin)을 확인하세요.';
+// 복구 코드: 헷갈리는 0·O·1·I·L을 뺀 대문자·숫자 16자(4자씩 끊어 보여 줌)
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
-const fail = (msg) => {
-  throw new Error(msg);
+/** 비밀번호 규칙(화면의 src/services/auth/password.ts와 같은 규칙): 8~64자, 영문자·숫자·특수문자 각각 하나 이상, 한글·빈칸 없음 */
+function passwordProblem(pw) {
+  const s = String(pw ?? '');
+  if (!/^[\x21-\x7e]*$/.test(s)) return '비밀번호에는 영문자·숫자·특수문자만 쓸 수 있습니다(한글·빈칸 안 됨).';
+  if (s.length < 8 || s.length > 64) return '비밀번호는 8자 이상 64자 이하여야 합니다.';
+  if (!/[A-Za-z]/.test(s) || !/\d/.test(s) || !/[^A-Za-z0-9]/.test(s)) return '비밀번호에는 영문자·숫자·특수문자가 모두 들어가야 합니다.';
+  return null;
+}
+
+const fail = (msg, extra) => {
+  throw Object.assign(new Error(msg), extra);
 };
+
+async function hashSecret(text) {
+  const salt = crypto.randomBytes(16);
+  return { salt: salt.toString('base64'), hash: (await scrypt(String(text), salt, 32)).toString('base64') };
+}
+async function matches(text, h) {
+  if (!h) return false;
+  const hash = await scrypt(String(text), Buffer.from(h.salt, 'base64'), 32);
+  return crypto.timingSafeEqual(hash, Buffer.from(h.hash, 'base64'));
+}
+const newCode = () => {
+  const raw = Array.from({ length: 16 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
+  return raw.match(/.{4}/g).join('-');
+};
+const codeOf = (text) => String(text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /**
  * seal(text) → Buffer: 잠그기 · open(buf) → text: 풀기(못 풀면 throw)
  * anchor: { get() → { state: 'none'|'lost'|'ok', admins, sealed }, set({ admins, sealed }) } (electron/dataKey.cjs의 getAnchor·setAnchor)
+ * defaultAdmin: 기본 관리자 이메일(비어 있으면 승인된 계정이 없을 때 앵커의 관리자, 앵커도 없으면 처음 비밀번호를 만든 사람이 관리자)
  */
-function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
+function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin = '' }) {
   const file = path.join(dir, 'users.bin');
   const legacyFile = path.join(dir, 'users.json'); // 예전 평문 목록(옮긴 뒤 지움)
+  const defaultMail = String(defaultAdmin ?? '').trim().toLowerCase();
   // 읽고 고쳐 쓰는 동작을 한 줄로 세워, 동시에 불려도 서로의 변경을 덮어쓰지 않게 합니다.
   let chain = Promise.resolve();
   const exclusive = (fn) => {
@@ -40,14 +74,16 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
     return run;
   };
   let curLog = [];
-  // 데이터가 이미 있는 PC에서 계정 목록을 새로 만든 시각(관리자가 확인하면 지움). 누가 users.json을 바꿔 관리자가 된 흔적을 남깁니다.
+  // 데이터가 이미 있는 PC에서 계정 목록을 새로 만든 시각(관리자가 확인하면 지움). 누가 users.bin을 지워 관리자가 된 흔적을 남깁니다.
   let curRebuilt = null;
-  const pinFails = new Map(); // sub → 연속 실패 횟수(메모리에만: 앱을 다시 켜면 어차피 구글 로그인부터)
+  let curRecovery = null; // 기본 관리자 복구 코드의 해시
+  const pinFails = new Map(); // sub → PIN 연속 실패 횟수(메모리에만: 앱을 다시 켜면 어차피 비밀번호 로그인부터)
 
   const readOrNull = (f) => fs.readFile(f).catch((err) => (err.code === 'ENOENT' ? null : Promise.reject(err)));
   const empty = () => {
     curLog = [];
     curRebuilt = null;
+    curRecovery = null;
     return [];
   };
   /** 풀린 내용 → 목록. 깨진 내용을 빈 목록으로 보면 아무나 관리자가 되므로 오류로 알립니다. */
@@ -61,6 +97,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
     if (!data || !Array.isArray(data.users)) fail(CORRUPT);
     curLog = Array.isArray(data.log) ? data.log : [];
     curRebuilt = typeof data.rebuiltAt === 'string' ? data.rebuiltAt : null;
+    curRecovery = data.recovery && typeof data.recovery.hash === 'string' ? data.recovery : null;
     return data.users;
   }
 
@@ -77,8 +114,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
         return fail(CORRUPT);
       }
       const users = parse(text);
-      // 앵커를 지금 목록과 맞춥니다(같으면 쓰지 않음). 열쇠를 새로 만든 직후 비어 있는 앵커도 다음 읽기에서 채워집니다.
-      // 열쇠 파일이 없으면(none) 여기서 새 열쇠를 만들지 않습니다. 옮기다 멈춰 남은 평문(또는 나중에 들어온 평문)은 지웁니다.
+      // 앵커를 지금 목록과 맞춥니다(같으면 쓰지 않음). 열쇠 파일이 없으면(none) 여기서 새 열쇠를 만들지 않습니다. 남은 평문은 지웁니다.
       const a = await anchor.get();
       if (a.state === 'ok') await syncAnchor(users, a);
       await fs.unlink(legacyFile).catch(() => undefined);
@@ -98,8 +134,12 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
   }
 
   const save = async (users) =>
-    writeKeyFile(file, await seal(JSON.stringify({ version: 1, users, log: curLog, ...(curRebuilt ? { rebuiltAt: curRebuilt } : {}) })));
-  const adminsOf = (users) => users.filter((u) => u.role === 'admin' && !u.disabled).map((u) => ({ sub: u.sub ?? null, email: u.email }));
+    writeKeyFile(
+      file,
+      await seal(JSON.stringify({ version: 2, users, log: curLog, ...(curRebuilt ? { rebuiltAt: curRebuilt } : {}), ...(curRecovery ? { recovery: curRecovery } : {}) })),
+    );
+  const isActiveAdmin = (u) => u.role === 'admin' && !u.disabled && !u.pending;
+  const adminsOf = (users) => users.filter(isActiveAdmin).map((u) => ({ sub: u.sub ?? null, email: u.email }));
   /** 데이터 열쇠 파일의 앵커를 지금 관리자와 맞춥니다(같으면 쓰지 않음). 열쇠를 못 풀면 건너뜁니다. */
   async function syncAnchor(users, a) {
     a ??= await anchor.get();
@@ -108,93 +148,271 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
     if (a.state === 'ok' && a.sealed && JSON.stringify(a.admins) === JSON.stringify(admins)) return;
     await anchor.set({ admins, sealed: true });
   }
-  // 기록(로그인·계정 변경, 최근 100건)은 계정 목록과 한 파일에 둡니다. 이메일·역할만 적고 토큰·PIN은 없습니다. 읽기→쓰기는 exclusive 안이라 curLog가 섞이지 않습니다.
-  // 목록을 먼저 쓰고 앵커를 나중에 씁니다(중간에 멈춰 앵커가 낡아도 목록이 없어졌을 때의 복구에만 쓰임).
+  // 기록은 계정 목록과 한 파일에 둡니다(최근 2,000건). 이메일·역할·한 일만 적고 비밀번호·PIN·코드는 적지 않습니다.
+  // note = [누가, 내용, 구분(login·signup·password·role·other)]. 목록을 먼저 쓰고 앵커를 나중에 씁니다.
   const write = async (users, ...notes) => {
-    curLog = [...curLog, ...notes.map(([who, text]) => ({ at: new Date(now()).toISOString(), who: mailOf(who), text }))].slice(-MAX_LOG);
+    const at = new Date(now()).toISOString();
+    curLog = [...curLog, ...notes.map(([who, text, kind = 'other']) => ({ at, who: mailOf(who), text, kind }))].slice(-MAX_LOG);
     await save(users);
     await syncAnchor(users);
   };
-  // 거절 기록은 덤입니다: 기록을 쓰다 실패해도(디스크 오류 등) 원래의 거절 사유가 가려지지 않게 오류를 삼킵니다.
-  const note = (users, who, text) => write(users, [who, text]).catch(() => undefined);
   const find = (users, email) => users.find((u) => u.email === email);
-  const adminCount = (users) => users.filter((u) => u.role === 'admin').length;
-  const activeAdminCount = (users) => users.filter((u) => u.role === 'admin' && !u.disabled).length;
-  const newUser = (sub, email, role) => ({ sub, email, role, addedAt: new Date(now()).toISOString(), disabled: false, pin: null });
+  const approved = (users) => users.filter((u) => !u.pending);
+  const adminCount = (users) => users.filter((u) => u.role === 'admin' && !u.pending).length;
+  const activeAdminCount = (users) => users.filter(isActiveAdmin).length;
+  const newUser = (email, role, extra) => ({ sub: crypto.randomUUID(), email, role, addedAt: new Date(now()).toISOString(), disabled: false, pin: null, pw: null, ...extra });
   const mailOf = (email) => String(email ?? '').trim().toLowerCase();
   const need = (users, email) => find(users, mailOf(email)) ?? fail('등록되지 않은 이메일입니다.');
+  const isDefault = (u) => !!defaultMail && u.email === defaultMail;
+  const waitLeft = (u) => Math.max(0, Math.ceil((Date.parse(u.waitUntil ?? '') - now()) / 1000)) || 0;
+  const waitError = (u) => {
+    const s = waitLeft(u);
+    fail(`비밀번호를 5번 틀려 잠시 막았습니다. ${Math.ceil(s / 60)}분 뒤에 다시 시도하세요.`, { waitSeconds: s });
+  };
+
+  /** 승인된 계정이 하나도 없을 때(처음 실행·목록을 잃음) 비밀번호를 만들어 관리자가 될 수 있는 이메일. null이면 아무나(기본 관리자·앵커가 없을 때). */
+  async function bootstrapEmails() {
+    const a = await anchor.get();
+    const anchored = a.state === 'ok' && Array.isArray(a.admins) ? a.admins.map((x) => mailOf(x.email)).filter(Boolean) : [];
+    if (defaultMail) return { a, emails: [defaultMail, ...anchored] };
+    return { a, emails: anchored.length ? anchored : null };
+  }
+
+  /** 비밀번호(또는 복구 코드)를 확인합니다. 틀리면 실패 횟수를 늘리고, 5번째면 5분 동안 막습니다. 맞으면 횟수를 지웁니다. */
+  async function check(users, u, secret, hashOf, what) {
+    if (waitLeft(u) > 0) waitError(u);
+    if (await matches(secret, hashOf)) {
+      if (u.fails || u.waitUntil) {
+        u.fails = 0;
+        u.waitUntil = null;
+      }
+      return;
+    }
+    const n = (u.fails ?? 0) + 1;
+    if (n >= PW_MAX_FAILS) {
+      u.fails = 0;
+      u.waitUntil = new Date(now() + PW_WAIT_MS).toISOString();
+      await write(users, [u.email, `${what} 5회 실패로 5분 대기`, 'login']);
+      waitError(u);
+    }
+    u.fails = n;
+    await write(users, [u.email, `${what} 틀림`, 'login']);
+    fail(`${what}가 맞지 않습니다. (남은 시도 ${PW_MAX_FAILS - n}회)`);
+  }
 
   return {
     /**
-     * 로그인한 구글 계정이 이 앱을 써도 되는지 확인하고 역할을 돌려줍니다({ sub, email, role }). 아니면 사유 문구로 거절.
-     * 목록이 비어 있으면 이 사람이 관리자로 등록됩니다(이 PC의 첫 사용자라는 전제).
+     * 로그인 화면에서 이메일을 넣었을 때의 상태.
+     * unknown=등록 안 됨(가입하기) · pending=승인 대기 · noPassword=비밀번호 만들기 · active=비밀번호 입력 · disabled=사용 중지
      */
-    admit: ({ sub, email }) =>
+    lookup: (email) =>
       exclusive(async () => {
         const mail = mailOf(email);
         const users = await read();
-        const first = users.length === 0;
-        let user;
-        let rebuilt = false;
-        if (users.length === 0) {
-          // 목록이 없어졌을 때: 데이터 열쇠 파일에 관리자가 적혀 있으면 그 계정만 다시 관리자가 됩니다(파일을 지워 관리자가 되는 길을 막음).
-          const a = await anchor.get();
-          const anchored = a.state === 'ok' && Array.isArray(a.admins) && a.admins.length ? a.admins : null;
-          if (anchored && !anchored.some((x) => (x.sub ? x.sub === sub : x.email === mail))) {
-            fail('계정 목록이 없습니다. 이 PC의 관리자가 먼저 로그인해야 목록이 다시 만들어집니다.');
-          }
-          user = newUser(sub, mail, 'admin');
-          users.push(user);
-          // 데이터 열쇠가 있으면(풀리지 않아도) 이 PC에서 이미 데이터를 쓴 적이 있습니다.
-          if (a.state !== 'none') {
-            rebuilt = true;
-            curRebuilt = new Date(now()).toISOString();
-          }
-        } else {
-          user = users.find((u) => u.sub === sub);
-          if (!user) {
-            user = users.find((u) => !u.sub && u.email === mail); // 사전 등록: 첫 로그인에서 sub를 묶습니다.
-            if (user) {
-              user.sub = sub;
-            }
-          }
-          // 거절도 기록합니다(구글 로그인을 마친 계정만 여기까지 오므로 아무나 기록을 채울 수는 없음).
-          if (!user) {
-            await note(users, mail, '로그인 거절(등록되지 않은 계정)');
-            fail('등록되지 않은 계정입니다. 관리자에게 이메일 등록을 요청하세요.');
-          }
-          if (user.disabled) {
-            await note(users, mail, '로그인 거절(사용 중지된 계정)');
-            fail('사용이 중지된 계정입니다. 관리자에게 문의하세요.');
-          }
-          if (user.email !== mail) {
-            user.email = mail; // 구글 계정의 이메일이 바뀐 경우 sub로 알아보고 표시만 고칩니다.
-          }
+        const isDefaultAdmin = !!defaultMail && mail === defaultMail;
+        if (approved(users).length === 0) {
+          const { emails } = await bootstrapEmails();
+          if (!emails || emails.includes(mail)) return { state: 'noPassword', isDefaultAdmin };
         }
-        await write(users, [mail, rebuilt ? '로그인(계정 목록이 없어 관리자로 등록. 이 PC에는 이미 데이터가 있었음)' : first ? '로그인(처음 관리자로 등록)' : '로그인']);
-        pinFails.delete(sub);
-        return { sub, email: user.email, role: user.role };
+        const u = find(users, mail);
+        if (!u) return { state: 'unknown', isDefaultAdmin };
+        if (u.pending) return { state: 'pending', isDefaultAdmin };
+        if (u.disabled) return { state: 'disabled', isDefaultAdmin };
+        if (!u.pw) return { state: 'noPassword', isDefaultAdmin };
+        return { state: 'active', isDefaultAdmin, waitSeconds: waitLeft(u) };
       }),
 
-    /** 화면에 보여 줄 목록(sub·PIN 해시는 빼고). registered=false는 아직 한 번도 로그인하지 않은 사전 등록 */
-    list: () =>
-      exclusive(async () =>
-        (await read()).map((u) => ({ email: u.email, role: u.role, addedAt: u.addedAt, disabled: u.disabled, registered: !!u.sub, hasPin: !!u.pin })),
-      ),
-
-    /** 이메일 사전 등록. 목록이 비어 있으면(처음 로그인한 사람이 관리자가 되는 중) 거절 */
-    add: ({ email, role }, actorEmail) =>
+    /** [가입하기]: 승인 대기 계정을 만듭니다(관리자가 승인하며 역할을 줄 때까지 로그인할 수 없음). */
+    signUp: ({ email, password }) =>
       exclusive(async () => {
         const mail = mailOf(email);
         if (!EMAIL_RE.test(mail)) fail('이메일 형식이 올바르지 않습니다.');
+        const bad = passwordProblem(password);
+        if (bad) fail(bad);
+        const users = await read();
+        if (find(users, mail)) fail('이미 등록된 이메일입니다. 로그인하세요.');
+        if (approved(users).length === 0) {
+          const { emails } = await bootstrapEmails();
+          if (!emails || emails.includes(mail)) fail('처음 쓰는 PC입니다. 비밀번호를 만들어 관리자로 시작하세요.');
+        }
+        if (users.filter((u) => u.pending).length >= MAX_PENDING) fail(`승인을 기다리는 가입 신청이 ${MAX_PENDING}건이라 더 받을 수 없습니다. 관리자에게 문의하세요.`);
+        if (approved(users).length >= MAX_USERS) fail(`계정이 최대 ${MAX_USERS}명이라 더 가입할 수 없습니다. 관리자에게 문의하세요.`);
+        users.push(newUser(mail, 'viewer', { pending: true, pw: await hashSecret(password) }));
+        await write(users, [mail, '가입 신청', 'signup']);
+      }),
+
+    /**
+     * 비밀번호가 없는 계정의 비밀번호 만들기(예전 구글 계정·초기화된 계정, 승인 없이 바로 쓸 수 있음). 만들어도 로그인되지는 않습니다.
+     * 승인된 계정이 없으면 기본 관리자(또는 앵커의 관리자)를 관리자로 만듭니다. 기본 관리자면 { recoveryCode }(한 번만 보여 줌)를 돌려줍니다.
+     */
+    createPassword: ({ email, password }) =>
+      exclusive(async () => {
+        const mail = mailOf(email);
+        const bad = passwordProblem(password);
+        if (bad) fail(bad);
+        const users = await read();
+        let u;
+        let text = '비밀번호 만듦';
+        if (approved(users).length === 0) {
+          const { a, emails } = await bootstrapEmails();
+          if (emails && !emails.includes(mail)) fail('계정 목록이 없습니다. 이 PC의 관리자가 먼저 비밀번호를 만들어야 합니다.');
+          if (!EMAIL_RE.test(mail)) fail('이메일 형식이 올바르지 않습니다.');
+          const old = find(users, mail);
+          if (old) users.splice(users.indexOf(old), 1); // 같은 이메일의 가입 신청은 관리자 계정으로 바뀝니다.
+          u = newUser(mail, 'admin');
+          users.push(u);
+          // 데이터 열쇠가 있으면(풀리지 않아도) 이 PC에서 이미 데이터를 쓴 적이 있습니다.
+          if (a.state !== 'none') {
+            curRebuilt = new Date(now()).toISOString();
+            text = '비밀번호 만듦(계정 목록이 없어 관리자로 등록. 이 PC에는 이미 데이터가 있었음)';
+          } else text = '비밀번호 만듦(처음 관리자로 등록)';
+        } else {
+          u = find(users, mail) ?? fail('등록되지 않은 이메일입니다. [가입하기]로 신청하세요.');
+          if (u.pending) fail('관리자 승인을 기다리는 중입니다.');
+          if (u.disabled) fail('사용이 중지된 계정입니다. 관리자에게 문의하세요.');
+          if (u.pw) fail('이미 비밀번호가 있습니다. 로그인하세요.');
+          u.sub ??= crypto.randomUUID(); // 한 번도 로그인하지 않은 예전 사전 등록 계정
+        }
+        u.pw = await hashSecret(password);
+        u.fails = 0;
+        u.waitUntil = null;
+        // 기본 관리자는 다른 관리자가 초기화할 수 없으므로 여기 오는 것은 처음 시작·구글에서 넘어올 때뿐입니다. 그때마다 새 복구 코드를 줍니다.
+        let recoveryCode;
+        if (isDefault(u)) {
+          recoveryCode = newCode();
+          curRecovery = await hashSecret(codeOf(recoveryCode));
+        }
+        await write(users, [mail, text, 'password'], ...(recoveryCode ? [[mail, '복구 코드 만듦', 'password']] : []));
+        return recoveryCode ? { recoveryCode } : {};
+      }),
+
+    /** 이메일 + 비밀번호 로그인 → { sub, email, role }. 5번 틀리면 5분 동안 막습니다(waitSeconds가 붙은 오류). */
+    login: ({ email, password }) =>
+      exclusive(async () => {
+        const mail = mailOf(email);
+        const users = await read();
+        // 등록 안 된 이메일은 기록하지 않습니다(아무 이메일로 기록을 채우지 못하게).
+        const u = find(users, mail) ?? fail('등록되지 않은 이메일입니다.');
+        if (u.pending) fail('관리자 승인을 기다리는 중입니다.');
+        if (u.disabled) {
+          await write(users, [mail, '로그인 거절(사용 중지된 계정)', 'login']).catch(() => undefined);
+          fail('사용이 중지된 계정입니다. 관리자에게 문의하세요.');
+        }
+        if (!u.pw) fail('비밀번호가 없습니다. 먼저 비밀번호를 만드세요.');
+        await check(users, u, password, u.pw, '비밀번호');
+        u.sub ??= crypto.randomUUID();
+        await write(users, [mail, '로그인', 'login']);
+        pinFails.delete(u.sub);
+        return { sub: u.sub, email: u.email, role: u.role };
+      }),
+
+    /** 잠금 풀기용 비밀번호 확인(로그인한 계정만). 틀리면 로그인과 같이 횟수를 세고 막습니다. */
+    verifyPassword: (sub, password) =>
+      exclusive(async () => {
+        const users = await read();
+        const u = users.find((x) => x.sub === sub);
+        if (!u || u.disabled || u.pending || !u.pw) fail('사용이 중지되었거나 등록이 취소된 계정입니다. 관리자에게 문의하세요.', { gone: true });
+        await check(users, u, password, u.pw, '비밀번호');
+        await write(users, [u.email, '잠금 풀기(비밀번호)', 'login']);
+        pinFails.delete(sub);
+      }),
+
+    /** 본인의 비밀번호 바꾸기(현재 비밀번호 확인) */
+    changePassword: (sub, current, next) =>
+      exclusive(async () => {
+        const bad = passwordProblem(next);
+        if (bad) fail(bad);
+        const users = await read();
+        const u = users.find((x) => x.sub === sub) ?? fail('로그인한 계정을 찾을 수 없습니다.');
+        await check(users, u, current, u.pw, '현재 비밀번호');
+        u.pw = await hashSecret(next);
+        await write(users, [u.email, '비밀번호 바꿈', 'password']);
+      }),
+
+    /** 기본 관리자가 비밀번호를 잊었을 때: 복구 코드가 맞으면 새 비밀번호로 바꾸고 새 복구 코드를 돌려줍니다(예전 코드는 못 씀). */
+    recover: ({ email, code, password }) =>
+      exclusive(async () => {
+        const mail = mailOf(email);
+        if (!defaultMail || mail !== defaultMail) fail('복구 코드는 기본 관리자만 쓸 수 있습니다. 관리자에게 비밀번호 초기화를 요청하세요.');
+        const bad = passwordProblem(password);
+        if (bad) fail(bad);
+        const users = await read();
+        const u = find(users, mail);
+        if (!u || u.pending || !curRecovery) fail('복구 코드가 없습니다. 이메일을 넣고 비밀번호를 만드세요.');
+        await check(users, u, codeOf(code), curRecovery, '복구 코드');
+        u.pw = await hashSecret(password);
+        const recoveryCode = newCode();
+        curRecovery = await hashSecret(codeOf(recoveryCode));
+        await write(users, [mail, '복구 코드로 비밀번호 재설정(새 복구 코드 만듦)', 'password']);
+        return { recoveryCode };
+      }),
+
+    /** 기본 관리자 본인이 복구 코드를 새로 만듭니다(현재 비밀번호 확인, 예전 코드는 못 씀). */
+    renewRecovery: (sub, password) =>
+      exclusive(async () => {
+        const users = await read();
+        const u = users.find((x) => x.sub === sub) ?? fail('로그인한 계정을 찾을 수 없습니다.');
+        if (!isDefault(u)) fail('복구 코드는 기본 관리자만 만들 수 있습니다.');
+        await check(users, u, password, u.pw, '비밀번호');
+        const recoveryCode = newCode();
+        curRecovery = await hashSecret(codeOf(recoveryCode));
+        await write(users, [u.email, '복구 코드 새로 만듦', 'password']);
+        return { recoveryCode };
+      }),
+
+    /** 화면에 보여 줄 목록(sub·해시는 빼고). pending=가입 신청, hasPassword=false는 "비밀번호 만들기 전" */
+    list: () =>
+      exclusive(async () =>
+        (await read()).map((u) => ({
+          email: u.email,
+          role: u.role,
+          addedAt: u.addedAt,
+          disabled: !!u.disabled,
+          pending: !!u.pending,
+          hasPassword: !!u.pw,
+          hasPin: !!u.pin,
+          isDefaultAdmin: isDefault(u),
+        })),
+      ),
+
+    /** 가입 신청 승인(역할을 줌) */
+    approve: (email, role, actorEmail) =>
+      exclusive(async () => {
         if (!ROLES.includes(role)) fail('알 수 없는 역할입니다.');
         const users = await read();
-        if (users.length === 0) fail('처음 로그인한 계정이 관리자가 됩니다. 먼저 로그인하세요.');
-        if (users.length >= MAX_USERS) fail(`계정은 최대 ${MAX_USERS}명까지 등록할 수 있습니다.`);
-        if (find(users, mail)) fail('이미 등록된 이메일입니다.');
-        if (role === 'admin' && adminCount(users) >= MAX_ADMINS) fail(`관리자는 최대 ${MAX_ADMINS}명입니다. 먼저 다른 관리자를 내리세요.`);
-        users.push(newUser(null, mail, role));
-        await write(users, [actorEmail, `${mail} 등록(${role})`]);
+        const u = need(users, email);
+        if (!u.pending) fail('이미 승인된 계정입니다.');
+        if (approved(users).length >= MAX_USERS) fail(`계정은 최대 ${MAX_USERS}명입니다. 먼저 쓰지 않는 계정을 지우세요.`);
+        if (role === 'admin' && adminCount(users) >= MAX_ADMINS) fail(`관리자는 최대 ${MAX_ADMINS}명입니다. 다른 역할로 승인하세요.`);
+        u.pending = false;
+        u.role = role;
+        await write(users, [actorEmail, `${u.email} 가입 승인(${ROLE_KO[role]})`, 'signup']);
+      }),
+
+    /** 가입 신청이면 거절, 승인된 계정이면 삭제. 자기 자신·기본 관리자·마지막 관리자는 지울 수 없습니다. */
+    remove: (email, actorEmail) =>
+      exclusive(async () => {
+        const users = await read();
+        const u = need(users, email);
+        if (u.email === mailOf(actorEmail)) fail('자기 자신은 지울 수 없습니다.');
+        if (isDefault(u)) fail('기본 관리자는 지울 수 없습니다.');
+        if (isActiveAdmin(u) && activeAdminCount(users) < 2) fail('마지막 관리자는 지울 수 없습니다.');
+        users.splice(users.indexOf(u), 1);
+        await write(users, [actorEmail, `${u.email} ${u.pending ? '가입 거절' : '계정 삭제'}`, 'signup']);
+      }),
+
+    /** 관리자가 다른 사람의 비밀번호를 지웁니다(그 사람은 이메일만 넣고 새로 만듦). 자기 자신·기본 관리자는 안 됨. */
+    resetPassword: (email, actorEmail) =>
+      exclusive(async () => {
+        const users = await read();
+        const u = need(users, email);
+        if (u.email === mailOf(actorEmail)) fail('자기 비밀번호는 [비밀번호 바꾸기]에서 바꾸세요.');
+        if (isDefault(u)) fail('기본 관리자의 비밀번호는 초기화할 수 없습니다(기본 관리자는 복구 코드로 재설정).');
+        if (u.pending) fail('가입 신청은 먼저 승인하세요.');
+        u.pw = null;
+        u.fails = 0;
+        u.waitUntil = null;
+        await write(users, [actorEmail, `${u.email} 비밀번호 초기화`, 'password']);
       }),
 
     setRole: (email, role, actorEmail) =>
@@ -202,26 +420,30 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
         if (!ROLES.includes(role)) fail('알 수 없는 역할입니다.');
         const users = await read();
         const u = need(users, email);
+        if (u.pending) fail('가입 신청은 [승인]에서 역할을 정하세요.');
         if (u.role === role) return;
+        if (isDefault(u)) fail('기본 관리자의 역할은 바꿀 수 없습니다.');
         if (role === 'admin' && adminCount(users) >= MAX_ADMINS) fail(`관리자는 최대 ${MAX_ADMINS}명입니다. 먼저 다른 관리자를 내리세요.`);
-        if (u.role === 'admin' && !u.disabled && activeAdminCount(users) < 2) fail('마지막 관리자는 내릴 수 없습니다. 먼저 다른 관리자를 추가하세요.');
+        if (isActiveAdmin(u) && activeAdminCount(users) < 2) fail('마지막 관리자는 내릴 수 없습니다. 먼저 다른 관리자를 추가하세요.');
         const was = u.role;
         u.role = role;
-        await write(users, [actorEmail, `${u.email} 역할 변경(${was} → ${role})`]);
+        await write(users, [actorEmail, `${u.email} 역할 변경(${ROLE_KO[was]} → ${ROLE_KO[role]})`, 'role']);
       }),
 
-    /** actorEmail: 이 동작을 하는 관리자(자기 자신은 사용 중지할 수 없음) */
+    /** actorEmail: 이 동작을 하는 관리자(자기 자신·기본 관리자는 사용 중지할 수 없음) */
     setDisabled: (email, disabled, actorEmail) =>
       exclusive(async () => {
         const users = await read();
         const u = need(users, email);
+        if (u.pending) fail('가입 신청은 승인하거나 거절하세요.');
         if (disabled && u.email === mailOf(actorEmail)) fail('자기 자신은 사용 중지할 수 없습니다.');
-        if (disabled && u.role === 'admin' && !u.disabled && activeAdminCount(users) < 2) fail('마지막 관리자는 사용 중지할 수 없습니다. 먼저 다른 관리자를 추가하세요.');
+        if (disabled && isDefault(u)) fail('기본 관리자는 사용 중지할 수 없습니다.');
+        if (disabled && isActiveAdmin(u) && activeAdminCount(users) < 2) fail('마지막 관리자는 사용 중지할 수 없습니다. 먼저 다른 관리자를 추가하세요.');
         u.disabled = !!disabled;
-        await write(users, [actorEmail, `${u.email} ${disabled ? '사용 중지' : '사용 재개'}`]);
+        await write(users, [actorEmail, `${u.email} ${disabled ? '사용 중지' : '다시 사용'}`, 'role']);
       }),
 
-    /** 최근 기록(오래된 것부터) */
+    /** 기록(오래된 것부터) */
     log: () => exclusive(async () => (await read(), curLog.slice())),
 
     /** 데이터가 있던 PC에서 계정 목록을 새로 만든 시각(ISO). 없거나 관리자가 확인했으면 null */
@@ -233,14 +455,14 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
         const users = await read();
         if (!curRebuilt) return;
         curRebuilt = null;
-        await write(users, [actorEmail, '계정 목록을 새로 만든 경고 확인']);
+        await write(users, [actorEmail, '계정 목록을 새로 만든 경고 확인', 'other']);
       }),
 
     /** 로그인한 계정의 지금 상태(역할·중지 여부). 목록에서 빠졌으면 null. 로그인 때 복사해 둔 값이 낡았을 수 있어 호출 때마다 다시 읽습니다. */
     current: (sub) =>
       exclusive(async () => {
         const u = (await read()).find((x) => x.sub === sub);
-        return u ? { email: u.email, role: u.role, disabled: !!u.disabled } : null;
+        return u && !u.pending ? { email: u.email, role: u.role, disabled: !!u.disabled, isDefaultAdmin: isDefault(u) } : null;
       }),
 
     hasPin: (sub) => exclusive(async () => !!(await read()).find((u) => u.sub === sub)?.pin),
@@ -251,31 +473,30 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
         if (!PIN_RE.test(String(pin))) fail('PIN은 숫자 6자리여야 합니다.');
         const users = await read();
         const u = users.find((x) => x.sub === sub) ?? fail('로그인한 계정을 찾을 수 없습니다.');
-        const salt = crypto.randomBytes(16);
-        u.pin = { salt: salt.toString('base64'), hash: (await scrypt(String(pin), salt, 32)).toString('base64') };
-        await write(users);
+        const had = !!u.pin;
+        u.pin = await hashSecret(pin);
+        await write(users, [u.email, had ? 'PIN 바꿈' : 'PIN 만듦', 'password']);
         pinFails.delete(sub);
       }),
 
     /**
-     * { ok: true } · { ok: false, left } 남은 시도 · { ok: false, locked: true } 5회 연속 실패(PIN을 지우므로 구글 재로그인 후 다시 만들어야 함)
+     * { ok: true } · { ok: false, left } 남은 시도 · { ok: false, locked: true } 5회 연속 실패(PIN을 지우므로 비밀번호로 다시 로그인)
      * · { ok: false, noPin: true } PIN이 아직 없음
      */
     verifyPin: (sub, pin) =>
       exclusive(async () => {
         const users = await read();
         const u = users.find((x) => x.sub === sub);
-        if (!u || u.disabled) return { ok: false, disabled: true };
+        if (!u || u.disabled || u.pending) return { ok: false, disabled: true };
         if (!u.pin) return { ok: false, noPin: true };
-        const hash = await scrypt(String(pin), Buffer.from(u.pin.salt, 'base64'), 32);
-        if (crypto.timingSafeEqual(hash, Buffer.from(u.pin.hash, 'base64'))) {
+        if (await matches(pin, u.pin)) {
           pinFails.delete(sub);
           return { ok: true };
         }
         const n = (pinFails.get(sub) ?? 0) + 1;
         if (n >= PIN_MAX_FAILS) {
           u.pin = null;
-          await write(users, [u.email, 'PIN 5회 실패로 잠김']);
+          await write(users, [u.email, 'PIN 5회 실패로 로그아웃', 'login']);
           pinFails.delete(sub);
           return { ok: false, locked: true };
         }
@@ -285,4 +506,4 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor }) {
   };
 }
 
-module.exports = { createUserStore, MAX_USERS, MAX_ADMINS, PIN_MAX_FAILS };
+module.exports = { createUserStore, passwordProblem, MAX_USERS, MAX_ADMINS, MAX_PENDING, PIN_MAX_FAILS, PW_MAX_FAILS, MAX_LOG };

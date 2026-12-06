@@ -13,17 +13,17 @@ import { SessionBar } from './SessionBar';
 vi.mock('../../services/auth/prepareData', () => ({ prepareData: vi.fn(), startOver: vi.fn() }));
 
 type Verify = Awaited<ReturnType<DesktopApi['authVerifyPin']>>;
-function setDesktop(o: { hasPin?: boolean; verify?: Verify; relogin?: string; locked?: boolean } = {}) {
+type Unlock = Awaited<ReturnType<DesktopApi['authUnlockPassword']>>;
+function setDesktop(o: { hasPin?: boolean; verify?: Verify; unlock?: Unlock; locked?: boolean } = {}) {
   const status = { email: 'a@b.c' as string | null, role: 'finance' as 'finance' | 'viewer' };
   const api = {
     status,
     skipBackup: vi.fn(async () => undefined),
-    authStatus: vi.fn(async () => ({ configured: true, email: status.email, role: status.email ? status.role : null, hasPin: o.hasPin ?? true, locked: o.locked ?? false })),
-    authLogin: vi.fn(async () => ({ email: o.relogin ?? 'a@b.c', role: status.role })),
+    authStatus: vi.fn(async () => ({ email: status.email, role: status.email ? status.role : null, hasPin: o.hasPin ?? true, locked: o.locked ?? false })),
+    authUnlockPassword: vi.fn(async () => o.unlock ?? ({ ok: true } as Unlock)),
     authVerifyPin: vi.fn(async () => o.verify ?? ({ ok: true } as Verify)),
     authSetPin: vi.fn(async () => ({ ok: true as const })),
     authLogout: vi.fn(async () => undefined),
-    authCancel: vi.fn(async () => undefined),
     onBackupRequest: vi.fn(() => () => undefined),
   };
   window.desktop = api as unknown as DesktopApi;
@@ -41,6 +41,7 @@ const lockIt = async () => {
   fireEvent.click(await screen.findByRole('button', { name: '지금 잠그기' }));
   await screen.findByRole('dialog', { name: '잠금' });
 };
+const typePassword = (v: string) => fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: v } });
 const typePin = (v: string) => fireEvent.change(screen.getByLabelText('PIN 6자리'), { target: { value: v } });
 
 beforeEach(() => {
@@ -70,13 +71,14 @@ describe('화면을 다시 불러온 뒤', () => {
     expect(screen.queryByRole('dialog', { name: '잠금' })).toBeNull();
   });
 
-  it('PIN이 없으면 구글 재로그인으로 풀고 데이터를 준비해 연다', async () => {
+  it('PIN이 없으면 비밀번호로 풀고 데이터를 준비해 연다', async () => {
     const api = setDesktop({ locked: true, hasPin: false });
     render(gate);
     await screen.findByRole('dialog', { name: '잠금' });
-    fireEvent.click(screen.getByRole('button', { name: /구글/ }));
+    typePassword('Passw0rd!');
+    fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
     expect(await screen.findByText('앱 내용')).toBeTruthy();
-    expect(api.authLogin).toHaveBeenCalledWith({ reauth: true });
+    expect(api.authUnlockPassword).toHaveBeenCalledWith('Passw0rd!');
     expect(prepareData).toHaveBeenCalledTimes(1);
   });
 });
@@ -113,28 +115,41 @@ describe('자동 잠금', () => {
     await lockIt();
     typePin('000000');
     fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
-    expect(await screen.findByRole('button', { name: '구글로 로그인' })).toBeTruthy();
+    expect(await screen.findByLabelText('이메일')).toBeTruthy();
     expect(api.authLogout).toHaveBeenCalled();
     expect(currentUser()).toBeNull();
     expect(hasDataKey()).toBe(false);
     expect(screen.queryByText('앱 내용')).toBeNull();
   });
 
-  it('PIN이 없으면 구글 재로그인으로 풀고, 같은 계정이어야 한다', async () => {
+  it('PIN이 없으면 비밀번호 칸이 나오고, PIN이 있어도 [비밀번호로 풀기]로 바꿀 수 있다', async () => {
     const api = setDesktop({ hasPin: false });
     await lockIt();
     expect(screen.queryByLabelText('PIN 6자리')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '구글로 다시 로그인' }));
+    typePassword('Passw0rd!');
+    fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '잠금' })).toBeNull());
-    expect(api.authLogin).toHaveBeenCalledWith({ reauth: true }); // 이미 로그인된 브라우저에서 계정만 눌러 통과하지 못하게 비밀번호를 다시 묻는 로그인
+    expect(api.authUnlockPassword).toHaveBeenCalledWith('Passw0rd!');
+    cleanup();
+    setDesktop();
+    await lockIt();
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호로 풀기' }));
+    expect(screen.getByLabelText('비밀번호')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'PIN으로 풀기' }));
+    expect(screen.getByLabelText('PIN 6자리')).toBeTruthy();
   });
 
-  it('다른 계정으로 다시 로그인하면 풀리지 않고 로그아웃된다', async () => {
-    const api = setDesktop({ hasPin: false, relogin: 'other@b.c' });
+  it('비밀번호가 틀리면 사유를 보이고 잠긴 채로 두며, 그 사이 계정이 지워졌으면 로그아웃된다', async () => {
+    const api = setDesktop({ hasPin: false, unlock: { error: '비밀번호가 맞지 않습니다. (남은 시도 4회)' } });
     await lockIt();
-    fireEvent.click(screen.getByRole('button', { name: '구글로 다시 로그인' }));
-    expect(await screen.findByText(/다른 계정/)).toBeTruthy();
-    expect(api.authLogout).toHaveBeenCalled();
+    typePassword('Wrong-pw1');
+    fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
+    expect(await screen.findByText(/남은 시도 4회/)).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '잠금' })).toBeTruthy();
+    api.status.email = null; // main이 지워진 계정을 로그아웃시킨 상태
+    typePassword('Passw0rd!');
+    fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
+    expect(await screen.findByLabelText('이메일')).toBeTruthy();
     expect(currentUser()).toBeNull();
   });
 });
@@ -144,7 +159,7 @@ describe('로그아웃·PIN 만들기', () => {
     const api = setDesktop();
     render(gate);
     fireEvent.click(await screen.findByRole('button', { name: '로그아웃' }));
-    expect(await screen.findByRole('button', { name: '구글로 로그인' })).toBeTruthy();
+    expect(await screen.findByLabelText('이메일')).toBeTruthy();
     expect(api.authLogout).toHaveBeenCalled();
     expect(screen.queryByText('앱 내용')).toBeNull();
   });
@@ -189,7 +204,7 @@ describe('잠금 보완', () => {
     api.status.email = null; // main이 사용 중지를 확인해 로그인을 지운 상태
     typePin('123456');
     fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
-    expect(await screen.findByRole('button', { name: '구글로 로그인' })).toBeTruthy();
+    expect(await screen.findByLabelText('이메일')).toBeTruthy();
     expect(screen.getByText(/사용이 중지/)).toBeTruthy();
     expect(currentUser()).toBeNull();
   });
@@ -200,7 +215,7 @@ describe('잠금 보완', () => {
     api.status.email = null;
     typePin('123456');
     fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
-    expect(await screen.findByRole('button', { name: '구글로 로그인' })).toBeTruthy();
+    expect(await screen.findByLabelText('이메일')).toBeTruthy();
   });
 
   it('PIN이 맞아도 그 사이 역할이 바뀌었으면 다시 로그인하게 한다', async () => {
@@ -210,18 +225,17 @@ describe('잠금 보완', () => {
     typePin('123456');
     fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
     expect(await screen.findByText(/역할이 바뀌었습니다/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: '구글로 로그인' })).toBeTruthy();
+    expect(screen.getByLabelText('이메일')).toBeTruthy();
   });
 
-  it('구글로 풀 때 역할이 바뀌었으면 다시 로그인시키지 않고 새 역할로 연다', async () => {
-    const api = setDesktop({ hasPin: false });
+  it('비밀번호로 풀 때도 그 사이 역할이 바뀌었으면 다시 로그인하게 한다', async () => {
+    setDesktop({ hasPin: false });
     await lockIt();
-    api.status.role = 'viewer';
-    fireEvent.click(screen.getByRole('button', { name: '구글로 다시 로그인' }));
-    await waitFor(() => expect(currentUser()?.role).toBe('viewer'));
-    expect(screen.queryByRole('dialog', { name: '잠금' })).toBeNull();
-    expect(api.authLogout).not.toHaveBeenCalled();
-    expect(api.authLogin).toHaveBeenCalledTimes(1);
+    window.desktop && ((window.desktop as unknown as { status: { role: string } }).status.role = 'viewer');
+    typePassword('Passw0rd!');
+    fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
+    expect(await screen.findByText(/역할이 바뀌었습니다/)).toBeTruthy();
+    expect(currentUser()).toBeNull();
   });
 
   it('PIN 칸에는 숫자만 들어간다', async () => {

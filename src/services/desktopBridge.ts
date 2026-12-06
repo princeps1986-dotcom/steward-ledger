@@ -103,55 +103,92 @@ export interface DesktopApi {
   onUpdateProgress(handler: (percent: number) => void): () => void;
   /** 복원 기록을 main의 오류 로그에 남깁니다. */
   logRestore?(entry: RestoreLogEntry): void;
-  /** 구글 로그인 상태: configured=로그인 설정(클라이언트 ID)이 있음, email=지금 로그인한 계정(없으면 null) */
+  /** 로그인 상태: email=지금 로그인한 계정(없으면 null), isDefaultAdmin=기본 관리자(복구 코드를 다룸) */
   authStatus(): Promise<AuthStatus>;
-  /** 시스템 브라우저로 구글 로그인을 엽니다. 토큰은 화면에 넘기지 않고 계정(이메일)만 돌려줍니다. */
-  /** reauth: 잠금 해제용 재로그인(구글이 비밀번호를 다시 묻게 함) */
-  authLogin(opts?: { reauth?: boolean }): Promise<{ email: string; role: Role } | { error: string }>;
+  /** 로그인 화면에서 이메일을 넣었을 때의 상태(등록 안 됨·승인 대기·비밀번호 없음·사용 중·사용 중지) */
+  authLookup(email: string): Promise<AccountLookup | AuthError>;
+  /** [가입하기]: 승인 대기 계정을 만듭니다(관리자가 승인해야 로그인). */
+  authSignUp(form: { email: string; password: string }): Promise<{ ok: true } | AuthError>;
+  /** 비밀번호가 없는 계정의 비밀번호 만들기(로그인되지는 않음). 기본 관리자면 recoveryCode를 한 번만 돌려줍니다. */
+  authCreatePassword(form: { email: string; password: string }): Promise<{ ok: true; recoveryCode?: string } | AuthError>;
+  /** 이메일 + 비밀번호 로그인(인터넷 필요 없음). 비밀번호는 main이 확인하고 화면에는 계정만 돌려줍니다. */
+  authLogin(form: { email: string; password: string }): Promise<{ email: string; role: Role } | AuthError>;
+  /** 기본 관리자의 복구 코드로 비밀번호 재설정. 새 복구 코드를 돌려줍니다(예전 코드는 못 씀). */
+  authRecover(form: { email: string; code: string; password: string }): Promise<{ recoveryCode: string } | AuthError>;
+  authChangePassword(current: string, next: string): Promise<{ ok: true } | AuthError>;
+  /** 기본 관리자 본인이 복구 코드를 새로 만듭니다(현재 비밀번호 확인). */
+  authRenewRecovery(password: string): Promise<{ recoveryCode: string } | AuthError>;
+  /** 잠금 풀기(비밀번호). 계정이 중지·삭제됐으면 main이 로그아웃시킵니다. */
+  authUnlockPassword(password: string): Promise<{ ok: true } | AuthError>;
   /** 자동 잠금 해제용 PIN(숫자 6자리)을 만듭니다. 로그인한 계정의 것만 다룹니다. */
   authSetPin(pin: string): Promise<{ ok: true } | { error: string }>;
-  /** ok:false의 left=남은 시도 · locked=5회 실패로 로그아웃됨(구글 재로그인 필요) · noPin=PIN이 아직 없음 */
+  /** ok:false의 left=남은 시도 · locked=5회 실패로 로그아웃됨(비밀번호로 다시 로그인) · noPin=PIN이 아직 없음 */
   authVerifyPin(pin: string): Promise<{ ok: true } | { ok: false; left: number } | { ok: false; locked: true } | { ok: false; noPin: true } | { ok: false; disabled: true } | { error: string }>;
-  /** 계정·역할 관리(관리자만, main이 확인). 화면은 6단계 관리자 탭. 실패하면 { error }. */
+  /** 계정·역할 관리(관리자만, main이 확인). 실패하면 { error }. */
   usersList(): Promise<{ users: UserEntry[] } | { error: string }>;
   /** rebuiltAt: 데이터가 있던 PC에서 계정 목록을 새로 만든 시각(관리자가 확인하기 전까지) */
   usersLog(): Promise<{ log: AccountLogEntry[]; rebuiltAt: string | null } | { error: string }>;
   usersAckRebuilt(): Promise<{ ok: true } | { error: string }>;
-  usersAdd(user: { email: string; role: Role }): Promise<{ ok: true } | { error: string }>;
+  /** 가입 신청 승인(역할을 줌) */
+  usersApprove(email: string, role: Role): Promise<{ ok: true } | { error: string }>;
+  /** 가입 신청이면 거절, 승인된 계정이면 삭제 */
+  usersRemove(email: string): Promise<{ ok: true } | { error: string }>;
+  /** 비밀번호를 지움(그 사람은 이메일만 넣고 새로 만듦) */
+  usersResetPassword(email: string): Promise<{ ok: true } | { error: string }>;
   usersSetRole(email: string, role: Role): Promise<{ ok: true } | { error: string }>;
   usersSetDisabled(email: string, disabled: boolean): Promise<{ ok: true } | { error: string }>;
   /** 저장 데이터 열쇠(base64, 로그인 뒤에만). 풀 수 없으면 code가 DATA_KEY_UNREADABLE(Windows 계정이 바뀌었거나 다시 설치됨). */
   dataKey(): Promise<{ key: string } | { error: string; code?: string }>;
   /** 풀 수 없는 열쇠를 .old로 남기고 새로 만듭니다(화면이 저장소가 비었거나 새로 시작하기로 확인한 뒤에만). 멀쩡한 열쇠는 그대로 둡니다. */
   dataKeyReplace(): Promise<{ key: string } | { error: string }>;
-  /** 브라우저 응답을 기다리는 로그인을 멈춥니다(그 로그인은 '취소했습니다' 오류로 끝남). */
-  authCancel(): Promise<void>;
   authLogout(): Promise<void>;
 }
 
-/** 계정 목록의 한 줄(sub·PIN 해시는 화면에 주지 않음). registered=false는 한 번도 로그인하지 않은 사전 등록 */
+/** 실패 문구. 비밀번호(복구 코드)를 5번 틀려 막혔으면 다시 시도할 수 있을 때까지 남은 초 */
+export interface AuthError {
+  error: string;
+  waitSeconds?: number;
+}
+
+/** unknown=등록 안 됨(가입하기) · pending=승인 대기 · noPassword=비밀번호 만들기 · active=비밀번호 입력 · disabled=사용 중지 */
+export type AccountState = 'unknown' | 'pending' | 'noPassword' | 'active' | 'disabled';
+export interface AccountLookup {
+  state: AccountState;
+  isDefaultAdmin: boolean;
+  /** active인데 5번 틀려 막혀 있으면 남은 초 */
+  waitSeconds?: number;
+}
+
+/** 계정 목록의 한 줄(sub·해시는 화면에 주지 않음). pending=가입 신청, hasPassword=false는 "비밀번호 만들기 전" */
 export interface UserEntry {
   email: string;
   role: Role;
   addedAt: string;
   disabled: boolean;
-  registered: boolean;
+  pending: boolean;
+  hasPassword: boolean;
   hasPin: boolean;
+  isDefaultAdmin: boolean;
 }
 
-/** 로그인·계정 변경 기록의 한 줄(who = 한 사람의 이메일) */
+/** 계정 기록의 구분: 로그인·가입·비밀번호·권한·기타. 예전 기록에는 없습니다(src/services/domain/accountLog.ts가 내용으로 나눔). */
+export type AccountLogKind = 'login' | 'signup' | 'password' | 'role' | 'other';
+
+/** 계정 기록의 한 줄(who = 한 사람의 이메일) */
 export interface AccountLogEntry {
   at: string;
   who: string;
   text: string;
+  kind?: AccountLogKind;
 }
 
 export interface AuthStatus {
-  configured: boolean;
   email: string | null;
   role: Role | null;
   hasPin: boolean;
-  /** 화면을 다시 불러와 잠김: PIN·구글 재로그인으로 풀기 전에는 main이 데이터 열쇠를 주지 않음 */
+  /** 기본 관리자(복구 코드를 다루고, 다른 관리자가 바꾸거나 지울 수 없음) */
+  isDefaultAdmin?: boolean;
+  /** 화면을 다시 불러와 잠김: PIN·비밀번호로 풀기 전에는 main이 데이터 열쇠를 주지 않음 */
   locked?: boolean;
 }
 

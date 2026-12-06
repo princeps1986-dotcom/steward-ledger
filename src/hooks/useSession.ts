@@ -10,6 +10,8 @@ export interface Session {
   logout(): void;
   /** 오류 문구(성공이면 null) */
   setPin(pin: string): Promise<string | null>;
+  /** 본인 비밀번호 바꾸기. 오류 문구(성공이면 null) */
+  changePassword(current: string, next: string): Promise<string | null>;
 }
 
 export const SessionContext = createContext<Session | null>(null);

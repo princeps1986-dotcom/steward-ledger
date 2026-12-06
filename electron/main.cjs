@@ -396,7 +396,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
       if (mainWindow === win) mainWindow = null;
     });
 
-    // 화면을 다시 불러오면(Ctrl+R·충돌 뒤 재로드) 로그인은 두고 잠급니다: PIN·구글 재로그인으로 풀기 전에는 데이터 열쇠를 주지 않아
+    // 화면을 다시 불러오면(Ctrl+R·충돌 뒤 재로드) 로그인은 두고 잠급니다: PIN·비밀번호로 풀기 전에는 데이터 열쇠를 주지 않아
     // 잠금 화면을 건너뛰지 못합니다. 개발 서버의 자동 새로고침은 제외.
     const reloadGuard = createReloadGuard(() => {
       if (!DEV_URL) auth.lock();
@@ -552,7 +552,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   let updateReady = false; // 내려받기가 끝나 닫을 때 설치할 업데이트가 있음
   /**
    * 닫을 때 설치: 화면 없이 설치한 뒤 앱을 다시 엽니다. 설치 중(약 15초)에 사용자가 앱을 직접 열면 설치 프로그램이 그 앱을 닫아
-   * 구글 로그인이 끊기므로(127.0.0.1 연결 거부), 기다리라고 먼저 알립니다. Windows 종료 때(session-end)는 이 길을 타지 않고
+   * 입력 중이던 내용이 사라지므로, 기다리라고 먼저 알립니다. Windows 종료 때(session-end)는 이 길을 타지 않고
    * autoInstallOnAppQuit가 다시 열지 않고 설치합니다.
    */
   async function installUpdateAndRestart(win) {
@@ -615,11 +615,10 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     return downloading;
   });
 
-  // 구글 로그인(electron/auth.cjs). 토큰은 저장하지 않고 화면에도 넘기지 않으며, 화면은 계정(이메일)만 받습니다.
-  // 환경변수는 개발 실행에서만 씁니다(설치한 앱은 authConfig.cjs 값만).
+  // 이메일 + 비밀번호 로그인(계정 목록 electron/userStore.cjs, 세션 electron/auth.cjs). 인터넷을 쓰지 않습니다.
+  // 비밀번호는 화면에서 main으로 한 번 건너와 해시와 비교한 뒤 버리고, 화면에는 계정(이메일·역할)만 돌려줍니다.
+  // 기본 관리자 이메일은 authConfig.cjs(실제 값은 git에 없는 authConfig.local.cjs). 개발 실행에서만 환경변수가 우선합니다.
   const devEnv = (name) => (!app.isPackaged && process.env[name]) || '';
-  // 스모크 시험은 '로그인 설정이 없는 앱'을 시험하므로, authConfig.local.cjs가 있어도 설정을 비웁니다(개발 실행에서만).
-  const noLogin = devEnv('STEWARD_TEST_NO_LOGIN') === '1';
   // 저장 데이터를 잠그는 열쇠(electron/dataKey.cjs). 계정 목록의 앵커(목록이 없어졌을 때 다시 관리자가 될 계정)도 이 파일에 함께 둡니다.
   const dataKeys = createDataKeyStore({ safeStorage, dir: app.getPath('userData'), log, stamp });
   // 계정 목록은 DPAPI로 잠가 둡니다(메모장으로 고치면 풀리지 않아 거절).
@@ -628,36 +627,63 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     seal: (text) => safeStorage.encryptStringAsync(text),
     open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
     anchor: { get: dataKeys.getAnchor, set: dataKeys.setAnchor },
+    defaultAdmin: devEnv('STEWARD_DEFAULT_ADMIN') || authConfig.defaultAdmin,
   });
 
-  const auth = createAuth({
-    admit: users.admit, // 계정 목록에 있는 사람만 들어오고, 목록이 비었을 때 처음 로그인한 사람은 관리자(electron/userStore.cjs)
-    clientId: noLogin ? '' : devEnv('STEWARD_GOOGLE_CLIENT_ID') || authConfig.clientId,
-    clientSecret: noLogin ? '' : devEnv('STEWARD_GOOGLE_CLIENT_SECRET') || authConfig.clientSecret,
-    // 이 주소는 auth.cjs가 만들지만, 시스템 브라우저로 여는 곳이므로 구글 로그인 주소만 허용합니다.
-    openBrowser: async (url) => {
-      const u = new URL(url);
-      if (u.protocol !== 'https:' || u.host !== 'accounts.google.com') throw new Error('허용하지 않는 로그인 주소입니다.');
-      await shell.openExternal(url);
-    },
-  });
+  const auth = createAuth({ login: users.login });
   // 로그인·역할 검사(electron/guards.cjs): 호출마다 계정 목록에서 역할·중지 여부를 다시 읽습니다.
   const { freshSession, withSession, roleIs, adminOnly } = createGuards({ auth, users, notAllowed: NOT_ALLOWED });
+  // 오류 → { error }(5번 틀려 막혔으면 남은 초 waitSeconds도). 로그에는 이메일·비밀번호 없이 사유 문구만 남깁니다.
+  const errorOf = (where, err) => {
+    log.warn(where, err && err.message);
+    return { error: String((err && err.message) || err), ...(err && err.waitSeconds ? { waitSeconds: err.waitSeconds } : {}) };
+  };
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const answer = (where, fn) => async (_event, ...args) => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      return errorOf(where, err);
+    }
+  };
   ipcMain.handle('auth:status', async () => {
     const me = await freshSession();
-    return me ? { ...auth.status(), email: me.email, role: me.role, hasPin: await users.hasPin(me.sub) } : { ...auth.status(), email: null, role: null, hasPin: false };
+    if (!me) return { ...auth.status(), email: null, role: null, hasPin: false, isDefaultAdmin: false };
+    const now = await users.current(me.sub);
+    return { ...auth.status(), email: me.email, role: me.role, hasPin: await users.hasPin(me.sub), isDefaultAdmin: !!now?.isDefaultAdmin };
   });
-  ipcMain.handle('auth:login', async (_event, opts) => {
-    try {
-      // reauth: 잠금 해제용 재로그인. 구글이 비밀번호를 다시 묻게 하고(prompt=login) 방금 인증했는지 확인합니다.
-      const { email, role } = await auth.login({ reauth: !!(opts && opts.reauth) });
+  // 로그인 화면: 이메일을 넣으면 상태(가입하기·비밀번호 만들기·비밀번호 입력·승인 대기·사용 중지)를 알려 줍니다.
+  ipcMain.handle('auth:lookup', answer('auth lookup', (email) => users.lookup(str(email))));
+  ipcMain.handle('auth:sign-up', answer('auth sign-up', async (f) => (await users.signUp({ email: str(f?.email), password: str(f?.password) }), { ok: true })));
+  ipcMain.handle('auth:create-password', answer('auth create-password', async (f) => ({ ok: true, ...(await users.createPassword({ email: str(f?.email), password: str(f?.password) })) })));
+  ipcMain.handle(
+    'auth:login',
+    answer('auth login', async (f) => {
+      const { email, role } = await auth.login({ email: str(f?.email), password: str(f?.password) });
       return { email, role };
-    } catch (err) {
-      log.warn('auth login', err && err.message); // 이메일·토큰은 남기지 않고 사유 문구만
-      return { error: String((err && err.message) || err) };
-    }
-  });
-  // 자동 잠금 해제용 PIN: 로그인한 계정의 것만 다룹니다. 5회 연속 실패하면 PIN을 지우고 로그아웃시켜 구글 재로그인으로 돌려보냅니다.
+    }),
+  );
+  ipcMain.handle('auth:recover', answer('auth recover', (f) => users.recover({ email: str(f?.email), code: str(f?.code), password: str(f?.password) })));
+  ipcMain.handle('auth:change-password', withSession(async (me, current, next) => (await users.changePassword(me.sub, str(current), str(next)), { ok: true })));
+  ipcMain.handle('auth:renew-recovery', withSession(async (me, password) => users.renewRecovery(me.sub, str(password))));
+  // 잠금 풀기(PIN이 없거나 [비밀번호로 풀기]). 계정이 중지·삭제됐으면 로그아웃시킵니다.
+  ipcMain.handle(
+    'auth:unlock-password',
+    withSession(
+      async (me, password) => {
+        try {
+          await users.verifyPassword(me.sub, str(password));
+          auth.unlock();
+          return { ok: true };
+        } catch (err) {
+          if (err && err.gone) auth.logout();
+          return errorOf('auth unlock', err);
+        }
+      },
+      { whileLocked: true },
+    ),
+  );
+  // 자동 잠금 해제용 PIN: 로그인한 계정의 것만 다룹니다. 5회 연속 실패하면 PIN을 지우고 로그아웃시켜 비밀번호 로그인으로 돌려보냅니다.
   ipcMain.handle('auth:set-pin', withSession(async (me, pin) => (await users.setPin(me.sub, pin), { ok: true })));
   ipcMain.handle(
     'auth:verify-pin',
@@ -694,16 +720,19 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   ipcMain.handle('users:list', adminOnly(async () => ({ users: await users.list() })));
   ipcMain.handle('users:log', adminOnly(async () => ({ log: await users.log(), rebuiltAt: await users.rebuiltAt() })));
   ipcMain.handle('users:ack-rebuilt', adminOnly(async (me) => (await users.ackRebuilt(me.email), { ok: true })));
-  ipcMain.handle('users:add', adminOnly(async (me, u) => (await users.add({ email: u && u.email, role: u && u.role }, me.email), { ok: true })));
+  ipcMain.handle('users:approve', adminOnly(async (me, email, role) => (await users.approve(str(email), role, me.email), { ok: true })));
+  ipcMain.handle('users:remove', adminOnly(async (me, email) => (await users.remove(str(email), me.email), { ok: true })));
+  ipcMain.handle('users:reset-password', adminOnly(async (me, email) => (await users.resetPassword(str(email), me.email), { ok: true })));
   ipcMain.handle('users:set-role', adminOnly(async (me, email, role) => (await users.setRole(email, role, me.email), { ok: true })));
   ipcMain.handle('users:set-disabled', adminOnly(async (me, email, disabled) => (await users.setDisabled(email, !!disabled, me.email), { ok: true })));
-  ipcMain.handle('auth:cancel', () => auth.cancel());
   ipcMain.handle('auth:logout', () => auth.logout());
 
   app.whenReady().then(() => {
-    // 카메라·위치·알림 같은 권한은 모두 거부하고, 저장소가 자동 정리되지 않게 하는 영구 저장소(persistent-storage)만 허용합니다.
-    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'persistent-storage'));
-    session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'persistent-storage');
+    // 카메라·위치·알림 같은 권한은 모두 거부하고, 저장소가 자동 정리되지 않게 하는 영구 저장소(persistent-storage)와
+    // 복구 코드 [복사]에 쓰는 클립보드 쓰기(clipboard-sanitized-write, 읽기는 아님)만 허용합니다.
+    const ALLOWED_PERMISSIONS = new Set(['persistent-storage', 'clipboard-sanitized-write']);
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)));
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
     protocol.handle('app', async (request) => {
       const { pathname } = new URL(request.url);
       let rel;

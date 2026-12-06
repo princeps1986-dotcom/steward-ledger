@@ -11,16 +11,35 @@ vi.mock('../../services/auth/prepareData', () => ({ prepareData: vi.fn(), startO
 const prepare = vi.mocked(prepareData);
 const restart = vi.mocked(startOver);
 
-type Login = { email: string; role: Role } | { error: string };
-function setDesktop(o: { configured?: boolean; email?: string | null; login?: () => Promise<Login> } = {}) {
+type Login = { email: string; role: Role } | { error: string; waitSeconds?: number };
+type Lookup = { state: 'unknown' | 'pending' | 'noPassword' | 'active' | 'disabled'; isDefaultAdmin: boolean; waitSeconds?: number };
+function setDesktop(o: { email?: string | null; login?: () => Promise<Login>; lookup?: Lookup } = {}) {
   const api = {
-    authStatus: vi.fn(async () => ({ configured: o.configured ?? true, email: o.email ?? null, role: o.email ? ('admin' as const) : null, hasPin: false })),
+    authStatus: vi.fn(async () => ({ email: o.email ?? null, role: o.email ? ('admin' as const) : null, locked: false, hasPin: false })),
+    authLookup: vi.fn(async () => o.lookup ?? { state: 'active' as const, isDefaultAdmin: false }),
     authLogin: vi.fn(o.login ?? (async () => ({ email: 'a@b.c', role: 'finance' as const }))),
-    authCancel: vi.fn(async () => undefined),
+    authSignUp: vi.fn(async () => ({ ok: true as const })),
+    authCreatePassword: vi.fn(async () => ({}) as { recoveryCode?: string }),
+    authRecover: vi.fn(async () => ({ recoveryCode: 'NEWC-ODE2-3456-789A' })),
     onBackupRequest: vi.fn((_handler: () => Promise<unknown>) => () => undefined),
   };
   window.desktop = api as unknown as DesktopApi;
   return api;
+}
+const PW = 'Passw0rd!';
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+/** 이메일을 넣고 [다음] */
+async function enterEmail(email = 'a@b.c') {
+  type('이메일', email);
+  fireEvent.click(await screen.findByRole('button', { name: '다음' }));
+}
+/** 이메일 → 비밀번호 → [로그인] */
+async function signIn() {
+  await screen.findByLabelText('이메일');
+  await enterEmail();
+  await screen.findByRole('heading', { name: '비밀번호 입력' });
+  type('비밀번호', PW);
+  fireEvent.click(screen.getByRole('button', { name: '로그인' }));
 }
 const app = <AuthGate>앱 내용</AuthGate>;
 const okOutcome: PrepareOutcome = { ok: true };
@@ -45,8 +64,8 @@ describe('AuthGate', () => {
   it('PC앱: 로그인하면 데이터를 준비한 뒤 앱을 보여 주고, 지금 사용자를 기록해 둔다', async () => {
     const api = setDesktop();
     render(app);
-    fireEvent.click(await screen.findByRole('button', { name: '구글로 로그인' }));
-    expect(api.authLogin).toHaveBeenCalledTimes(1);
+    await signIn();
+    await waitFor(() => expect(api.authLogin).toHaveBeenCalledWith({ email: 'a@b.c', password: PW }));
     expect(await screen.findByText('앱 내용')).toBeTruthy();
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(currentUser()).toEqual({ email: 'a@b.c', role: 'finance' });
@@ -55,7 +74,7 @@ describe('AuthGate', () => {
   it('로그인 전에는 앱 내용이 화면에 없다', async () => {
     setDesktop();
     render(app);
-    await screen.findByRole('button', { name: '구글로 로그인' });
+    await screen.findByLabelText('이메일');
     expect(screen.queryByText('앱 내용')).toBeNull();
     expect(prepare).not.toHaveBeenCalled();
   });
@@ -81,33 +100,84 @@ describe('AuthGate', () => {
     expect(await screen.findByText('앱 내용')).toBeTruthy();
   });
 
-  it('로그인 중에는 [취소]가 나오고 누르면 main에 알린다', async () => {
-    let finish: (r: Login) => void = () => undefined;
-    const api = setDesktop({ login: () => new Promise<Login>((r) => (finish = r)) });
+  it('비밀번호가 틀리면 칸 아래에 사유를 보여 주고 앱은 열리지 않으며, 5번 틀려 막히면 기다리는 안내로 간다', async () => {
+    const api = setDesktop({ login: async () => ({ error: '비밀번호가 맞지 않습니다. (남은 시도 4회)' }) });
     render(app);
-    fireEvent.click(await screen.findByRole('button', { name: '구글로 로그인' }));
-    fireEvent.click(await screen.findByRole('button', { name: '취소' }));
-    expect(api.authCancel).toHaveBeenCalledTimes(1);
-    finish({ error: '로그인을 취소했습니다.' });
-    expect((await screen.findByRole('alert')).textContent).toContain('로그인을 취소했습니다.');
-    expect(screen.getByRole('button', { name: '구글로 로그인' })).toBeTruthy(); // 다시 시도 가능
-  });
-
-  it('로그인이 실패하면 사유를 보여 주고 앱은 열리지 않는다', async () => {
-    setDesktop({ login: async () => ({ error: '인터넷에 연결할 수 없습니다.' }) });
-    render(app);
-    fireEvent.click(await screen.findByRole('button', { name: '구글로 로그인' }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('인터넷에 연결할 수 없습니다.'));
+    await signIn();
+    expect(await screen.findByText('비밀번호가 맞지 않습니다. (남은 시도 4회)')).toBeTruthy();
     expect(screen.queryByText('앱 내용')).toBeNull();
     expect(prepare).not.toHaveBeenCalled();
+    api.authLogin.mockResolvedValue({ error: '5분 뒤에 다시 시도하세요.', waitSeconds: 300 });
+    type('비밀번호', PW);
+    fireEvent.click(screen.getByRole('button', { name: '로그인' }));
+    expect(await screen.findByText(/5:00|5분/)).toBeTruthy();
   });
 
-  it('로그인 설정이 없으면 안내하고 [구글로 로그인]을 막는다', async () => {
-    setDesktop({ configured: false });
+  it('이메일 형식이 틀리면 main에 묻지 않는다', async () => {
+    const api = setDesktop();
     render(app);
-    const btn = (await screen.findByRole('button', { name: '구글로 로그인' })) as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
-    expect(screen.getByRole('alert').textContent).toContain('클라이언트 ID');
+    await screen.findByLabelText('이메일');
+    await enterEmail('not-mail');
+    expect(await screen.findByText(/이메일 형식이 올바르지 않습니다/)).toBeTruthy();
+    expect(api.authLookup).not.toHaveBeenCalled();
+  });
+
+  it('등록되지 않은 이메일은 [가입하기]: 규칙을 다 채워야 단추가 켜지고, 신청하면 승인 대기 안내가 나온다', async () => {
+    const api = setDesktop({ lookup: { state: 'unknown', isDefaultAdmin: false } });
+    render(app);
+    await screen.findByLabelText('이메일');
+    await enterEmail('new@b.c');
+    await screen.findByRole('heading', { name: '가입하기' });
+    const send = screen.getByRole('button', { name: '가입 신청' }) as HTMLButtonElement;
+    type('새 비밀번호', 'password1');
+    type('새 비밀번호 확인', 'password1');
+    expect(send.disabled).toBe(true); // 특수문자 없음
+    type('새 비밀번호', PW);
+    type('새 비밀번호 확인', PW);
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+    expect(await screen.findByRole('heading', { name: '가입 신청을 보냈습니다' })).toBeTruthy();
+    expect(api.authSignUp).toHaveBeenCalledWith({ email: 'new@b.c', password: PW });
+  });
+
+  it('비밀번호가 없는 계정(예전 구글 계정)은 비밀번호를 만든 뒤 다시 로그인한다', async () => {
+    const api = setDesktop({ lookup: { state: 'noPassword', isDefaultAdmin: false } });
+    render(app);
+    await screen.findByLabelText('이메일');
+    await enterEmail();
+    await screen.findByRole('heading', { name: '비밀번호 만들기' });
+    type('새 비밀번호', PW);
+    type('새 비밀번호 확인', PW);
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호 만들기' }));
+    await screen.findByRole('heading', { name: '비밀번호를 만들었습니다' });
+    expect(api.authCreatePassword).toHaveBeenCalledWith({ email: 'a@b.c', password: PW });
+    expect(api.authLogin).not.toHaveBeenCalled(); // 만들어도 바로 로그인하지 않음
+    fireEvent.click(screen.getByRole('button', { name: '로그인하러 가기' }));
+    expect(await screen.findByRole('heading', { name: '비밀번호 입력' })).toBeTruthy();
+  });
+
+  it('승인 대기 중인 이메일은 안내만 보여 준다', async () => {
+    setDesktop({ lookup: { state: 'pending', isDefaultAdmin: false } });
+    render(app);
+    await screen.findByLabelText('이메일');
+    await enterEmail();
+    expect(await screen.findByRole('heading', { name: '승인을 기다리고 있습니다' })).toBeTruthy();
+    expect(screen.queryByLabelText('비밀번호')).toBeNull();
+  });
+
+  it('기본 관리자만 [복구 코드로 재설정]이 보이고, 재설정하면 새 복구 코드를 보여 준다', async () => {
+    const api = setDesktop({ lookup: { state: 'active', isDefaultAdmin: true } });
+    render(app);
+    await screen.findByLabelText('이메일');
+    await enterEmail();
+    fireEvent.click(await screen.findByRole('button', { name: '복구 코드로 재설정' }));
+    await screen.findByRole('heading', { name: '복구 코드로 재설정' });
+    type('복구 코드', 'k7qm4rtx9hwpc2nd');
+    type('새 비밀번호', PW);
+    type('새 비밀번호 확인', PW);
+    fireEvent.click(screen.getByRole('button', { name: '재설정' }));
+    expect((await screen.findAllByText('NEWC-ODE2-3456-789A')).length).toBeGreaterThan(0);
+    expect(api.authRecover).toHaveBeenCalledWith({ email: 'a@b.c', code: 'K7QM-4RTX-9HWP-C2ND', password: PW });
   });
 
   it('데이터 준비가 실패하면 사유와 [다시 시도]를 보여 주고, 다시 시도해 성공하면 앱을 연다', async () => {
@@ -141,7 +211,7 @@ describe('AuthGate', () => {
 
   it('열쇠를 잃었어도 관리자가 아니면 [새로 시작]을 보여 주지 않고 관리자에게 문의하라고 안내한다', async () => {
     const api = setDesktop({ email: 'a@b.c' });
-    api.authStatus.mockResolvedValue({ configured: true, email: 'a@b.c', role: 'finance' as never, hasPin: false });
+    api.authStatus.mockResolvedValue({ email: 'a@b.c', role: 'finance' as never, locked: false, hasPin: false });
     prepare.mockResolvedValueOnce({ ok: false, keyLost: true, error: '데이터 열쇠를 풀 수 없습니다' });
     render(app);
     await screen.findByRole('alert');
@@ -154,10 +224,10 @@ describe('AuthGate', () => {
     const off = vi.fn();
     api.onBackupRequest.mockReturnValue(off);
     render(app);
-    await screen.findByRole('button', { name: '구글로 로그인' });
+    await screen.findByLabelText('이메일');
     const handler = api.onBackupRequest.mock.calls[0][0];
     expect(await handler()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '구글로 로그인' }));
+    await signIn();
     await screen.findByText('앱 내용');
     expect(off).toHaveBeenCalled();
   });

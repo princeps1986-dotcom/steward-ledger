@@ -30,6 +30,8 @@ const OfferingsPage = lazy(loadOfferings);
 const ReportsPage = lazy(loadReports);
 const loadAdmin = () => import('./components/pages/admin/AdminPage').then((m) => ({ default: m.AdminPage }));
 const AdminPage = lazy(loadAdmin);
+const loadAccountLog = () => import('./components/pages/accountLog/AccountLogPage').then((m) => ({ default: m.AccountLogPage }));
+const AccountLogPage = lazy(loadAccountLog);
 const SettingsPage = lazy(loadSettings);
 
 export function App() {
@@ -46,7 +48,7 @@ export function App() {
     void refreshDemoState(); // 시작할 때 시연 중인지 확인해 최상단 안내를 보여 줍니다.
   }, []);
   useEffect(() => {
-    const id = window.setTimeout(() => [loadReports, loadMembers, loadOfferings, loadSettings, loadHelp, ...(pageAllowed('admin') ? [loadAdmin] : [])].forEach((load) => void load().catch(() => undefined)), 300);
+    const id = window.setTimeout(() => [loadReports, loadMembers, loadOfferings, loadSettings, loadHelp, ...(pageAllowed('admin') ? [loadAdmin, loadAccountLog] : [])].forEach((load) => void load().catch(() => undefined)), 300);
     return () => window.clearTimeout(id);
   }, []);
   const backup = useAutoBackupBridge();
@@ -98,6 +100,7 @@ export function App() {
             {nav.page === 'reports' ? <ReportsPage onNavigate={goPage} /> : null}
             {nav.page === 'settings' ? <SettingsPage /> : null}
             {nav.page === 'admin' ? <AdminPage /> : null}
+            {nav.page === 'accountLog' ? <AccountLogPage /> : null}
             {nav.page === 'help' ? <HelpPage /> : null}
           </ErrorBoundary>
         </Suspense>

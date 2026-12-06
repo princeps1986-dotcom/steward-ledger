@@ -16,7 +16,7 @@ interface Deps {
   setHasPin: Dispatch<SetStateAction<boolean>>;
 }
 
-/** 자동 잠금과 잠금 해제(PIN·구글 재로그인)·PIN 만들기. 로그인·준비·로그아웃은 useAuthGate가 맡습니다. */
+/** 자동 잠금과 잠금 해제(PIN·비밀번호)·PIN 만들기. 로그인·준비·로그아웃은 useAuthGate가 맡습니다. */
 export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin }: Deps) {
   const lock = useCallback(() => setPhase((p) => (p === 'ready' ? 'locked' : p)), [setPhase]);
   useIdleLock(!!api && phase === 'ready', lock); // 로그인이 없는 브라우저(시연) 모드는 잠그지 않습니다(풀 방법이 없음).
@@ -47,31 +47,31 @@ export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin 
         return null;
       }
       if ('locked' in r) {
-        await signOut('PIN을 5번 틀려 로그아웃했습니다. 구글로 다시 로그인하세요.');
+        await signOut('PIN을 5번 틀려 로그아웃했습니다. 비밀번호로 다시 로그인하세요.');
         return null;
       }
       if ('noPin' in r) {
         setHasPin(false);
-        return 'PIN이 없습니다. 구글로 다시 로그인하세요.';
+        return 'PIN이 없습니다. 비밀번호로 푸세요.';
       }
       return `PIN이 맞지 않습니다. (남은 시도 ${r.left}회)`;
     },
     [api, signOut, resume, setHasPin],
   );
-  /** 잠금 해제: 구글 재로그인(PIN이 없을 때). 처음 로그인한 계정이 아니면 로그아웃합니다. */
-  const unlockWithGoogle = useCallback(async (): Promise<string | null> => {
-    if (!api) return null;
-    const r = await api.authLogin({ reauth: true }).catch((e: unknown) => ({ error: messageOf(e) }));
-    if ('error' in r) return r.error;
-    if (r.email !== me.current?.email) {
-      await signOut('잠기기 전과 다른 계정입니다. 다시 로그인하세요.');
-      return null;
-    }
-    // 방금 로그인했으니 사용 중지는 아니고, 역할이 바뀌었으면 다시 로그인시키지 않고 새 역할로 앱을 다시 엽니다.
-    if (r.role !== me.current?.role || phase === 'reloaded') await prepare({ email: r.email, role: r.role });
-    else setPhase('ready');
-    return null;
-  }, [api, signOut, prepare, phase, me, setPhase]);
+  /** 잠금 해제: 로그인한 계정의 비밀번호(PIN이 없거나 [비밀번호로 풀기]). 5번 틀리면 5분 동안 막힙니다. */
+  const unlockWithPassword = useCallback(
+    async (password: string): Promise<string | null> => {
+      if (!api) return null;
+      const r = await api.authUnlockPassword(password).catch((e: unknown) => ({ error: messageOf(e) }));
+      if ('error' in r) {
+        // 계정이 중지·삭제돼 main이 로그아웃시켰으면 로그인 화면으로 보냅니다.
+        if (!(await api.authStatus()).email) await signOut(r.error);
+        return r.error;
+      }
+      return resume();
+    },
+    [api, signOut, resume],
+  );
   const setPin = useCallback(
     async (pin: string): Promise<string | null> => {
       const r = await api?.authSetPin(pin);
@@ -82,5 +82,14 @@ export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin 
     [api, setHasPin],
   );
 
-  return { lock, unlockWithPin, unlockWithGoogle, setPin };
+  /** 본인의 비밀번호 바꾸기(현재 비밀번호 확인). 오류 문구(성공이면 null) */
+  const changePassword = useCallback(
+    async (current: string, next: string): Promise<string | null> => {
+      const r = await api?.authChangePassword(current, next).catch((e: unknown) => ({ error: messageOf(e) }));
+      return r && 'error' in r ? r.error : null;
+    },
+    [api],
+  );
+
+  return { lock, unlockWithPin, unlockWithPassword, setPin, changePassword };
 }

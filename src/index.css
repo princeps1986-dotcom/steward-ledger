@@ -239,3 +239,12 @@ tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
   .rpt-table .rpt-num { text-align: center; font-size: 8.5pt; color: #444; background: var(--pt-name-bg); }
   .rpt-num { color: #444 !important; }
 }
+
+/* 기본 관리자 복구 코드 인쇄(src/components/auth/RecoveryCode.tsx): 화면에서는 숨기고, [인쇄]를 누른 동안만 이 종이 한 장만 찍습니다. */
+.recovery-print-sheet { display: none; }
+@media print {
+  body.print-recovery > :not(.recovery-print-sheet) { display: none !important; }
+  body.print-recovery > .recovery-print-sheet { display: block; padding: 20mm; color: #000; font-size: 11pt; line-height: 1.7; }
+  .recovery-print-sheet h1 { font-size: 16pt; font-weight: 700; margin-bottom: 8mm; }
+  .recovery-print-sheet .code { font-family: Consolas, monospace; font-size: 22pt; letter-spacing: 2pt; border: 1.5pt dashed #000; padding: 6mm; margin: 6mm 0; text-align: center; }
+}

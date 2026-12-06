@@ -3,11 +3,13 @@ import { useSession } from '../../hooks/useSession';
 import { ROLE_LABEL } from '../../services/auth/roles';
 import { Modal } from '../shared/Modal';
 import { Notice } from '../shared/Notice';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
-/** 머리글 오른쪽: 로그인한 사람, PIN 설정, 잠금, 로그아웃. 로그인이 없는 브라우저(시연) 모드에서는 나오지 않습니다. */
+/** 머리글 오른쪽: 로그인한 사람, 비밀번호 바꾸기, PIN 설정, 잠금, 로그아웃. 로그인이 없는 브라우저(시연) 모드에서는 나오지 않습니다. */
 export function SessionBar() {
   const s = useSession();
   const [open, setOpen] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
   const [pin, setPin] = useState('');
   const [again, setAgain] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +34,9 @@ export function SessionBar() {
       <span>
         {s.email} · {ROLE_LABEL[s.role]}
       </span>
+      <button type="button" className="hover:text-white" onClick={() => setPwOpen(true)}>
+        비밀번호 바꾸기
+      </button>
       <button type="button" className="hover:text-white" onClick={() => setOpen(true)}>
         {s.hasPin ? 'PIN 바꾸기' : 'PIN 만들기'}
       </button>
@@ -45,7 +50,7 @@ export function SessionBar() {
         open={open}
         onClose={close}
         title={s.hasPin ? 'PIN 바꾸기' : 'PIN 만들기'}
-        description="한동안 쓰지 않아 화면이 잠겼을 때 풀 숫자 6자리입니다. PIN이 없으면 구글로 다시 로그인해야 합니다. 5번 틀리면 로그아웃됩니다."
+        description="한동안 쓰지 않아 화면이 잠겼을 때 풀 숫자 6자리입니다. PIN이 없으면 비밀번호로 풉니다. 5번 틀리면 로그아웃됩니다."
         widthClass="max-w-sm"
       >
         <form onSubmit={(e) => void save(e)} className="space-y-3 text-sm text-gray-800">
@@ -68,6 +73,7 @@ export function SessionBar() {
           </div>
         </form>
       </Modal>
+      <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} change={s.changePassword} />
     </div>
   );
 }
