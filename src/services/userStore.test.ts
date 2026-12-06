@@ -263,7 +263,7 @@ describe('관리자 규칙', () => {
   it('다른 관리자는 기본 관리자의 역할·삭제·중지·초기화를 할 수 없다', async () => {
     const { s } = await withAdmin();
     await addUser(s, B, 'admin');
-    await expect(s.setRole(ADMIN, 'viewer', B)).rejects.toThrow('기본 관리자의 역할');
+    await expect(s.setRole(ADMIN, 'viewer', B)).rejects.toThrow('기본 관리자는 [관리] 역할로만');
     await expect(s.remove(ADMIN, B)).rejects.toThrow('기본 관리자는 지울 수 없습니다');
     await expect(s.setDisabled(ADMIN, true, B)).rejects.toThrow('기본 관리자는 사용 중지할 수 없습니다');
     await expect(s.resetPassword(ADMIN, B)).rejects.toThrow('기본 관리자의 비밀번호');
@@ -325,10 +325,11 @@ describe('예전 목록에 기본 관리자가 없거나 낮은 역할일 때', 
   });
 
   it('낮은 역할로 들어 있던 기본 관리자는 관리로 올릴 수 있지만, 다시 내릴 수는 없다', async () => {
-    const s = legacy([{ email: B, role: 'admin' }, { email: ADMIN, role: 'finance' }]);
+    const s = legacy([{ email: B, role: 'admin' }, { email: ADMIN, role: 'viewer' }]);
+    await expect(s.setRole(ADMIN, 'finance', B)).rejects.toThrow('[관리] 역할로만'); // 관리 말고 다른 역할로 올리기도 안 됨
     await s.setRole(ADMIN, 'admin', B);
     expect((await s.list()).find((u) => u.email === ADMIN)?.role).toBe('admin');
-    await expect(s.setRole(ADMIN, 'viewer', B)).rejects.toThrow('내릴 수 없습니다');
+    await expect(s.setRole(ADMIN, 'viewer', B)).rejects.toThrow('[관리] 역할로만');
   });
 });
 

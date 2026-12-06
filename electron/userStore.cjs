@@ -440,7 +440,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         const u = need(users, email);
         if (u.pending) fail('가입 신청은 [승인]에서 역할을 정하세요.');
         if (u.role === role) return;
-        if (isDefault(u) && role !== 'admin') fail('기본 관리자의 역할은 내릴 수 없습니다.'); // 관리로 올리는 것은 됨
+        if (isDefault(u) && role !== 'admin') fail('기본 관리자는 [관리] 역할로만 바꿀 수 있습니다.'); // 관리로 올리는 것만 됨
         if (role === 'admin' && adminCount(users) >= MAX_ADMINS) fail(`관리자는 최대 ${MAX_ADMINS}명입니다. 먼저 다른 관리자를 내리세요.`);
         if (isActiveAdmin(u) && activeAdminCount(users) < 2) fail('마지막 관리자는 내릴 수 없습니다. 먼저 다른 관리자를 추가하세요.');
         const was = u.role;
