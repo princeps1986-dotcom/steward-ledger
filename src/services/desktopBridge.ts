@@ -109,8 +109,8 @@ export interface DesktopApi {
   authLookup(email: string): Promise<AccountLookup | AuthError>;
   /** [가입하기]: 승인 대기 계정을 만듭니다(관리자가 승인해야 로그인). */
   authSignUp(form: { email: string; password: string }): Promise<{ ok: true } | AuthError>;
-  /** 비밀번호가 없는 계정의 비밀번호 만들기(로그인되지는 않음). 기본 관리자면 recoveryCode를 한 번만 돌려줍니다. */
-  authCreatePassword(form: { email: string; password: string }): Promise<{ ok: true; recoveryCode?: string } | AuthError>;
+  /** 비밀번호가 없는 계정의 비밀번호 만들기(로그인되지는 않음). 기본 관리자면 recoveryCode를 한 번만 돌려줍니다. 목록을 다시 만들 때(needsCode)는 code에 복구 코드. */
+  authCreatePassword(form: { email: string; password: string; code?: string }): Promise<{ ok: true; recoveryCode?: string } | AuthError>;
   /** 이메일 + 비밀번호 로그인(인터넷 필요 없음). 비밀번호는 main이 확인하고 화면에는 계정만 돌려줍니다. */
   authLogin(form: { email: string; password: string }): Promise<{ email: string; role: Role } | AuthError>;
   /** 기본 관리자의 복구 코드로 비밀번호 재설정. 새 복구 코드를 돌려줍니다(예전 코드는 못 씀). */
@@ -155,6 +155,8 @@ export type AccountState = 'unknown' | 'pending' | 'noPassword' | 'active' | 'di
 export interface AccountLookup {
   state: AccountState;
   isDefaultAdmin: boolean;
+  /** 계정 목록을 다시 만드는 중이라 기본 관리자가 복구 코드를 넣어야 함 */
+  needsCode?: boolean;
   /** active인데 5번 틀려 막혀 있으면 남은 초 */
   waitSeconds?: number;
 }

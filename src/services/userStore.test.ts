@@ -11,9 +11,9 @@ interface Form {
   password: string;
 }
 interface Store {
-  lookup(email: string): Promise<{ state: string; isDefaultAdmin: boolean; waitSeconds?: number }>;
+  lookup(email: string): Promise<{ state: string; isDefaultAdmin: boolean; waitSeconds?: number; needsCode?: boolean }>;
   signUp(f: Form): Promise<void>;
-  createPassword(f: Form): Promise<{ recoveryCode?: string }>;
+  createPassword(f: Form & { code?: string }): Promise<{ recoveryCode?: string }>;
   login(f: Form): Promise<{ sub: string; email: string; role: Role }>;
   verifyPassword(sub: string, pw: string): Promise<void>;
   changePassword(sub: string, current: string, next: string): Promise<void>;
@@ -431,28 +431,54 @@ describe('계정 목록 변조 막기', () => {
     expect(existsSync(join(d, 'users.json'))).toBe(false);
   });
 
-  it('목록을 지우면 기본 관리자와 데이터 열쇠에 적힌 관리자만 다시 관리자가 되고, 흔적을 남긴다', async () => {
-    const { s, d } = await withAdmin();
+  it('목록을 지우면 기본 관리자만 복구 코드를 넣어야 다시 관리자가 되고, 흔적을 남기며 새 복구 코드를 준다', async () => {
+    const { s, d, recoveryCode } = await withAdmin();
     await addUser(s, C, 'admin');
     await addUser(s, B, 'finance');
     rmSync(join(d, 'users.bin'));
     const s2 = open(d);
-    expect(await s2.lookup(B)).toMatchObject({ state: 'unknown' });
-    await expect(s2.createPassword({ email: B, password: PW })).rejects.toThrow('이 PC의 관리자가 먼저');
-    expect(await s2.lookup(C)).toMatchObject({ state: 'noPassword' });
-    await s2.createPassword({ email: C, password: PW });
-    expect(await s2.login({ email: C, password: PW })).toMatchObject({ role: 'admin' });
+    expect(await s2.lookup(ADMIN)).toEqual({ state: 'noPassword', isDefaultAdmin: true, needsCode: true });
+    expect(await s2.lookup(C)).toMatchObject({ state: 'unknown' }); // 다른 관리자는 이메일만으로 못 들어옴
+    await expect(s2.createPassword({ email: C, password: PW })).rejects.toThrow('이 PC의 관리자가 먼저');
+    await expect(s2.createPassword({ email: ADMIN, password: PW })).rejects.toThrow('복구 코드가 맞지 않습니다');
+    await s2.signUp({ email: B, password: PW }); // 그 사이 가입 신청이 들어와도 앵커는 지워지지 않음
+    await expect(s2.createPassword({ email: ADMIN, password: PW, code: 'AAAA-BBBB-CCCC-DDDD' })).rejects.toThrow('남은 시도 3회');
+    const { recoveryCode: next } = await s2.createPassword({ email: ADMIN, password: PW, code: recoveryCode.toLowerCase() });
+    expect(next).toBeTruthy();
+    expect(await s2.login({ email: ADMIN, password: PW })).toMatchObject({ role: 'admin' });
     expect(await s2.rebuiltAt()).not.toBeNull();
-    await s2.ackRebuilt(C);
+    await s2.ackRebuilt(ADMIN);
     expect(await s2.rebuiltAt()).toBeNull();
+    // 다시 지우면 새 코드만 통함
+    rmSync(join(d, 'users.bin'));
+    const s3 = open(d);
+    await expect(s3.createPassword({ email: ADMIN, password: PW, code: recoveryCode })).rejects.toThrow('맞지 않습니다');
+    await s3.createPassword({ email: ADMIN, password: PW, code: next! });
   });
 
-  it('사용 중지된 관리자는 앵커에서 빠진다', async () => {
-    const { s, d } = await withAdmin();
-    await addUser(s, C, 'admin');
+  it('복구 코드로 다시 시작하는 것도 5번 틀리면 5분 동안 막는다', async () => {
+    const { d, recoveryCode } = await withAdmin();
+    rmSync(join(d, 'users.bin'));
+    const s = open(d);
+    for (let i = 0; i < 4; i++) await expect(s.createPassword({ email: ADMIN, password: PW, code: 'AAAA' })).rejects.toThrow('남은 시도');
+    await expect(s.createPassword({ email: ADMIN, password: PW, code: 'AAAA' })).rejects.toMatchObject({ waitSeconds: 300 });
+    await expect(s.createPassword({ email: ADMIN, password: PW, code: recoveryCode })).rejects.toThrow('5분 뒤에');
+  }, 20000);
+
+  it('기본 관리자가 정해지지 않은 PC는 데이터 열쇠에 적힌 관리자만 이메일로 다시 관리자가 된다(사용 중지된 관리자는 빠짐)', async () => {
+    const d = dir();
+    const s = open(d, '');
+    await s.createPassword({ email: ADMIN, password: PW });
+    for (const e of [B, C]) {
+      await s.signUp({ email: e, password: PW });
+      await s.approve(e, 'admin', ADMIN);
+    }
     await s.setDisabled(C, true, ADMIN);
     rmSync(join(d, 'users.bin'));
-    await expect(open(d).createPassword({ email: C, password: PW })).rejects.toThrow('이 PC의 관리자가 먼저');
+    const s2 = open(d, '');
+    await expect(s2.createPassword({ email: C, password: PW })).rejects.toThrow('이 PC의 관리자가 먼저');
+    await s2.createPassword({ email: B, password: PW });
+    expect(await s2.login({ email: B, password: PW })).toMatchObject({ role: 'admin' });
   });
 
   it('앱이 켜진 채 열쇠 파일과 목록을 함께 지워도 메모리의 앵커로 거절한다', async () => {

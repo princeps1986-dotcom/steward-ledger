@@ -159,13 +159,13 @@ describe('데이터 열쇠(electron/dataKey.cjs)', () => {
     writeFileSync(join(dir, 'data-key.bin'), PREFIX + key.toString('base64')); // 예전 형식
     const s = store(dir, storage);
     expect((await s.getDataKey()).equals(key)).toBe(true);
-    expect(await s.getAnchor()).toEqual({ state: 'ok', admins: null, sealed: false });
+    expect(await s.getAnchor()).toEqual({ state: 'ok', admins: null, sealed: false, recovery: null });
     const admins = [{ sub: 'sub-a', email: 'a@b.co' }];
     await s.setAnchor({ admins, sealed: true });
     expect((await s.getDataKey()).equals(key)).toBe(true);
     const again = store(dir, storage); // 다시 켜도 같은 열쇠·앵커
     expect((await again.getDataKey()).equals(key)).toBe(true);
-    expect(await again.getAnchor()).toEqual({ state: 'ok', admins, sealed: true });
+    expect(await again.getAnchor()).toEqual({ state: 'ok', admins, sealed: true, recovery: null });
     expect(readdirSync(dir)).toEqual(['data-key.bin']); // 예전 형식 사본(.old)·임시 파일 없음
   });
 
@@ -173,8 +173,16 @@ describe('데이터 열쇠(electron/dataKey.cjs)', () => {
     const dir = tmp();
     const s = store(dir, fakeStorage().storage);
     await s.setAnchor({ admins: [], sealed: true });
-    expect(await s.getAnchor()).toEqual({ state: 'ok', admins: [], sealed: true });
+    expect(await s.getAnchor()).toEqual({ state: 'ok', admins: [], sealed: true, recovery: null });
     expect(await s.getDataKey()).toHaveLength(32);
+  });
+
+  it('앵커: 복구 코드 해시도 함께 적고, 다시 켜도 그대로 읽는다', async () => {
+    const dir = tmp();
+    const { storage } = fakeStorage();
+    const recovery = { salt: 'c2FsdA==', hash: 'aGFzaA==' };
+    await store(dir, storage).setAnchor({ admins: [], sealed: true, recovery } as never);
+    expect(await store(dir, storage).getAnchor()).toMatchObject({ state: 'ok', recovery });
   });
 
   it('앵커: 다시 쓴 내용이 풀리지 않거나 열쇠가 다르면 파일을 바꾸지 않는다', async () => {

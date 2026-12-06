@@ -76,7 +76,7 @@ async function runChecks() {
   await new Promise((r) => setTimeout(r, 2500)); // 첫 화면과 저장소 열기 대기
 
   check('앱이 app:// 로 뜸', page.url.startsWith('app://local/'), page.url);
-  check('화면에 제목이 그려짐', (await ev('document.querySelector("h1")?.textContent')) === '청지기 장부');
+  check('첫 화면에 로그인 화면이 그려짐', (await ev('document.querySelector("h1")?.textContent + "|" + document.body.innerText.includes("청지기")')) === '로그인|true');
   check('보안: 렌더러에서 Node 접근 불가', (await ev('typeof require + "," + typeof process')) === 'undefined,undefined');
   check('보안: 최소 API만 노출', (await ev('typeof window.desktop?.backupBegin')) === 'function');
   const csp = await ev('fetch(location.href).then(r => r.headers.get("content-security-policy"))');

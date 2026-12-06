@@ -156,6 +156,22 @@ describe('AuthGate', () => {
     expect(await screen.findByRole('heading', { name: '비밀번호 입력' })).toBeTruthy();
   });
 
+  it('계정 목록을 다시 만들 때 기본 관리자는 복구 코드도 넣어야 비밀번호를 만든다', async () => {
+    const api = setDesktop({ lookup: { state: 'noPassword', isDefaultAdmin: true, needsCode: true } as Lookup });
+    render(app);
+    await screen.findByLabelText('이메일');
+    await enterEmail();
+    await screen.findByLabelText('복구 코드');
+    type('새 비밀번호', PW);
+    type('새 비밀번호 확인', PW);
+    const btn = screen.getByRole('button', { name: '비밀번호 만들기' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    type('복구 코드', 'k7qm4rtx9hwpc2nd');
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+    await waitFor(() => expect(api.authCreatePassword).toHaveBeenCalledWith({ email: 'a@b.c', password: PW, code: 'K7QM-4RTX-9HWP-C2ND' }));
+  });
+
   it('승인 대기 중인 이메일은 안내만 보여 준다', async () => {
     setDesktop({ lookup: { state: 'pending', isDefaultAdmin: false } });
     render(app);

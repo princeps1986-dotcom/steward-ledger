@@ -655,7 +655,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   // 로그인 화면: 이메일을 넣으면 상태(가입하기·비밀번호 만들기·비밀번호 입력·승인 대기·사용 중지)를 알려 줍니다.
   ipcMain.handle('auth:lookup', answer('auth lookup', (email) => users.lookup(str(email))));
   ipcMain.handle('auth:sign-up', answer('auth sign-up', async (f) => (await users.signUp({ email: str(f?.email), password: str(f?.password) }), { ok: true })));
-  ipcMain.handle('auth:create-password', answer('auth create-password', async (f) => ({ ok: true, ...(await users.createPassword({ email: str(f?.email), password: str(f?.password) })) })));
+  ipcMain.handle('auth:create-password', answer('auth create-password', async (f) => ({ ok: true, ...(await users.createPassword({ email: str(f?.email), password: str(f?.password), code: str(f?.code) })) })));
   ipcMain.handle(
     'auth:login',
     answer('auth login', async (f) => {
