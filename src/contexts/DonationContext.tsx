@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createContext, useContextSelector } from 'use-context-selector';
 import { nextAnonymousName, uniqueAnonymousName } from '../services/domain/anonymous';
 import { assertNotRestoring } from '../services/backup/backupBusy';
@@ -64,6 +64,8 @@ interface DonationActions {
   deletePeriod(fromYm: string, toYm: string, reason: string): Promise<number>;
   undoLast(): Promise<SaveBatch | null>;
   reloadAll(): Promise<void>;
+  /** 메모리에 올라온 달은 그 배열을 그대로, 없는 달만 저장소에서 읽습니다(useMonthReader 참고) */
+  readMonthCached(ym: string): Promise<Donation[]>;
 }
 
 interface DonationState {
@@ -545,9 +547,16 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
     [applyWrites],
   );
 
+  // 커밋된 달만 담습니다. 레이아웃 effect는 모든 useEffect보다 먼저 돌아, 자식의 effect가 읽을 때는 이미 최신입니다.
+  const monthsRef = useRef(months);
+  useLayoutEffect(() => {
+    monthsRef.current = months;
+  }, [months]);
+  const readMonthCached = useCallback(async (ym: string) => monthsRef.current[ym] ?? readMonth(ym), []);
+
   const actions = useMemo(
-    () => ({ ensureMonths, pinMonths, ensureYear, ensureAuditYear, findDuplicates, saveBatch, updateDonation, deleteDonation, deletePeriod, undoLast, reloadAll }),
-    [ensureMonths, pinMonths, ensureYear, ensureAuditYear, findDuplicates, saveBatch, updateDonation, deleteDonation, deletePeriod, undoLast, reloadAll],
+    () => ({ ensureMonths, pinMonths, ensureYear, ensureAuditYear, findDuplicates, saveBatch, updateDonation, deleteDonation, deletePeriod, undoLast, reloadAll, readMonthCached }),
+    [ensureMonths, pinMonths, ensureYear, ensureAuditYear, findDuplicates, saveBatch, updateDonation, deleteDonation, deletePeriod, undoLast, reloadAll, readMonthCached],
   );
   const value = useMemo(() => ({ months, epoch, monthVersions, audits, years, history, failedMonths, actions }), [months, epoch, monthVersions, audits, years, history, failedMonths, actions]);
   return <DonationCtx.Provider value={value}>{children}</DonationCtx.Provider>;
@@ -601,11 +610,8 @@ export const useDonationMonthsRecord = () => useDonationSelector((s) => s.months
 /**
  * 달 읽기 함수(늘 같은 함수). 이미 메모리에 올라온 달은 그 배열을 그대로 돌려주고(다시 읽거나 복호화하지 않음. 암호화된 1.2만 건 한 달에 약 0.2초 절약, Node 측정)
  * 없는 달만 저장소에서 읽습니다. 메모리의 달은 저장·다른 창 변경 때 바로 교체되므로 저장소와 같은 내용입니다. 돌려받은 배열은 고치지 마세요.
+ * actions만 구독하므로 달이 불러와지거나 내려가도 다시 렌더되지 않습니다. useEffect·이벤트·비동기 흐름 안에서만 부르세요
+ * (렌더 중이나 useLayoutEffect 안에서는 방금 바뀐 달 대신 이전 값을 볼 수 있음).
  */
-export function useMonthReader(): (ym: string) => Promise<Donation[]> {
-  const months = useDonationMonthsRecord();
-  const latest = useRef(months);
-  latest.current = months;
-  return useCallback(async (ym: string) => latest.current[ym] ?? readMonth(ym), []);
-}
+export const useMonthReader = (): ((ym: string) => Promise<Donation[]>) => useDonationActions().readMonthCached;
 export const useSaveHistory = () => useDonationSelector((s) => s.history);

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useDonationMonthsRecord, useSaveHistory } from '../contexts/DonationContext';
 import { useOfferingTypeById } from '../contexts/OfferingTypeContext';
 import type { Donation } from '../contexts/types';
@@ -27,16 +27,31 @@ export function useHistoryItems(): HistoryItem[] {
   const history = useSaveHistory();
   const months = useDonationMonthsRecord();
   const typeById = useOfferingTypeById();
+  // 달 배열마다 '찾아본 id → 찾은 내역(없으면 null)'. 달 배열은 바뀌면 늘 새 배열로 교체되므로(제자리 수정 없음) 같은 배열에서 같은 id를
+  // 다시 찾을 필요가 없습니다. 최근 입력 중 하나가 다른 곳에서 삭제돼도 저장할 때마다 메모리의 모든 달을 다시 훑지 않게 합니다.
+  // 메모리에서 내린 달은 WeakMap이라 기억도 함께 사라집니다.
+  const probed = useRef(new WeakMap<readonly Donation[], Map<string, Donation | null>>());
 
   return useMemo(() => {
     const wanted = new Set(history.flatMap((b) => [...b.createdIds, ...b.mergedBefore.map((m) => m.id)]));
     const byId = new Map<string, Donation>();
     const scan = (list: readonly Donation[]): void => {
-      for (const d of list) if (wanted.has(d.id)) byId.set(d.id, d);
+      let memo = probed.current.get(list);
+      if (!memo) probed.current.set(list, (memo = new Map()));
+      const todo = new Set<string>();
+      for (const id of wanted) if (!byId.has(id) && !memo.has(id)) todo.add(id);
+      if (todo.size) {
+        for (const d of list) if (todo.has(d.id)) memo.set(d.id, d);
+        for (const id of todo) if (!memo.has(id)) memo.set(id, null);
+      }
+      for (const id of wanted) {
+        const d = memo.get(id);
+        if (d && !byId.has(id)) byId.set(id, d);
+      }
     };
     // 저장한 날짜의 달만 먼저 찾고, 못 찾은 내역이 있을 때만(수정으로 다른 달로 옮겨진 경우) 불러온 나머지 달을 찾습니다.
     const home = new Set(history.map((b) => b.date.slice(0, 7)));
-    for (const ym of home) scan(months[ym] ?? []);
+    for (const ym of home) if (months[ym]) scan(months[ym]);
     if (byId.size < wanted.size) for (const [ym, list] of Object.entries(months)) if (!home.has(ym)) scan(list);
     const name = (id: string): string => typeById.get(id)?.name ?? '?';
 

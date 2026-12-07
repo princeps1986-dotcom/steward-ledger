@@ -9,6 +9,7 @@
 4. 코드를 탐색하는 서브에이전트 프롬프트에도 1번 규칙을 넣는다.
 5. bash에서 `graphify`가 PATH에 없으면 `~/.local/bin/graphify.exe`를 쓴다. 
 6. 커밋하면 `graphify update .`로 갱신한다(코드 변경만 자동 반영).
+7. 푸시하기 전에, 마지막 푸시 이후 `.md` 문서가 바뀌었으면 `/graphify --update`를 실행한다(문서는 AI가 읽어야 반영됨. `graphify-out/`은 git 대상이 아니라 커밋할 것 없음).
 
 ## 문서 유지
 파일을 옮기거나 이름을 바꾸거나 기능을 추가하면 `docs/CODE_MAP.md`와 해당 문서를 같은 변경에서 고친다. 기능이 바뀌면 설명서(`src/components/pages/help/helpContent.ts`)도 화면의 실제 단추·항목 이름에 맞춰 함께 고친다.

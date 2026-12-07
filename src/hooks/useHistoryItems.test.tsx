@@ -26,4 +26,34 @@ describe('useHistoryItems', () => {
     await act(() => result.current.actions.updateDonation(saved, { ...saved, date: '2025-03-09' }, '날짜를 잘못 입력함'));
     await waitFor(() => expect(result.current.items[0].donorDisplayName).toBe('무명#2'));
   });
+  const draft = (date: string, amount: number) => ({ date, memberId: null, donorDisplayName: '무명1', familyGroupIdSnapshot: null, offeringTypeId: 't', amount });
+
+  it('최근 입력을 메모리에 올라온 다른 달로 옮기면 그 달에서 찾아 바뀐 금액을 보여 주고 계속 수정할 수 있다', async () => {
+    const { result } = renderHook(() => ({ items: useHistoryItems(), actions: useDonationActions() }), { wrapper: AppProviders });
+    await act(() => result.current.actions.ensureMonths(['2025-05', '2025-06']));
+    let saved!: Donation;
+    await act(async () => {
+      saved = (await result.current.actions.saveBatch([draft('2025-05-04', 1000)], 'SEPARATE')).createdAfter[0];
+    });
+    await act(() => result.current.actions.updateDonation(saved, { ...saved, date: '2025-06-01', amount: 3000 }, '날짜·금액을 잘못 입력함'));
+    await waitFor(() => expect(result.current.items[0].lines[0].amount).toBe(3000));
+    expect(result.current.items[0].lines[0].donation?.date).toBe('2025-06-01');
+  });
+
+  it('최근 입력 하나가 다른 곳에서 삭제돼도, 그 뒤 저장한 내역은 찾고 삭제된 줄은 저장 당시 기록으로 보인다', async () => {
+    const { result } = renderHook(() => ({ items: useHistoryItems(), actions: useDonationActions() }), { wrapper: AppProviders });
+    await act(() => result.current.actions.ensureMonths(['2025-07', '2025-08']));
+    let gone!: Donation;
+    await act(async () => {
+      gone = (await result.current.actions.saveBatch([draft('2025-07-06', 1000)], 'SEPARATE')).createdAfter[0];
+    });
+    await act(() => result.current.actions.deleteDonation(gone, '잘못 입력함'));
+    for (const [date, amount] of [['2025-08-03', 2000], ['2025-07-13', 4000]] as const) {
+      await act(async () => {
+        await result.current.actions.saveBatch([draft(date, amount)], 'SEPARATE');
+      });
+    }
+    const items = result.current.items;
+    expect(items.map((b) => b.lines.map((l) => [l.amount, l.donation !== null]))).toEqual([[[4000, true]], [[2000, true]], [[1000, false]]]);
+  });
 });

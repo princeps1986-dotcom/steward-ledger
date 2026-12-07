@@ -279,6 +279,35 @@ describe('DonationContext', () => {
     expect(await read('2025-08')).toHaveLength(2);
   });
 
+  it('useMonthReader만 쓰는 컴포넌트는 달을 불러오거나 저장해도 다시 렌더되지 않는다', async () => {
+    await seed({ '2025-08': [don('a', '2025-08-03')] });
+    const saver: { s?: ReturnType<typeof useAll> } = {};
+    const Saver = () => {
+      saver.s = useAll();
+      return null;
+    };
+    const w = ({ children }: { children: ReactNode }) => (
+      <DonationProvider>
+        <Saver />
+        {children}
+      </DonationProvider>
+    );
+    let commits = 0;
+    const { result } = renderHook(() => {
+      useEffect(() => {
+        commits++;
+      });
+      return useMonthReader();
+    }, { wrapper: w });
+    const before = commits;
+    await act(() => saver.s!.actions.ensureMonths(['2025-08']));
+    await act(async () => {
+      await saver.s!.actions.saveBatch([draft('2025-08-10')], 'MERGE');
+    });
+    expect(commits).toBe(before);
+    expect(await result.current('2025-08')).toBe(saver.s!.months['2025-08']); // 그래도 읽으면 최신 배열
+  });
+
   it('useDonationMonths만 쓰는 컴포넌트는 메모리에 올라간 다른 달에 저장해도 다시 렌더되지 않는다', async () => {
     await seed({ '2025-08': [don('a', '2025-08-03')], '2025-09': [don('b', '2025-09-07')] });
     const saver: { s?: ReturnType<typeof useAll> } = {};
