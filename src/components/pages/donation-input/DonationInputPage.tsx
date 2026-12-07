@@ -1,8 +1,8 @@
 import type { PageKey } from '../../../hooks/useAppShell';
 import { useDonationEditor } from '../../../hooks/useDonationEditor';
 import { useDonationInput } from '../../../hooks/useDonationInput';
+import { TOAST } from '../../shared/AutoSaveToast';
 import { DatePicker } from '../../shared/DatePicker';
-import { Notice } from '../../shared/Notice';
 import { DonationEditModal } from '../reports/DonationEditModal';
 import { AmountRow, KoreanAmount } from './AmountRow';
 import { DailyTotalsBar } from './DailyTotalsBar';
@@ -21,10 +21,27 @@ export function DonationInputPage({ onNavigate }: { onNavigate(page: PageKey): v
       <div className="space-y-4">
         {c.isFirstRun ? <FirstRunGuide onNavigate={onNavigate} /> : null}
         <DailyTotalsBar date={c.date} flashKey={c.savedSeq} />
-        {/* 저장 결과는 화면 아래로 밀려 가려지지 않도록 위쪽에 두고, 나타나도 입력 칸이 밀리지 않게 높이를 확보합니다. */}
-        <div className="min-h-[2.75rem]" aria-live="polite">
-          <Notice key={c.message?.undoable ? `saved-${c.savedSeq}` : 'msg'} success={c.message?.undoable} message={c.message} action={c.message?.undoable && c.canUndo ? { label: '저장 취소', onClick: () => void c.undo() } : undefined} />
-        </div>
+        {/* 저장 결과(저장·저장 취소·오류)는 오른쪽 아래 알림 상자로 띄워 입력 칸 자리를 차지하지 않고, 스크롤 위치와 상관없이 보이게 합니다(자동 백업 안내 바로 위). */}
+        {c.message ? (
+          <div
+            key={c.message.undoable ? `saved-${c.savedSeq}` : c.message.text}
+            role={c.message.kind === 'error' ? 'alert' : 'status'}
+            aria-live={c.message.kind === 'error' ? 'assertive' : 'polite'}
+            className={`${TOAST} pop-in bottom-14 flex max-w-md items-center gap-3 text-sm ${c.message.kind === 'error' ? 'bg-red-700' : 'bg-slate-800'}`}
+          >
+            {c.message.undoable ? (
+              <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs text-white">
+                ✓
+              </span>
+            ) : null}
+            <span className="font-semibold">{c.message.text}</span>
+            {c.message.undoable && c.canUndo ? (
+              <button type="button" className="shrink-0 rounded border border-white/40 px-2 py-0.5 text-xs hover:bg-white/10" onClick={() => void c.undo()}>
+                저장 취소
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <section className="card space-y-4">
           <div className="grid grid-cols-[220px_minmax(0,26rem)] gap-3">
             <div>

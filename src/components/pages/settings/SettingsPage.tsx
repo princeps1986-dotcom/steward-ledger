@@ -29,6 +29,9 @@ export function SettingsPage() {
     <div className="max-w-3xl space-y-4">
       <Notice message={s.message} />
 
+      {/* 프로그램 업데이트는 맨 위에(새 버전 확인을 찾기 쉽게) */}
+      <AppUpdateSection s={s} />
+
       <section className="card space-y-3">
         <h3 className="font-semibold">
           화면 · 입력 <span className="ml-1 text-xs font-normal text-gray-500">바꾸면 바로 적용됩니다</span>
@@ -108,8 +111,6 @@ export function SettingsPage() {
           ) : null}
         </div>
       </section>
-
-      <AppUpdateSection s={s} />
 
       <Modal
         open={s.backupOpen}
