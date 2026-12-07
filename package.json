@@ -36,7 +36,8 @@
       "dist/**/*",
       "dist-electron/main.cjs",
       "dist-electron/preload.cjs",
-      "package.json"
+      "package.json",
+      "!**/*.map"
     ],
     "extraMetadata": {
       "main": "dist-electron/main.cjs"
