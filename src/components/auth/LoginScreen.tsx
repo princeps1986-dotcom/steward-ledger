@@ -282,10 +282,19 @@ function StatusCard({ step, onRetry, onBack }: { step: Extract<Step, { kind: 'st
   const text = {
     pending: ['승인을 기다리고 있습니다', `${step.email}의 가입 신청을 관리자가 아직 승인하지 않았습니다. 승인되면 로그인할 수 있습니다.`],
     disabled: ['사용이 중지된 계정입니다', `${step.email} 계정은 쓸 수 없습니다. 관리자에게 문의하세요.`],
-    wait: ['잠시 뒤에 다시 시도하세요', `5번 틀려 잠시 막았습니다. ${Math.floor(left / 60)}분 ${left % 60}초 뒤에 다시 시도할 수 있습니다.`],
+    wait: ['잠시 뒤에 다시 시도하세요', '5번 틀려 잠시 막았습니다.'],
   }[step.status];
   return (
-    <AuthCard title={text[0]} lead={<p role="status">{text[1]}</p>}>
+    <AuthCard
+      title={text[0]}
+      lead={
+        <>
+          <p role="status">{text[1]}</p>
+          {/* 매초 바뀌는 남은 시간은 알림 영역 밖에 두어 화면 읽기 프로그램이 1초마다 다시 읽지 않게 합니다. */}
+          {step.status === 'wait' ? <p>{left > 0 ? `${Math.floor(left / 60)}분 ${left % 60}초 뒤에 다시 시도할 수 있습니다.` : '이제 다시 시도할 수 있습니다.'}</p> : null}
+        </>
+      }
+    >
       {step.status === 'wait' ? (
         <button type="button" className={MAIN_BUTTON} disabled={left > 0} onClick={onRetry}>
           다시 시도
