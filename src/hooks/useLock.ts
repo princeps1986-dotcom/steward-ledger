@@ -35,7 +35,7 @@ export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin 
   const unlockWithPin = useCallback(
     async (pin: string): Promise<string | null> => {
       if (!api) return null;
-      const r = await api.authVerifyPin(pin);
+      const r = await api.authVerifyPin(pin).catch((e: unknown) => ({ error: messageOf(e) }));
       if ('error' in r) {
         // main이 계정이 중지됐다며 로그아웃시킨 경우에도 여기로 오므로, 로그인이 남아 있는지 보고 아니면 로그인 화면으로 보냅니다.
         if (!(await api.authStatus()).email) await signOut(r.error);
@@ -74,7 +74,7 @@ export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin 
   );
   const setPin = useCallback(
     async (pin: string): Promise<string | null> => {
-      const r = await api?.authSetPin(pin);
+      const r = await api?.authSetPin(pin).catch((e: unknown) => ({ error: messageOf(e) }));
       if (r && 'error' in r) return r.error;
       setHasPin(true);
       return null;

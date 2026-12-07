@@ -109,6 +109,18 @@ describe('자동 잠금', () => {
     expect(screen.getByRole('dialog', { name: '잠금' })).toBeTruthy();
   });
 
+  it('PIN 확인이 예외로 실패해도 사유를 보이고 다시 시도할 수 있다', async () => {
+    const api = setDesktop();
+    api.authVerifyPin.mockRejectedValueOnce(new Error('계정 파일을 쓸 수 없습니다'));
+    await lockIt();
+    typePin('123456');
+    fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' }));
+    expect(await screen.findByText('계정 파일을 쓸 수 없습니다')).toBeTruthy();
+    typePin('123456');
+    fireEvent.click(screen.getByRole('button', { name: '잠금 풀기' })); // 단추가 멈춰 있지 않음
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '잠금' })).toBeNull());
+  });
+
   it('PIN을 5번 틀리면 로그아웃해 열쇠·사용자를 버리고 로그인 화면으로 돌아간다', async () => {
     const api = setDesktop({ verify: { ok: false, locked: true } });
     await setDataKey(new Uint8Array(32));
