@@ -326,9 +326,15 @@ export async function findDonationById(id: string, chunk = 50_000): Promise<Dona
   }
 }
 
-/** 성도들의 헌금 전체(모든 연도)를 memberId 색인으로 읽습니다(전체를 훑지 않음). 기간은 부르는 쪽에서 거릅니다. */
-export const readMemberDonations = async (memberIds: readonly string[]): Promise<Donation[]> =>
-  memberIds.length ? openDonations(await db.donations.where('memberId').anyOf([...memberIds]).toArray()) : [];
+/**
+ * 성도들의 헌금을 memberId 색인으로 읽습니다(전체를 훑지 않음). keep을 주면 평문인 날짜로 먼저 거른 뒤 남은 행만 복호화합니다
+ * (기간 밖 여러 해의 내역을 풀지 않음). keep이 없으면 모든 연도입니다.
+ */
+export async function readMemberDonations(memberIds: readonly string[], keep?: (row: Pick<Donation, 'date'>) => boolean): Promise<Donation[]> {
+  if (!memberIds.length) return [];
+  const rows = await db.donations.where('memberId').anyOf([...memberIds]).toArray();
+  return openDonations(keep ? rows.filter(keep) : rows);
+}
 
 /**
  * 연도 복원용: ids 중 years 밖(다른 연도)에 남아 있는 행을 지우는 쓰기 목록. 백업 뒤 날짜를 다른 연도로 옮긴 내역이

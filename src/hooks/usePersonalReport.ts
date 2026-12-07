@@ -33,7 +33,7 @@ export function usePersonalReport(f: ReportFilters) {
   // 비활성 성도도 과거 내역 조회를 위해 선택 대상에 포함(검색은 선택 칸이 함)
   const options = useMemo(() => [...members].sort((a, b) => compareKo(a.name, b.name)).map((m): PickerOption => ({ id: m.id, label: memberLabel(m), member: m })), [members]);
 
-  // 보고서 기간의 내역을 메모리에 올리지 않고 직접 읽습니다. 개인·현재 묶음은 memberId 색인으로 그 성도들의 내역만 읽고,
+  // 보고서 기간의 내역을 메모리에 올리지 않고 직접 읽습니다. 개인·현재 묶음은 memberId 색인으로 그 성도들의 내역만 읽어 기간 안의 행만 복호화하고,
   // 납부 당시 묶음은 색인이 없어 기간의 달을 하나씩 읽으며 거릅니다(메모리에는 한 달치만. 이미 메모리에 올라온 달은 다시 읽지 않음).
   const { listMonths, listRange, basis } = f;
   const versionKey = useMonthVersionKey(listMonths);
@@ -55,9 +55,9 @@ export function usePersonalReport(f: ReportFilters) {
     if (!who) return;
     let stop = false;
     const months = new Set(yms);
-    const inPeriod = (d: Donation) => months.has(d.date.slice(0, 7)) && (!range || (d.date >= range.start && d.date <= range.end));
+    const inPeriod = (d: Pick<Donation, 'date'>) => months.has(d.date.slice(0, 7)) && (!range || (d.date >= range.start && d.date <= range.end));
     const load = async (): Promise<Donation[]> => {
-      if (ids) return (await readMemberDonations(ids)).filter(inPeriod);
+      if (ids) return readMemberDonations(ids, inPeriod); // 날짜로 먼저 거르고 기간 안의 행만 복호화
       const key = familyKeyOfMember(who);
       const out: Donation[] = [];
       for (const ym of yms) {

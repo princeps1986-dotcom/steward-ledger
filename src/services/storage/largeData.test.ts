@@ -47,6 +47,10 @@ describe('lookups without scanning every row', () => {
     expect((await readMemberDonations(['m1'])).map((x) => x.id).sort()).toEqual(['a', 'b']);
     expect(await readMemberDonations([])).toEqual([]);
   });
+
+  it('readMemberDonations keeps only rows whose date passes keep', async () => {
+    expect((await readMemberDonations(['m1', 'm2'], (r) => r.date.startsWith('2026'))).map((x) => x.id).sort()).toEqual(['b', 'c']);
+  });
 });
 
 describe('dirty years and periodic backup', () => {

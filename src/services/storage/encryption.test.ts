@@ -81,6 +81,18 @@ describe('건별 암호화 저장소', () => {
     expect((await findDonationById('b'))?.donorDisplayName).toBe('홍길동');
   });
 
+  it('성도별 읽기에 날짜 조건을 주면 기간 밖 행은 복호화하지 않는다', async () => {
+    await setDataKey(rawKey(1));
+    await put('2025-03', don('old', '2025-03-02'));
+    await put('2026-03', don('new', '2026-03-01'));
+    // 기간 밖 행의 암호문을 망가뜨려, 복호화하려 하면 오류가 나게 합니다.
+    const old = await db.donations.get(['2025-03-02', 'old']);
+    await db.donations.put({ ...old!, enc: new Uint8Array(40) } as Donation);
+    const got = await readMemberDonations(['m1'], (r) => r.date.startsWith('2026'));
+    expect(got.map((d) => [d.id, d.amount])).toEqual([['new', 123456]]);
+    await expect(readMemberDonations(['m1'])).rejects.toThrow('풀 수 없습니다');
+  });
+
   it('암호화해도 색인 조회(중복 검사)가 된다', async () => {
     await setDataKey(rawKey(1));
     await put('2026-03', don('a', '2026-03-01'));
