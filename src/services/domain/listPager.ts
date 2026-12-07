@@ -41,8 +41,17 @@ export class ListPager {
     private readonly onChange: () => void = () => undefined,
   ) {}
 
-  /** months(최신 달부터)의 요약을 최신 상태로 맞춥니다. 달 하나를 읽을 때마다 onChange를 부릅니다. cancelled가 true가 되면 멈춥니다. */
-  async refresh(months: readonly string[], versionOf: (ym: string) => string, crit: ListCriteria, cancelled: () => boolean): Promise<void> {
+  /**
+   * months(최신 달부터)의 요약을 최신 상태로 맞춥니다. 달 하나를 읽을 때마다 onChange를 부릅니다. cancelled가 true가 되면 멈춥니다.
+   * known이 그 달의 건수·합계를 알려 주면(조건 없이 달 전체를 볼 때의 달별 합계) 그 달은 읽지 않고, 행은 화면에 보일 때 읽습니다.
+   */
+  async refresh(
+    months: readonly string[],
+    versionOf: (ym: string) => string,
+    crit: ListCriteria,
+    cancelled: () => boolean,
+    known?: (ym: string) => { count: number; total: number } | undefined,
+  ): Promise<void> {
     const key = critKeyOf(crit);
     if (key !== this.critKey) {
       this.critKey = key;
@@ -51,9 +60,20 @@ export class ListPager {
     }
     this.crit = crit;
     for (const ym of [...this.slices.keys()]) if (!months.includes(ym)) this.slices.delete(ym);
+    let seeded = false;
     for (const ym of months) {
       const version = versionOf(ym);
-      if (this.slices.get(ym)?.version === version) continue;
+      const k = known?.(ym);
+      const cur = this.slices.get(ym);
+      if (k) {
+        // 합계가 늦게 갱신되어 건수가 달라졌으면 새 건수로 바꿉니다(이미 읽어 둔 행은 같은 건수일 때만 유지).
+        if (cur?.version !== version || cur.count !== k.count) {
+          this.slices.set(ym, { version, count: k.count, total: k.total, rows: null });
+          seeded = true;
+        }
+        continue;
+      }
+      if (cur?.version === version) continue;
       const rows = select(await this.read(ym), crit);
       if (cancelled()) return;
       let kept = 0;
@@ -63,6 +83,7 @@ export class ListPager {
       this.slices.set(ym, { version, count: rows.length, total, rows: kept + rows.length <= this.keepBudget ? rows : null });
       this.onChange();
     }
+    if (seeded && !cancelled()) this.onChange();
   }
 
   get count(): number {

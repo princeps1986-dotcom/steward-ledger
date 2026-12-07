@@ -37,6 +37,29 @@ describe('useDonationListReport 입력일', () => {
   });
 });
 
+describe('useDonationListReport 연도(달별 합계 사용)', () => {
+  it('검색어 없이 연도를 보면 합계의 건수로 행을 최신순으로 보여 주고, 검색하면 걸러 줍니다', async () => {
+    await transact(async () => ({
+      writes: [monthWrite('2023-03', [row('m1', '2023-03-05') as never]), monthWrite('2023-10', [row('o1', '2023-10-01') as never, { ...row('o2', '2023-10-08'), donorDisplayName: '김철수' } as never])],
+      result: 0,
+    }));
+    const { result } = renderHook(() => {
+      const f = useReportFilters(false);
+      return { f, r: useDonationListReport(f) };
+    }, { wrapper: AppProviders });
+    act(() => {
+      result.current.f.setPeriodType('YEAR');
+      result.current.f.setYear('2023');
+    });
+    await wait(REPORT_DELAY_MS + 50);
+    await waitFor(() => expect(result.current.r.count).toBe(3), { timeout: 3000 });
+    await waitFor(() => expect([0, 1, 2].map((i) => result.current.r.rowAt(i).donation?.id)).toEqual(['o2', 'o1', 'm1']), { timeout: 3000 });
+    act(() => result.current.r.setQuery('김철수'));
+    await waitFor(() => expect(result.current.r.count).toBe(1), { timeout: 3000 });
+    expect(result.current.r.rowAt(0).donation?.id).toBe('o2');
+  });
+});
+
 describe('useDonationListReport 읽기 실패', () => {
   it('어느 달을 읽지 못하면 failed로 알리고, 다시 읽을 수 있게 되면 표시를 지웁니다', async () => {
     await transact(async () => ({ writes: [monthWrite('2026-11', [row('a', '2026-11-08') as never])], result: 0 }));

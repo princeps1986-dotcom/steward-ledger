@@ -38,14 +38,34 @@ export function useDonationListReport(f: ReportFilters) {
   const versionKey = listMonths.map((ym) => `${versions[ym] ?? 0}:${epoch}`).join(',');
   const rangeStart = listRange?.start ?? '';
   const rangeEnd = listRange?.end ?? '';
+  // 분기·연도에서 검색어가 없으면 종합 보고서가 구한 달별 합계로 건수·합계를 바로 보여 줍니다(달을 읽는 동안 숫자가 올라가지 않게).
+  // 이때 달마다 건수는 합계에서 알 수 있으므로 기간의 달을 모두 다시 읽지 않고, 화면에 보이는 행의 달만 읽습니다.
+  const noQuery = appliedQuery.replace(/\s/g, '') === '';
+  const sums = noQuery ? f.monthSums : null;
+  // 합계를 구하는 중이면(연도·기간을 막 바꿈) 달을 직접 읽지 않고 합계를 기다립니다. 합계를 못 구하면 pending이 풀려 직접 읽습니다.
+  const waitSums = noQuery && !sums && f.pending;
   useEffect(() => {
     let stop = false;
     setDone(false);
     setFailed(false);
+    if (waitSums) return;
     const range = rangeStart ? { start: rangeStart, end: rangeEnd } : null;
     const keys = versionKey.split(',');
+    const known = sums
+      ? (ym: string) => {
+          const m = sums.get(ym);
+          if (!m) return undefined;
+          let count = 0;
+          let total = 0;
+          for (const s of m.values()) {
+            count += s.count;
+            total += s.amount;
+          }
+          return { count, total };
+        }
+      : undefined;
     void pager
-      .refresh(listMonths, (ym) => keys[listMonths.indexOf(ym)], { query: appliedQuery, range }, () => stop)
+      .refresh(listMonths, (ym) => keys[listMonths.indexOf(ym)], { query: appliedQuery, range }, () => stop, known)
       .catch(() => {
         if (!stop) setFailed(true); // 읽기 실패: 읽은 달까지만 보이므로 알립니다(데이터·조건이 바뀌면 다시 시도).
       })
@@ -53,7 +73,7 @@ export function useDonationListReport(f: ReportFilters) {
     return () => {
       stop = true;
     };
-  }, [pager, listMonths, versionKey, appliedQuery, rangeStart, rangeEnd]);
+  }, [pager, listMonths, versionKey, appliedQuery, rangeStart, rangeEnd, sums, waitSums]);
   const rowAt = (i: number) => {
     const d = pager.rowAt(listMonths, i);
     return {
@@ -64,8 +84,6 @@ export function useDonationListReport(f: ReportFilters) {
       tag: d ? tagOf(d.memberId) : null,
     };
   };
-  // 분기·연도에서 검색어가 없으면 종합 보고서가 구한 달별 합계로 건수·합계를 바로 보여 줍니다(달을 읽는 동안 숫자가 올라가지 않게).
-  const sums = appliedQuery.replace(/\s/g, '') === '' ? f.monthSums : null;
   if (sums) {
     let count = 0;
     let total = 0;
