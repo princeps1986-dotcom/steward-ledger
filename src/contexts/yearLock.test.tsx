@@ -74,7 +74,7 @@ describe('연도 잠금', () => {
   it('테마 같은 다른 설정은 잠금 권한과 상관없이 바뀐다(열람자도)', async () => {
     const { result } = setup();
     login('viewer');
-    await act(() => result.current.s.update({ theme: 'DARK' }));
+    await act(() => result.current.s.update({ theme: 'GREEN' }));
   });
 
   /** 단추를 누르고 뜬 확인 창에서 같은 이름의 단추로 확정합니다. */

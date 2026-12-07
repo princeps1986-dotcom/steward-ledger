@@ -12,16 +12,18 @@ export interface ThemeOption<T extends string> {
 export const THEME_OPTIONS: ThemeOption<AppTheme>[] = [
   { value: 'BLUE', label: '차분한 블루', desc: '기본. 정돈된 청회색 바탕', swatch: ['#1f2f46', '#f3f5f9', '#2457c5'] },
   { value: 'WARM', label: '밝고 따뜻한', desc: '크림색 바탕에 테라코타 강조', swatch: ['#b4532a', '#fff7ee', '#b4532a'] },
-  { value: 'CALM', label: '눈이 편안한', desc: '반사광을 줄인 연한 회녹색', swatch: ['#47594f', '#e9eee6', '#3b7366'] },
-  { value: 'DARK', label: '어두운', desc: '어두운 바탕, 밤·어두운 방에서', swatch: ['#0f1522', '#171d2b', '#5b86ef'] },
+  { value: 'WHITE', label: '깔끔한 화이트', desc: '흰 바탕·흰 상단 바, 파랑 강조', swatch: ['#ffffff', '#f6f7f9', '#2563eb'] },
+  { value: 'GREEN', label: '스프레드시트 초록', desc: '엑셀처럼 초록 상단 바', swatch: ['#217346', '#f3f6f4', '#217346'] },
+  { value: 'PURPLE', label: '보라', desc: '연보라 바탕에 보라 강조', swatch: ['#3f2a6b', '#f6f4fb', '#6a3bc7'] },
 ];
 
 /** 인쇄 양식 색상. 흑백이 기본이고 나머지는 화면 테마의 색 계열을 옅게 사용합니다. */
 export const PRINT_THEME_OPTIONS: ThemeOption<PrintTheme>[] = [
   { value: 'MONO', label: '흑백', desc: '기본. 잉크 절약, 복사에 유리', swatch: ['#111111', '#ffffff', '#d1d5db'] },
-  { value: 'BLUE', label: '차분한 블루', desc: '옅은 파랑 머리글', swatch: ['#1f2f46', '#dbe5fb', '#2457c5'] },
   { value: 'WARM', label: '밝고 따뜻한', desc: '옅은 살구색 머리글', swatch: ['#7a3719', '#fde4cb', '#b4532a'] },
-  { value: 'CALM', label: '눈이 편안한', desc: '옅은 회녹색 머리글', swatch: ['#2f4a40', '#d9e2d5', '#3b7366'] },
+  { value: 'WHITE', label: '깔끔한 화이트', desc: '옅은 회색 머리글, 파랑 밑줄', swatch: ['#374151', '#f3f4f6', '#2563eb'] },
+  { value: 'GREEN', label: '스프레드시트 초록', desc: '옅은 초록 머리글', swatch: ['#185c37', '#d4eadb', '#217346'] },
+  { value: 'PURPLE', label: '보라', desc: '옅은 보라 머리글', swatch: ['#3f2a6b', '#e6dcfb', '#6a3bc7'] },
 ];
 
 const STORAGE_KEY = 'church-ledger-theme';

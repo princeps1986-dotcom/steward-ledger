@@ -22,7 +22,7 @@ export function ThemePicker<T extends string>({ legend, value, options, onChange
               role="radio"
               aria-checked={checked}
               onClick={() => onChange(o.value)}
-              className={`w-full min-w-0 rounded-lg border px-3 py-2 text-left text-sm ${checked ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-200' : 'border-gray-300 bg-white hover:bg-gray-50'}`}
+              className={`w-full min-w-0 break-keep rounded-lg border px-3 py-2 text-left text-sm ${checked ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-200' : 'border-gray-300 bg-white hover:bg-gray-50'}`}
             >
               <span className="mb-1.5 flex gap-1" aria-hidden="true">
                 {o.swatch.map((c, i) => (

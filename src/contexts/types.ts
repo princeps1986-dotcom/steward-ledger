@@ -108,10 +108,10 @@ export interface ChurchInfo {
 }
 
 export type FontScale = 'SMALL' | 'NORMAL' | 'LARGE' | 'XLARGE';
-/** 화면 테마: 차분한 블루(기본) / 밝고 따뜻한 / 눈이 편안한 / 어두운 */
-export type AppTheme = 'BLUE' | 'WARM' | 'CALM' | 'DARK';
-/** 인쇄 양식 색상: 흑백(기본) + 밝은 화면 테마 3종(어두운 테마는 인쇄에 쓰지 않음) */
-export type PrintTheme = 'MONO' | 'BLUE' | 'WARM' | 'CALM';
+/** 화면 테마: 차분한 블루(기본) / 밝고 따뜻한 / 깔끔한 화이트 / 스프레드시트 초록 / 보라 */
+export type AppTheme = 'BLUE' | 'WARM' | 'WHITE' | 'GREEN' | 'PURPLE';
+/** 인쇄 양식 색상: 흑백(기본) / 밝고 따뜻한 / 깔끔한 화이트 / 스프레드시트 초록 / 보라 */
+export type PrintTheme = 'MONO' | 'WARM' | 'WHITE' | 'GREEN' | 'PURPLE';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   recipientEmail: '',

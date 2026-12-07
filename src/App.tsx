@@ -65,7 +65,7 @@ export function App() {
       <BrowserNotice />
       <DemoBanner />
       {preparing ? <DemoPreparing done={preparing.done} total={preparing.total} /> : null}
-      <header className="no-print flex flex-wrap items-center gap-x-4 bg-slate-800 px-4 text-white">
+      <header className="app-header no-print flex flex-wrap items-center gap-x-4 bg-slate-800 px-4 text-white">
         <h1 className="flex items-center gap-2 whitespace-nowrap py-3 text-base font-bold">
           <img src={logoUrl} alt="" className="h-6 w-6" />
           청지기 장부

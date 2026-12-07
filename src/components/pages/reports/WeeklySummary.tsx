@@ -36,21 +36,19 @@ export function WeeklySummary({ f, hidden, includeInactive }: { f: ReportFilters
           { label: '인원', value: formatNumber(m.rows.length) },
         ]}
       />
-      {/* 제목과 합계·건수·인원을 한 줄에 두어 아래 표가 더 많은 줄을 보이게 합니다(좁으면 다음 줄로). */}
-      <div className="no-print flex flex-wrap items-baseline gap-x-6 gap-y-1">
-        <h2 className="text-lg font-bold">
-          {kindLabel} 헌금 보고서 ({rangeLabel})
-        </h2>
-        <div className="flex flex-wrap items-baseline gap-x-5 text-sm text-gray-500">
-          <span>
-            {periodWord} 총 헌금 <b className="text-xl text-gray-900 tabular-nums">{formatNumber(m.total)}원</b>
-          </span>
-          <span>
-            건수 <b className="text-xl text-gray-900 tabular-nums">{formatNumber(m.count)}</b>
-          </span>
-          <span>
-            인원 <b className="text-xl text-gray-900 tabular-nums">{formatNumber(m.rows.length)}</b>
-          </span>
+      <h2 className="no-print text-lg font-bold">{kindLabel} 헌금 보고서 ({rangeLabel})</h2>
+      <div className="no-print flex flex-wrap gap-6">
+        <div>
+          <div className="text-xs text-gray-500">{periodWord} 총 헌금</div>
+          <div className="text-2xl font-bold tabular-nums">{formatNumber(m.total)}원</div>
+        </div>
+        <div>
+          <div className="text-xs text-gray-500">건수</div>
+          <div className="text-2xl font-bold tabular-nums">{formatNumber(m.count)}</div>
+        </div>
+        <div>
+          <div className="text-xs text-gray-500">인원</div>
+          <div className="text-2xl font-bold tabular-nums">{formatNumber(m.rows.length)}</div>
         </div>
       </div>
 

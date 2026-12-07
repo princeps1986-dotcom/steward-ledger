@@ -62,36 +62,35 @@
     --color-blue-50: #fff0e2; --color-blue-100: #ffe3cd; --color-blue-200: #f7c9a6; --color-blue-400: #d9793f; --color-blue-500: #c8643a; --color-blue-600: #b4532a; --color-blue-700: #964320;
     --color-slate-300: #ffe3d2; --color-slate-800: #9c4422; --color-slate-900: #83391c;
   }
-  :root[data-theme="CALM"] {
-    --app-bg: #e9eee6; --app-fg: #2a332d; --color-white: #f6f8f3;
-    --color-gray-50: #e3eadf; --color-gray-100: #dde5d9; --color-gray-200: #cfd8cb; --color-gray-300: #b9c4b4;
-    --color-gray-400: #8a978a; --color-gray-500: #58655c; --color-gray-600: #4a564e; --color-gray-700: #38443c; --color-gray-800: #2f3a33;
-    --color-blue-50: #e1eee8; --color-blue-100: #d3e6dc; --color-blue-200: #b3d3c5; --color-blue-400: #5f9a8b; --color-blue-500: #4a8576; --color-blue-600: #3b7366; --color-blue-700: #2f5d52;
-    --color-slate-300: #d3ddd6; --color-slate-800: #47594f; --color-slate-900: #364640;
-    /* 회녹색 바탕(흰색이 #f6f8f3)에서 빨간 글씨·단추 대비가 4.5에 못 미쳐 조금 진하게 */
-    --color-red-600: #c81e1e;
+  :root[data-theme="WHITE"] {
+    --app-bg: #f6f7f9; --app-fg: #111827; --color-white: #ffffff;
+    --color-gray-50: #f9fafb; --color-gray-100: #f3f4f6; --color-gray-200: #e5e7eb; --color-gray-300: #d1d5db;
+    --color-gray-400: #9ca3af; --color-gray-500: #6b7280; --color-gray-600: #4b5563; --color-gray-700: #374151; --color-gray-800: #1f2937;
+    --color-blue-50: #eff6ff; --color-blue-100: #dbeafe; --color-blue-200: #bfdbfe; --color-blue-400: #60a5fa; --color-blue-500: #3b82f6; --color-blue-600: #2563eb; --color-blue-700: #1d4ed8;
+    --color-slate-300: #cbd5e1; --color-slate-800: #1e293b; --color-slate-900: #0f172a;
   }
-  :root[data-theme="DARK"] {
-    color-scheme: dark;
-    --app-bg: #111623; --app-fg: #e6eaf2; --color-white: #1a2030;
-    --color-gray-50: #212839; --color-gray-100: #252d3f; --color-gray-200: #2f384c; --color-gray-300: #3d4860;
-    --color-gray-400: #6f7b94; --color-gray-500: #98a3b8; --color-gray-600: #b4bdcf; --color-gray-700: #ccd3e1; --color-gray-800: #e1e6f0;
-    --color-blue-50: #1b2a4a; --color-blue-100: #223560; --color-blue-200: #2f4b86; --color-blue-400: #6f97f2; --color-blue-500: #5b86ef; --color-blue-600: #3b6fe0; --color-blue-700: #8fb0ff;
-    --color-slate-300: #9aa6bb; --color-slate-800: #0f1522; --color-slate-900: #0a0e18;
-    --color-red-50: #3a1d22; --color-red-100: #4a2228; --color-red-200: #6b2f37; --color-red-300: #e08a93; --color-red-500: #e5646f; --color-red-600: #ea5c69; --color-red-700: #f2757f; --color-red-800: #f59aa2;
-    --color-emerald-50: #12302a; --color-emerald-100: #174236; --color-emerald-200: #1f5b4a; --color-emerald-600: #2f9e7a; --color-emerald-700: #5ad0a6;
-    --color-amber-50: #3a2e12; --color-amber-200: #6b5420; --color-amber-400: #c99a2e; --color-amber-700: #f0c35a; --color-amber-800: #f4cf7e; --color-amber-900: #f7dc9c;
-    /* 진한 글씨용 색(제목 gray-900, 경고 red-900, 안내 blue-800/900)도 어두운 바탕에서 읽히도록 밝게 */
-    --color-gray-900: #f1f4fa; --color-red-900: #f8c2c7; --color-blue-800: #a9c1ff; --color-blue-900: #c3d4ff;
+  /* 깔끔한 화이트: 상단 바만 흰 바탕·진한 글씨로 바꿉니다(slate 변수는 알림 상자·로그인 창 왼쪽도 쓰므로 어둡게 둠). */
+  :root[data-theme="WHITE"] .app-header { background-color: #ffffff; color: #111827; box-shadow: inset 0 -1px 0 #e5e7eb; }
+  :root[data-theme="WHITE"] .app-header .text-slate-300 { color: #4b5563; }
+  :root[data-theme="WHITE"] .app-header .hover\:text-white:hover { color: #111827; }
+  :root[data-theme="WHITE"] .app-header .bg-slate-900 { background-color: #eff6ff; color: #1d4ed8; box-shadow: inset 0 -2px 0 #2563eb; }
+  :root[data-theme="GREEN"] {
+    --app-bg: #f3f6f4; --app-fg: #1c2b22; --color-white: #ffffff;
+    --color-gray-50: #eef3ef; --color-gray-100: #e6ede8; --color-gray-200: #d7e0da; --color-gray-300: #bfccc3;
+    --color-gray-400: #8a998f; --color-gray-500: #5a6a60; --color-gray-600: #4a5950; --color-gray-700: #34413a; --color-gray-800: #23302a;
+    --color-blue-50: #e8f3ec; --color-blue-100: #d4eadb; --color-blue-200: #a9d4b8; --color-blue-400: #3f9a63; --color-blue-500: #2b8550; --color-blue-600: #217346; --color-blue-700: #185c37;
+    --color-slate-300: #d4eadb; --color-slate-800: #217346; --color-slate-900: #185c37;
   }
-  /* 어두운 테마에서 '흰색'은 바탕색 변수이므로, 색 단추 위의 흰 글씨는 따로 흰색으로 고정합니다. */
-  :root[data-theme="DARK"] .text-white, :root[data-theme="DARK"] .hover\:text-white:hover, :root[data-theme="DARK"] .btn-primary, :root[data-theme="DARK"] .btn-danger { color: #fff; }
-  :root[data-theme="DARK"] .btn-primary:hover { background-color: #4f82f0; }
-  :root[data-theme="DARK"] .btn-danger { background-color: #c23744; }
-  :root[data-theme="DARK"] .btn-danger:hover { background-color: #d9434f; }
+  :root[data-theme="PURPLE"] {
+    --app-bg: #f6f4fb; --app-fg: #231b33; --color-white: #ffffff;
+    --color-gray-50: #f2eff9; --color-gray-100: #ebe7f5; --color-gray-200: #ddd7ec; --color-gray-300: #c7bfdc;
+    --color-gray-400: #9389ab; --color-gray-500: #645a7c; --color-gray-600: #54496c; --color-gray-700: #3c3352; --color-gray-800: #2a2240;
+    --color-blue-50: #f1ecfd; --color-blue-100: #e6dcfb; --color-blue-200: #cdbaf6; --color-blue-400: #9067e6; --color-blue-500: #7c4ddb; --color-blue-600: #6a3bc7; --color-blue-700: #5729a6;
+    --color-slate-300: #ddd3f3; --color-slate-800: #3f2a6b; --color-slate-900: #2f1f52;
+  }
 }
 
-/* 비활성 단추: 흐리게(opacity)만 주면 어두운 테마에서 활성 단추와 구분되지 않으므로, 회색 바탕으로 바꿔 모든 테마에서 구분합니다(hover 색도 막음). 글씨는 읽히도록 gray-500. */
+/* 비활성 단추: 흐리게(opacity)만 주면 활성 단추와 잘 구분되지 않으므로, 회색 바탕으로 바꿔 모든 테마에서 구분합니다(hover 색도 막음). 글씨는 읽히도록 gray-500. */
 :root :is(.btn, .btn-primary, .btn-accent, .btn-danger, .btn-danger-outline):disabled,
 :root :is(.btn, .btn-primary, .btn-accent, .btn-danger, .btn-danger-outline):disabled:hover {
   opacity: 1;
@@ -121,22 +120,26 @@
 .row-sep { border-bottom-width: 2px; border-bottom-color: var(--color-gray-400); }
 tr.row-sep > td { border-bottom: 2px solid var(--color-gray-400); }
 
-/* 인쇄 양식 색상(설정 printTheme): 흑백(기본) / 화면 테마 3종. 보고서 표·머리글만 사용합니다. */
+/* 인쇄 양식 색상(설정 printTheme): 흑백(기본) / 밝고 따뜻한 / 깔끔한 화이트 / 스프레드시트 초록 / 보라. 보고서 표·머리글만 사용합니다. */
 :root {
   --pt-line: #111111; --pt-grid: #555555; --pt-th-bg: #d1d5db; --pt-th-fg: #000000;
   --pt-name-bg: #f3f4f6; --pt-total-bg: #d1d5db; --pt-title: #000000; --pt-rule: #000000;
-}
-:root[data-print-theme="BLUE"] {
-  --pt-line: #1f2f46; --pt-grid: #7f90ad; --pt-th-bg: #dbe5fb; --pt-th-fg: #0f1f3d;
-  --pt-name-bg: #eef2fb; --pt-total-bg: #dbe5fb; --pt-title: #1f2f46; --pt-rule: #2457c5;
 }
 :root[data-print-theme="WARM"] {
   --pt-line: #7a3719; --pt-grid: #b98a6a; --pt-th-bg: #fde4cb; --pt-th-fg: #4a220f;
   --pt-name-bg: #fff3e6; --pt-total-bg: #fde4cb; --pt-title: #964320; --pt-rule: #b4532a;
 }
-:root[data-print-theme="CALM"] {
-  --pt-line: #2f4a40; --pt-grid: #7f9488; --pt-th-bg: #d9e2d5; --pt-th-fg: #1b2a22;
-  --pt-name-bg: #eef3ec; --pt-total-bg: #d9e2d5; --pt-title: #2f5d52; --pt-rule: #3b7366;
+:root[data-print-theme="WHITE"] {
+  --pt-line: #374151; --pt-grid: #9ca3af; --pt-th-bg: #f3f4f6; --pt-th-fg: #111827;
+  --pt-name-bg: #f9fafb; --pt-total-bg: #e5e7eb; --pt-title: #111827; --pt-rule: #2563eb;
+}
+:root[data-print-theme="GREEN"] {
+  --pt-line: #185c37; --pt-grid: #8fb39c; --pt-th-bg: #d4eadb; --pt-th-fg: #0f3a22;
+  --pt-name-bg: #eef6f0; --pt-total-bg: #d4eadb; --pt-title: #185c37; --pt-rule: #217346;
+}
+:root[data-print-theme="PURPLE"] {
+  --pt-line: #3f2a6b; --pt-grid: #a596c8; --pt-th-bg: #e6dcfb; --pt-th-fg: #261645;
+  --pt-name-bg: #f4f0fc; --pt-total-bg: #e6dcfb; --pt-title: #4b2f8a; --pt-rule: #6a3bc7;
 }
 
 .print-flex { display: none; }
