@@ -24,9 +24,9 @@ export function parseAmount(raw: string): AmountParse {
   if (/[.]/.test(trimmed)) return { kind: 'invalid', reason: '소수는 입력할 수 없습니다.' };
   if (!/^\d+$/.test(trimmed)) return { kind: 'invalid', reason: '숫자만 입력할 수 있습니다.' };
   const value = Number(trimmed);
-  if (!Number.isSafeInteger(value) || value > MAX_AMOUNT) return { kind: 'invalid', reason: '금액이 너무 큽니다(한 건 최대 1조 원).' };
+  if (!Number.isSafeInteger(value) || value > MAX_AMOUNT) return { kind: 'invalid', reason: '금액이 너무 큽니다.' };
   if (value === 0) return { kind: 'empty' };
-  if (value % AMOUNT_UNIT !== 0) return { kind: 'invalid', reason: '금액은 10원 단위로 입력하세요(1원 단위는 안 됩니다).' };
+  if (value % AMOUNT_UNIT !== 0) return { kind: 'invalid', reason: '금액은 10원 단위로 입력하세요.' };
   return { kind: 'ok', value };
 }
 

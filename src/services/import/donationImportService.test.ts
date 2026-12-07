@@ -60,7 +60,7 @@ describe('헌금 CSV 불러오기 판정', () => {
     const [max, over] = matchDonationRows(csv([row({ 금액: '1000000000000' }), row({ 금액: '1000000000010', 날짜: '2026-11-22' })]).rows, base);
     expect(max.draft?.amount).toBe(1_000_000_000_000);
     expect(over.status).toBe('ERROR');
-    expect(over.messages[0]).toContain('최대 1조 원');
+    expect(over.messages[0]).toContain('금액이 너무 큽니다');
   });
 
   it('금액이 0이거나 숫자가 아니면 오류, 날짜가 없고 기본 날짜도 없으면 오류', () => {
