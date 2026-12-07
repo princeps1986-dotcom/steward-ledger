@@ -39,7 +39,7 @@ const sum = (arr) => arr.reduce((s, d) => s + d.amount, 0);
 console.log(`생성 완료: ${OUT}`);
 console.log(`성도 ${members.length}명 (활성 ${count(members, (m) => m.isActive)} / 비활성 ${count(members, (m) => !m.isActive)}), 동명이인 이름 ${dupNames.length}종 (${dupNames.map(([n, c]) => `${n}×${c}`).join(', ')})`);
 console.log(`직분: ${['목사', '전도사', '집사', '권사', '', '장로'].map((p) => `${p} ${count(members, (m) => m.position === p)}`).join(', ')}`);
-console.log(`세대: ${households.length}가정 (세대주 변경 1, 전원 비활성 1), 단독 ${members.filter((m) => !m.familyGroupId).length}명 / 연락처 없음 ${count(members, (m) => !m.phoneLast4)}명 / 생년월일 없음 ${count(members, (m) => !m.birthDate)}명`);
+console.log(`세대: ${households.length}가정 (세대주 변경 1, 전원 비활성 1), 단독 ${members.filter((m) => !m.familyGroupId).length}명 / 연락처 없음 ${count(members, (m) => !m.phoneLast4)}명`);
 console.log(`헌금 ${YESTERDAY}(어제): ${yesterdayLines.length}건 ${sum(yesterdayLines).toLocaleString('ko-KR')}원 (무명/방문자 ${count(yesterdayLines, (d) => !d.memberId)}건, 메모 ${count(yesterdayLines, (d) => d.memo)}건)`);
 console.log(`헌금 ${TODAY}(오늘): ${todayLines.length}건 ${sum(todayLines).toLocaleString('ko-KR')}원 (무명/방문자 ${count(todayLines, (d) => !d.memberId)}건, 메모 ${count(todayLines, (d) => d.memo)}건)`);
 console.log(`수정·삭제 이력 ${Object.values(auditLogsByYear).flat().length}건`);
