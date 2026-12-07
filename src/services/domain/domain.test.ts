@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Donation, DonationDraft, Member } from '../../contexts/types';
 import { setCurrentUser } from '../auth/currentUser';
-import { formatAmountInput, parseAmount } from './amount';
-import { lastSunday, monthsOfPeriod, todayString, withWeekday } from './dates';
+import { formatAmountInput, formatNumber, formatWon, parseAmount } from './amount';
+import { formatDateTime, lastSunday, monthsOfPeriod, todayString, withWeekday } from './dates';
 import { buildDonation, makeAudit, mergeDonation, validateReason } from './donationOps';
 import { familyKeyOf } from './family';
 import { applyMemberSave, canDeactivate, EMPTY_MEMBER_DRAFT, registeredDateOf } from './memberRules';
@@ -212,5 +212,22 @@ describe('withWeekday', () => {
     expect(withWeekday('2026-11-21')).toBe('2026-11-21 (토)');
     expect(withWeekday('')).toBe('');
     expect(withWeekday('2026-13-40')).toBe('2026-13-40');
+  });
+});
+
+describe('형식 함수(Intl 객체 재사용)', () => {
+  it('formatDateTime은 서울 시각으로 바꾸고, 여러 번 불러도 같은 결과다(날짜가 넘어가는 시각 포함)', () => {
+    expect(formatDateTime('2025-03-02T01:02:03Z')).toBe('2025-03-02 10:02:03');
+    expect(formatDateTime('2025-12-31T15:30:00Z')).toBe('2026-01-01 00:30:00');
+    expect(formatDateTime('2025-12-31T14:59:59Z')).toBe('2025-12-31 23:59:59');
+    expect(formatDateTime('2025-03-02T01:02:03Z')).toBe('2025-03-02 10:02:03');
+  });
+
+  it('금액 표기는 toLocaleString(ko-KR)과 같다', () => {
+    for (const n of [0, 10, 1000, 1234567, 999_999_999_990, 1_000_000_000_000]) {
+      expect(formatWon(n)).toBe(`${n.toLocaleString('ko-KR')}원`);
+      expect(formatNumber(n)).toBe(n.toLocaleString('ko-KR'));
+    }
+    expect(formatAmountInput('1234567')).toBe('1,234,567');
   });
 });
