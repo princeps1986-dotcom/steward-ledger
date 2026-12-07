@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useDonationEpoch, useDonationMonths, useDonationYears, useMonthsLoadFailed, useMonthVersions } from '../contexts/DonationContext';
-import { AUDIT_KEY_RE, listAuditKeys, readMonth } from '../services/storage/storageService';
+import { useDonationEpoch, useDonationMonths, useDonationYears, useMonthReader, useMonthsLoadFailed, useMonthVersions } from '../contexts/DonationContext';
+import { AUDIT_KEY_RE, listAuditKeys } from '../services/storage/storageService';
 import { sumMonth, type MonthSums } from '../services/domain/periodSummary';
 import { monthRangeOf, shiftDay, shiftWeek, weekRangeOf } from '../services/domain/calendar';
 import { isValidDateString, lastSunday, seoulNow, monthsOfPeriod, periodLabel, withWeekday, type PeriodType } from '../services/domain/dates';
@@ -33,13 +33,14 @@ export function useMonthVersionKey(yms: readonly string[]): string {
 }
 
 /**
- * 달마다 헌금 종류별 합계만 구합니다(분기·연도 요약용). 내역은 한 달씩 읽어 합계로 줄인 뒤 버리므로 메모리에 쌓이지 않고,
+ * 달마다 헌금 종류별 합계만 구합니다(분기·연도 요약용). 내역은 한 달씩 읽어 합계로 줄인 뒤 버리므로 메모리에 쌓이지 않고(이미 메모리에 올라온 달은 그대로 씀),
  * 구한 합계는 달의 버전과 함께 기억해 두어 연도를 바꿨다 돌아오거나 저장한 뒤에도 바뀐 달만 다시 읽습니다.
  * yms 전체를 다 구한 뒤에 한 번에 바뀌며, 다른 달 목록을 구하는 동안은 sums가 null(loading)입니다.
  */
 function useMonthSums(yms: readonly string[]): { sums: ReadonlyMap<string, MonthSums> | null; loading: boolean; failed: boolean } {
   const key = yms.join(',');
   const versionKey = useMonthVersionKey(yms);
+  const readMonth = useMonthReader();
   const cache = useRef(new Map<string, { version: string; sums: MonthSums }>());
   const [result, setResult] = useState<{ key: string; sums: ReadonlyMap<string, MonthSums> } | null>(null);
   const [failedKey, setFailedKey] = useState('');
@@ -68,7 +69,7 @@ function useMonthSums(yms: readonly string[]): { sums: ReadonlyMap<string, Month
     return () => {
       stop = true;
     };
-  }, [key, versionKey]);
+  }, [key, versionKey, readMonth]);
   const ready = !!key && result?.key === key;
   const failed = !!key && !ready && failedKey === `${key}#${versionKey}`;
   return { sums: ready ? result!.sums : null, loading: !!key && !ready && !failed, failed };

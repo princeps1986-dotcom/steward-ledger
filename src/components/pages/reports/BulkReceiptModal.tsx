@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { PageKey } from '../../../hooks/useAppShell';
 import type { ReportFilters } from '../../../hooks/useReportFilters';
+import { useMonthReader } from '../../../contexts/DonationContext';
 import { useMemberById, useMembers } from '../../../contexts/MemberContext';
 import { useOfferingTypeById } from '../../../contexts/OfferingTypeContext';
 import { useSettings } from '../../../contexts/SettingsContext';
@@ -12,7 +13,6 @@ import { todayString } from '../../../services/domain/dates';
 import { bulkReceiptPaths, bulkReceiptTag, bulkReceiptTargets, bulkReceiptTopFolder, dupRegisteredDate, missingChurchFields, receiptByType, receiptLines, receiptTotals, type BulkReceiptMode, type ReceiptLine } from '../../../services/domain/receipt';
 import { duplicateNames } from '../../../services/domain/memberName';
 import { useDemoActive } from '../../../services/demo/demoState';
-import { readMonth } from '../../../services/storage/storageService';
 import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
 import { Pager } from '../../shared/Pager';
@@ -64,6 +64,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const { churchInfo: church } = useSettings();
   const demoActive = useDemoActive();
   const isDesktop = !!desktop();
+  const readMonth = useMonthReader();
   // 읽어 온 연도와 내역. 연도를 바꾸는 동안에는 앞 연도 목록을 흐리게 둔 채 읽어(창 크기가 줄었다 늘지 않게) loading으로 막습니다.
   const [loaded, setLoaded] = useState<{ year: string; list: Donation[] } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -88,17 +89,15 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   useEffect(() => {
     let stop = false;
     setLoadFailed(false);
-    void (async () => {
-      const out: Donation[] = [];
-      for (const mm of MONTHS) out.push(...(await readMonth(`${year}-${mm}`)));
-      return out;
-    })()
+    // 보고서가 이미 올려 둔 달은 다시 읽지 않고(메모리에 두 벌 생기지 않음) 나머지 달은 동시에 읽습니다.
+    void Promise.all(MONTHS.map((mm) => readMonth(`${year}-${mm}`)))
+      .then((parts) => parts.flat())
       .then((list) => !stop && setLoaded({ year, list }))
       .catch(() => !stop && setLoadFailed(true));
     return () => {
       stop = true;
     };
-  }, [year]);
+  }, [year, readMonth]);
 
   const named = useMemo(() => (donations ?? []).filter((d) => d.memberId !== null), [donations]);
   const typeSums = useMemo(() => receiptByType(named, typeById), [named, typeById]);

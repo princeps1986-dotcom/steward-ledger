@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMonthReader } from '../contexts/DonationContext';
 import { useMemberById, useMembers } from '../contexts/MemberContext';
 import { useOfferingTypeById } from '../contexts/OfferingTypeContext';
 import type { Donation } from '../contexts/types';
 import { formatWon } from '../services/domain/amount';
-import { readMemberDonations, readMonth } from '../services/storage/storageService';
+import { readMemberDonations } from '../services/storage/storageService';
 import { familyKeyOf, familyKeyOfMember } from '../services/domain/family';
 import { currentHeadOf } from '../services/domain/memberRules';
 import { receiptByType } from '../services/domain/receipt';
@@ -17,6 +18,7 @@ export function usePersonalReport(f: ReportFilters) {
   const members = useMembers();
   const memberById = useMemberById();
   const typeById = useOfferingTypeById();
+  const readMonth = useMonthReader();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pickedMode, setPickedMode] = useState<'PERSON' | 'FAMILY'>('PERSON');
   // 대표자 합산으로 들어갈 때마다 집계 기준은 현재 묶음으로 시작합니다(납부 당시 기준이 남아 있지 않도록).
@@ -32,7 +34,7 @@ export function usePersonalReport(f: ReportFilters) {
   const options = useMemo(() => [...members].sort((a, b) => compareKo(a.name, b.name)).map((m): PickerOption => ({ id: m.id, label: memberLabel(m), member: m })), [members]);
 
   // 보고서 기간의 내역을 메모리에 올리지 않고 직접 읽습니다. 개인·현재 묶음은 memberId 색인으로 그 성도들의 내역만 읽고,
-  // 납부 당시 묶음은 색인이 없어 기간의 달을 하나씩 읽으며 거릅니다(메모리에는 한 달치만).
+  // 납부 당시 묶음은 색인이 없어 기간의 달을 하나씩 읽으며 거릅니다(메모리에는 한 달치만. 이미 메모리에 올라온 달은 다시 읽지 않음).
   const { listMonths, listRange, basis } = f;
   const versionKey = useMonthVersionKey(listMonths);
   const memberIds = useMemo(() => {
@@ -74,7 +76,7 @@ export function usePersonalReport(f: ReportFilters) {
     return () => {
       stop = true;
     };
-  }, [queryKey, versionKey]);
+  }, [queryKey, versionKey, readMonth]);
   const failed = !!selected && found?.key !== queryKey && failedKey === `${queryKey}#${versionKey}`;
   const loading = !!selected && found?.key !== queryKey && !failed;
   // 새 결과를 기다리는 동안에도 같은 성도의 마지막 결과를 남깁니다(기준 전환 때 표가 비었다 채워지며 깜박이지 않게).

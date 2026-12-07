@@ -38,7 +38,7 @@
 ## 저장소(IndexedDB)
 - `src/services/storage/db.ts`(Dexie 정의), `storageService.ts`(원자적 트랜잭션·월 키), `keys.ts`, `storageErrors.ts`, `tabSyncChannel.ts`(창 간 동기화)
 - 건별 암호화(권한 체계 4단계): `src/services/storage/cipher.ts`(AES-GCM·열쇠 보관), `storageService.ts`의 `sealDonations`·`openDonations`·`sealAudits`·`openAudits`·`sealMembers`(저장·읽기 때 잠그고 풂, 트랜잭션 안은 `Dexie.waitFor`), `encryptAllPlaintext`(첫 암호화 이전·이어하기), `storageHasRows`·`wipeAllStorage`(열쇠를 잃었을 때), `dataKeyOpensStorage`(받은 열쇠가 저장된 데이터와 맞는지, 열쇠 파일을 잃어 새 열쇠가 온 경우를 막음). 로그인 직후 준비는 `src/services/auth/prepareData.ts`(열쇠 받기 → 백업 → 암호화 이전), 이력의 고친 사람은 `src/services/auth/currentUser.ts`
-- 상태 보관: `src/contexts/DonationContext.tsx`(달 단위 메모리 모델), `AppProviders.tsx`, 데이터 모델 `types.ts`
+- 상태 보관: `src/contexts/DonationContext.tsx`(달 단위 메모리 모델)(메모리의 달을 다시 읽지 않는 달 읽기 `useMonthReader`: 일괄 영수증·대표자 합산·분기/연도 합계가 씀), `AppProviders.tsx`, 데이터 모델 `types.ts`
 
 ## 데스크톱 셸(Electron)
 - `electron/main.cjs`(창, 백업·복원·PDF·업데이트 IPC, CSP, 권한·개발자 도구 차단, 종료 시 자동 백업), `preload.cjs`(노출 API, 오른쪽 버튼 차단·영구 저장소 요청, 타입은 `src/services/desktopBridge.ts`의 `DesktopApi`)

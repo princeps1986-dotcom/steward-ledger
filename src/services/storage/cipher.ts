@@ -6,7 +6,9 @@ const IV_BYTES = 12;
 let key: CryptoKey | null = null;
 
 const subtle = (): SubtleCrypto => globalThis.crypto.subtle;
-const utf8 = (s: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(s);
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const utf8 = (s: string): Uint8Array<ArrayBuffer> => encoder.encode(s);
 
 /** 로그인 직후 열쇠를 넣습니다. null이면 열쇠를 버립니다(로그아웃·잠금). */
 export async function setDataKey(raw: Uint8Array | null): Promise<void> {
@@ -35,7 +37,7 @@ export async function decryptJson<T>(buf: Uint8Array, aad: string): Promise<T> {
   try {
     const { iv, body } = split(buf);
     const plain = await subtle().decrypt({ name: 'AES-GCM', iv, additionalData: utf8(aad) }, key, body);
-    return JSON.parse(new TextDecoder().decode(plain)) as T;
+    return JSON.parse(decoder.decode(plain)) as T;
   } catch {
     throw new Error('저장된 데이터를 풀 수 없습니다(열쇠가 다르거나 데이터가 손상됨). 수동 백업으로 복원하세요.');
   }

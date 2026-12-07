@@ -30,6 +30,11 @@ vi.mock('../../../services/storage/storageService', () => ({
     return ym === '2026-03' ? march : [];
   },
 }));
+// 메모리에 올라온 달이 없는 상태: 모든 달을 저장소(위 readMonth 모의)에서 읽습니다.
+vi.mock('../../../contexts/DonationContext', async () => {
+  const { readMonth } = await import('../../../services/storage/storageService');
+  return { useMonthReader: () => readMonth };
+});
 vi.mock('../../../contexts/MemberContext', () => ({
   useMembers: () => members,
   useMemberById: () => new Map(members.map((m) => [m.id, m])),

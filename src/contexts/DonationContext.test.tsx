@@ -5,7 +5,7 @@ import { useEffect, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAllData } from '../services/backup/backupService';
 import { donationKey, getItem, monthWrite, transact } from '../services/storage/storageService';
-import { DonationProvider, useDonationMonths, useDonationSelector, useMonthVersions } from './DonationContext';
+import { DonationProvider, useDonationMonths, useDonationSelector, useMonthReader, useMonthVersions } from './DonationContext';
 import type { AuditLog, Donation, DonationDraft } from './types';
 
 // 읽기 실패를 흉내 내기 위해 readMonth만 바꿔 끼웁니다(나머지는 실제 저장소 그대로).
@@ -265,6 +265,18 @@ describe('DonationContext', () => {
       await result.current.s.actions.saveBatch([draft('2025-09-07')], 'MERGE');
     });
     expect(result.current.list).toBe(before);
+  });
+
+  it('useMonthReader는 메모리에 올라온 달은 그 배열을 그대로, 없는 달은 저장소에서 읽고, 저장 뒤에는 바뀐 배열을 준다', async () => {
+    await seed({ '2025-08': [don('a', '2025-08-03')], '2025-09': [don('b', '2025-09-07')] });
+    const { result } = renderHook(() => ({ read: useMonthReader(), s: useAll() }), { wrapper });
+    const read = result.current.read;
+    await act(() => result.current.s.actions.ensureMonths(['2025-08']));
+    expect(await read('2025-08')).toBe(result.current.s.months['2025-08']);
+    expect((await read('2025-09')).map((d) => d.id)).toEqual(['b']);
+    await act(() => result.current.s.actions.saveBatch([draft('2025-08-10', 700)], 'MERGE').then(() => undefined));
+    expect(result.current.read).toBe(read); // 함수는 늘 같아 effect가 다시 돌지 않음
+    expect(await read('2025-08')).toHaveLength(2);
   });
 
   it('useDonationMonths만 쓰는 컴포넌트는 메모리에 올라간 다른 달에 저장해도 다시 렌더되지 않는다', async () => {
