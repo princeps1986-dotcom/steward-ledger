@@ -97,7 +97,7 @@
     "electron-builder": "^26.18.0",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
-    "oxlint": "^1.96.0",
+    "oxlint": "^1.97.0",
     "papaparse": "^5.7.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
