@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useHasExportableData, useTypeToggleOptions } from '../../../hooks/useSummaryReport';
 import { useReportExport } from '../../../hooks/useReportExport';
-import { useReportFilters, type ReportTab } from '../../../hooks/useReportFilters';
+import { useDebouncedValue, useReportFilters, type ReportTab } from '../../../hooks/useReportFilters';
 import { allowed } from '../../../services/auth/access';
 import type { Action } from '../../../services/auth/roles';
 import type { PageKey } from '../../../hooks/useAppShell';
@@ -30,6 +30,8 @@ export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void }
   const [importOpen, setImportOpen] = useState(false);
   // 전체 입력 내역 탭은 기간의 헌금을 메모리에 올리지 않고 달 단위로 직접 읽습니다(큰 연도에서도 메모리가 작음).
   const f = useReportFilters(tab !== 'LIST');
+  // 0.3초 안에 끝나는 갱신은 '불러오는 중'과 흐리게 표시를 하지 않습니다(주 이동 등에서 깜박임 방지). 끝나면 바로 지웁니다.
+  const slowPending = useDebouncedValue(f.pending, 300) && f.pending;
   // 표시할 헌금 종류(종합 보고서 전용). 기본값은 헌금 종류의 활성 여부(활성=체크, 비활성=해제)이고,
   // 사용자가 바꾼 종류만 flippedIds에 기억합니다. 다른 보고서·다른 탭으로 가거나 이 화면을 떠나면 기본값으로 돌아갑니다.
   const typeOptions = useTypeToggleOptions(f);
@@ -156,9 +158,9 @@ export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void }
           </button>
         ))}
         {/* 선택이 바뀐 뒤 보고서가 새로 계산되기 전까지 표시합니다. 자리를 유지해 화면이 흔들리지 않게 합니다. */}
-        <span className={`ml-auto flex items-center gap-1.5 self-center pr-1 text-xs text-gray-500 ${f.pending ? '' : 'invisible'}`} role="status" aria-live="polite">
+        <span className={`ml-auto flex items-center gap-1.5 self-center pr-1 text-xs text-gray-500 ${slowPending ? '' : 'invisible'}`} role="status" aria-live="polite">
           <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" aria-hidden="true" />
-          {f.pending ? '보고서를 불러오는 중…' : ''}
+          {slowPending ? '보고서를 불러오는 중…' : ''}
         </span>
         {f.loadFailed ? (
           <span role="alert" className="self-center pr-1 text-xs text-red-600">
@@ -193,7 +195,7 @@ export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void }
         <p className="text-xs text-gray-500">[헌금 종류]에서 활성 상태인 헌금만 기본으로 체크됩니다.</p>
         </div>
       ) : null}
-      <div className={f.pending ? 'opacity-50 transition-opacity' : 'transition-opacity'} aria-busy={f.pending}>
+      <div className={slowPending ? 'opacity-50 transition-opacity' : 'transition-opacity'} aria-busy={f.pending}>
         {tab === 'SUMMARY' ? <SummaryTab f={f} hidden={hidden} includeInactive={includeInactive} /> : null}
         {tab === 'LIST' ? <ListTab f={f} /> : null}
         {tab === 'PERSONAL' ? <PersonalTab f={f} onNavigate={onNavigate} /> : null}

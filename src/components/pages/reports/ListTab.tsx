@@ -1,7 +1,7 @@
 import { useDonationEditor } from '../../../hooks/useDonationEditor';
 import { usePaging } from '../../../hooks/usePaging';
 import { useDonationListReport } from '../../../hooks/useDonationListReport';
-import { type ReportFilters } from '../../../hooks/useReportFilters';
+import { useDebouncedValue, type ReportFilters } from '../../../hooks/useReportFilters';
 import { formatNumber, formatWon } from '../../../services/domain/amount';
 import { DateText } from '../../shared/DateText';
 import { Pager } from '../../shared/Pager';
@@ -26,6 +26,8 @@ export function ListTab({ f }: { f: ReportFilters }) {
   const editor = useDonationEditor();
   const paging = usePaging(r.count, PAGE_SIZE, `${f.label}|${r.query}`);
   const fit = useFitHeight(paging.scrollRef, PAGER_RESERVE);
+  // 0.3초 안에 끝나는 읽기는 '불러오는 중'을 띄우지 않습니다(깜박임 방지). 끝나면 바로 지웁니다.
+  const slow = useDebouncedValue(r.loading, 300) && r.loading;
 
   const cells = (row: Row, no: number) =>
     !row.donation ? (
@@ -59,7 +61,7 @@ export function ListTab({ f }: { f: ReportFilters }) {
         <input className="input w-72" value={r.query} onChange={(e) => r.setQuery(e.target.value)} placeholder="이름 (예: 김철수, 무명)" aria-label="이름으로 거르기" />
         <p className="pb-2 text-sm text-gray-600">
           <b>{f.label}</b> · {formatNumber(r.count)}건 · 합계 <b>{formatWon(r.total)}</b>
-          {r.loading ? <span className="ml-2 text-xs text-gray-500">불러오는 중…</span> : null}
+          {slow ? <span className="ml-2 text-xs text-gray-500">불러오는 중…</span> : null}
         </p>
         {r.failed ? (
           <p role="alert" className="pb-2 text-sm text-red-600">
@@ -68,7 +70,8 @@ export function ListTab({ f }: { f: ReportFilters }) {
         ) : null}
       </div>
 
-      <div ref={paging.scrollRef} style={fit} className={`rounded border ${REPORT_SCROLL}`}>
+      {/* 높이를 화면에 남은 높이로 고정합니다: 조건을 바꿀 때 행이 잠깐 비었다 채워져도 표가 줄었다 늘지 않게(인쇄 때는 풂). */}
+      <div ref={paging.scrollRef} style={fit} className={`h-[var(--fit-h,72vh)] rounded border print:h-auto ${REPORT_SCROLL}`}>
         <div className={`${GRID} w-max min-w-full sticky top-0 z-10 border-b bg-gray-50 px-2 text-xs font-semibold text-gray-600`} style={{ height: ROW_HEIGHT }}>
           <span className="text-center">No</span>
           <span>헌금일</span>
