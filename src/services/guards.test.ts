@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 type Me = { sub: string; email: string; role: string };
 type Now = { email: string; role: string; disabled: boolean } | null;
 const req = createRequire(import.meta.url);
-const { createGuards, createReloadGuard } = req('../../electron/guards.cjs') as {
+const { createGuards, createReloadGuard, isTrustedSender } = req('../../electron/guards.cjs') as {
   createGuards(o: { auth: { session(): Me | null; logout(): void; status(): { locked: boolean } }; users: { current(sub: string): Promise<Now> }; notAllowed: string }): {
     freshSession(): Promise<Me | null>;
     withSession<T>(fn: (me: Me, ...a: unknown[]) => Promise<T>, o?: { whileLocked?: boolean }): (e: unknown, ...a: unknown[]) => Promise<T | { error: string }>;
@@ -13,6 +13,7 @@ const { createGuards, createReloadGuard } = req('../../electron/guards.cjs') as 
     adminOnly<T>(fn: (me: Me, ...a: unknown[]) => Promise<T>): (e: unknown, ...a: unknown[]) => Promise<T | { error: string }>;
   };
   createReloadGuard(onReload: () => void): () => void;
+  isTrustedSender(event: unknown, mainContents: unknown, allowed: string): boolean;
 };
 
 const NOT_ALLOWED = '이 작업을 할 권한이 없습니다.';
@@ -87,5 +88,26 @@ describe('화면 다시 불러오기 가드', () => {
     expect(logout).toHaveBeenCalledTimes(1);
     onLoad();
     expect(logout).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('isTrustedSender: 앱 창의 맨 위 화면만 IPC를 쓴다', () => {
+  const wc = {};
+  const ev = (url: string, o: { sender?: unknown; parent?: unknown; noFrame?: boolean } = {}) => ({
+    sender: o.sender ?? wc,
+    senderFrame: o.noFrame ? null : { url, parent: o.parent ?? null },
+  });
+  it('앱 주소의 맨 위 화면은 받는다', () => {
+    expect(isTrustedSender(ev('app://local/index.html'), wc, 'app://local')).toBe(true);
+    expect(isTrustedSender(ev('http://localhost:5173/'), wc, 'http://localhost:5173')).toBe(true);
+  });
+  it('다른 주소·비슷한 호스트·iframe·다른 창·프레임 없음·창 없음은 거절한다', () => {
+    expect(isTrustedSender(ev('https://evil.example/'), wc, 'app://local')).toBe(false);
+    expect(isTrustedSender(ev('app://local.evil/index.html'), wc, 'app://local')).toBe(false);
+    expect(isTrustedSender(ev('app://local/index.html', { parent: {} }), wc, 'app://local')).toBe(false);
+    expect(isTrustedSender(ev('app://local/index.html', { sender: {} }), wc, 'app://local')).toBe(false);
+    expect(isTrustedSender(ev('', { noFrame: true }), wc, 'app://local')).toBe(false);
+    expect(isTrustedSender(ev('not a url'), wc, 'app://local')).toBe(false);
+    expect(isTrustedSender(ev('app://local/index.html'), null, 'app://local')).toBe(false);
   });
 });

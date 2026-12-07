@@ -46,8 +46,11 @@ async function hashSecret(text) {
   const salt = crypto.randomBytes(16);
   return { salt: salt.toString('base64'), hash: (await scrypt(String(text), salt, 32)).toString('base64') };
 }
+// 비밀번호(최대 64자)·PIN·복구 코드보다 훨씬 긴 값은 해시하지 않고 틀린 것으로 봅니다(아주 긴 문자열로 main을 붙잡지 못하게).
+const MAX_SECRET = 256;
 async function matches(text, h) {
   if (!h) return false;
+  if (String(text).length > MAX_SECRET) return false;
   const hash = await scrypt(String(text), Buffer.from(h.salt, 'base64'), 32);
   return crypto.timingSafeEqual(hash, Buffer.from(h.hash, 'base64'));
 }

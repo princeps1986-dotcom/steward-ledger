@@ -14,7 +14,7 @@ const { pathToFileURL } = require('node:url');
 const { resolveUserDataDir, backupsToPrune, latestFullBackup } = require('./dataPaths.cjs');
 const { createPcKeyStore } = require('./pcKey.cjs');
 const { createAuth } = require('./auth.cjs');
-const { createGuards, createReloadGuard } = require('./guards.cjs');
+const { createGuards, createReloadGuard, isTrustedSender } = require('./guards.cjs');
 const authConfig = require('./authConfig.cjs');
 const { createUserStore } = require('./userStore.cjs');
 const { createDataKeyStore } = require('./dataKey.cjs');
@@ -27,6 +27,8 @@ const { pcHeader, passwordHeader, parseHeader, deriveKey, createEncryptStream } 
 // 설치한 앱은 환경변수로 다른 주소를 열지 않습니다(그 페이지가 백업 읽기 기능을 쓰지 못하게).
 const DEV_URL = (!app.isPackaged && process.env.ELECTRON_DEV_URL) || null;
 const DIST = path.join(__dirname, '..', 'dist');
+// 앱 화면의 주소(방식+호스트). 이 주소의 맨 위 화면만 IPC를 쓸 수 있고 창도 이 주소 밖으로 이동하지 못합니다.
+const APP_ORIGIN = DEV_URL ? new URL(DEV_URL).origin : 'app://local';
 // 이번 실행 중 앱이 저장한 PDF 파일 경로. 렌더러가 임의 경로를 열지 못하도록 이 목록에 있는 파일만 열어 줍니다.
 const savedFiles = new Set();
 const NOT_ALLOWED = '이 작업을 할 권한이 없습니다.';
@@ -70,6 +72,12 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   app.quit();
 } else {
   let mainWindow = null;
+  // 모든 IPC 처리기는 앱 창의 맨 위 화면이 보낸 요청만 받습니다(electron/guards.cjs의 isTrustedSender).
+  const handle = (channel, fn) =>
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!isTrustedSender(event, mainWindow && mainWindow.webContents, APP_ORIGIN)) throw new Error(NOT_ALLOWED);
+      return fn(event, ...args);
+    });
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -151,7 +159,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     return sess.id;
   }
   // 백업 시작. kind: close(종료 때) · periodic(앱을 쓰는 동안) · manual(저장 위치를 고름, 취소하면 null)
-  ipcMain.handle('backup:begin', async (event, spec) => {
+  handle('backup:begin', async (event, spec) => {
     const kind = spec && spec.kind;
     if (kind === 'manual' && !(await roleIs('admin', 'finance'))) throw new Error(NOT_ALLOWED); // 직접 백업 만들기는 관리자·재정담당만
     if (kind === 'manual') {
@@ -179,7 +187,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     if (!s || s.id !== id) throw new Error('백업이 취소되었거나 시작되지 않았습니다.');
     return s;
   };
-  ipcMain.handle('backup:write', (_event, id, line) => {
+  handle('backup:write', (_event, id, line) => {
     const s = sessionOf(id);
     if (typeof line !== 'string') throw new Error('잘못된 백업 줄');
     if (s.error) throw s.error;
@@ -187,16 +195,16 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     return new Promise((resolve, reject) => s.gz.write(line, (err) => (err ? reject(err) : resolve(true))));
   });
   // 같은 대상 파일로 처음부터 다시 씁니다(백업하는 도중 내역이 달을 넘어 옮겨져 다시 읽어야 할 때; 저장 대화상자를 다시 열지 않음).
-  ipcMain.handle('backup:restart', async (_event, id) => {
+  handle('backup:restart', async (_event, id) => {
     const s = sessionOf(id);
     await abortAutoSession();
     return startSession(s.file, s.kind, s.lock);
   });
-  ipcMain.handle('backup:abort', async (_event, id) => {
+  handle('backup:abort', async (_event, id) => {
     if (autoSession && autoSession.id === id) await abortAutoSession();
     return true;
   });
-  ipcMain.handle('backup:end', async (_event, id) => {
+  handle('backup:end', async (_event, id) => {
     const s = sessionOf(id);
     if (s.error) throw s.error;
     // 끝 줄: 앞의 모든 줄에 대한 SHA-256. 복원할 때 이 값으로 파일이 온전한지 확인합니다.
@@ -332,7 +340,6 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     });
 
     // 외부 탐색 차단, mailto:만 OS로 위임
-    const allowed = DEV_URL ? new URL(DEV_URL).origin : 'app://local';
     win.webContents.on('will-navigate', (e, url) => {
       // 앞부분 비교(startsWith)는 app://local.x 같은 주소도 통과시키므로 방식+호스트를 정확히 비교합니다(app:의 URL.origin은 'null'이라 쓰지 않음).
       let target = '';
@@ -342,7 +349,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
       } catch {
         /* 해석할 수 없는 주소는 막음 */
       }
-      if (target === allowed) return;
+      if (target === APP_ORIGIN) return;
       e.preventDefault();
       if (url.startsWith('mailto:')) void shell.openExternal(url);
     });
@@ -424,7 +431,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     return msg.startsWith('백업 파일 검증 실패') ? msg : '백업 파일을 읽을 수 없습니다.';
   };
   // 백업 파일 종류: plain(예전 일반 파일) · pc(이 PC의 자동 백업, otherPc면 열 수 없음) · password(암호가 필요한 직접 백업). 읽을 수 없는 경로면 null
-  ipcMain.handle('backup:inspect-file', async (_event, file) => {
+  handle('backup:inspect-file', async (_event, file) => {
     const p = backupFilePath(file);
     if (!p) return null;
     try {
@@ -441,7 +448,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     }
   });
   // 복원할 백업 파일의 체크섬 확인(내장 SHA-256이라 화면 쪽 계산보다 훨씬 빠름). ''=통과, 문구=실패, null=확인하지 않음
-  ipcMain.handle('backup:verify-file', async (_event, file, password) => {
+  handle('backup:verify-file', async (_event, file, password) => {
     const p = backupFilePath(file);
     if (!p) return null;
     try {
@@ -453,24 +460,24 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   });
   // 풀린 백업 읽기(electron/backupReader.cjs, 관리자만). roleIs는 아래에서 만들어지므로 부를 때 찾습니다.
   const backupReaders = createBackupReaders({ roleIs: (...roles) => roleIs(...roles), notAllowed: NOT_ALLOWED, resolvePath: backupFilePath, keyForFile, verifyMessage });
-  ipcMain.handle('backup:open-reader', backupReaders.open);
-  ipcMain.handle('backup:read', backupReaders.read);
-  ipcMain.handle('backup:close-reader', backupReaders.close);
+  handle('backup:open-reader', backupReaders.open);
+  handle('backup:read', backupReaders.read);
+  handle('backup:close-reader', backupReaders.close);
   // 전체 복원용: 백업 폴더의 가장 최근 종료 전체 백업(없으면 null)
-  ipcMain.handle('backup:latest-auto', async () => {
+  handle('backup:latest-auto', async () => {
     const d = defaultBackupDir();
     const name = latestFullBackup(await fs.readdir(d).catch(() => []));
     latestAutoPath = name ? path.join(d, name) : null;
     return name ? { path: AUTO_LATEST, name } : null;
   });
-  ipcMain.handle('backup:get-status', async () => {
+  handle('backup:get-status', async () => {
     try {
       return JSON.parse(await fs.readFile(statusFile(), 'utf8'));
     } catch {
       return null;
     }
   });
-  ipcMain.handle('backup:ack-status', async () => {
+  handle('backup:ack-status', async () => {
     await fs.unlink(statusFile()).catch(() => undefined);
   });
 
@@ -484,18 +491,18 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   });
 
   // 저장한 파일을 기본 프로그램으로 열기 / 탐색기에서 위치 보기. 성공 시 빈 문자열, 실패 시 오류 문구를 반환합니다.
-  ipcMain.handle('file:open', async (_event, file) => {
+  handle('file:open', async (_event, file) => {
     if (typeof file !== 'string' || !savedFiles.has(file)) return '이 앱에서 저장한 파일만 열 수 있습니다.';
     return shell.openPath(file);
   });
-  ipcMain.handle('file:show', (_event, file) => {
+  handle('file:show', (_event, file) => {
     if (typeof file !== 'string' || !savedFiles.has(file)) return false;
     shell.showItemInFolder(file);
     return true;
   });
 
   // PDF 저장: 현재 화면을 인쇄 모양(A4 가로, @page)대로 PDF로 만들어 저장 위치를 선택하게 합니다. 저장하면 download:done으로 알립니다.
-  ipcMain.handle('report:save-pdf', async (event, name) => {
+  handle('report:save-pdf', async (event, name) => {
     if (typeof name !== 'string' || !PDF_NAME.test(name)) throw new Error('잘못된 파일 이름');
     const win = BrowserWindow.fromWebContents(event.sender);
     const res = await dialog.showSaveDialog(win, {
@@ -517,11 +524,11 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   let receiptBaseSeq = 0;
   const receiptBaseDir = (base) => (base === 'documents' ? app.getPath('documents') : receiptBases.get(base));
   const baseInfo = (dir) => ({ label: dir, onOneDrive: isOnOneDrive(dir) });
-  ipcMain.handle('receipt:base-info', async () => {
+  handle('receipt:base-info', async () => {
     if (!(await roleIs('admin', 'finance'))) return { error: NOT_ALLOWED };
     return baseInfo(app.getPath('documents'));
   });
-  ipcMain.handle('receipt:pick-base', async (event) => {
+  handle('receipt:pick-base', async (event) => {
     if (!(await roleIs('admin', 'finance'))) return { error: NOT_ALLOWED };
     const win = BrowserWindow.fromWebContents(event.sender);
     const res = await dialog.showOpenDialog(win, { title: '영수증을 저장할 폴더 고르기', properties: ['openDirectory', 'createDirectory'] });
@@ -530,7 +537,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     receiptBases.set(token, res.filePaths[0]);
     return { token, ...baseInfo(res.filePaths[0]) };
   });
-  ipcMain.handle('receipt:save-pdf-to', async (event, base, top, folder, file) => {
+  handle('receipt:save-pdf-to', async (event, base, top, folder, file) => {
     try {
       if (!(await roleIs('admin', 'finance'))) return { error: NOT_ALLOWED };
       const dir = typeof base === 'string' ? receiptBaseDir(base) : undefined;
@@ -582,7 +589,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     if (/404|latest\.yml|No published versions|Cannot find/i.test(msg)) return '올라온 업데이트를 찾지 못했습니다.';
     return '업데이트를 확인하지 못했습니다. 잠시 뒤 다시 시도하세요.';
   };
-  ipcMain.handle('update:check', async () => {
+  handle('update:check', async () => {
     const current = app.getVersion();
     if (!(await roleIs('admin', 'finance'))) return { current, error: NOT_ALLOWED }; // 업데이트는 관리자·재정담당만
     if (!app.isPackaged) return { current, error: '설치한 앱에서만 업데이트를 확인할 수 있습니다.' };
@@ -595,7 +602,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     }
   });
   let downloading = null;
-  ipcMain.handle('update:download', async (event) => {
+  handle('update:download', async (event) => {
     if (!(await roleIs('admin', 'finance'))) return { error: NOT_ALLOWED };
     if (!app.isPackaged) return { error: '설치한 앱에서만 업데이트할 수 있습니다.' };
     if (downloading) return downloading; // 단추를 여러 번 눌러도 한 번만 내려받습니다.
@@ -646,28 +653,28 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
       return errorOf(where, err);
     }
   };
-  ipcMain.handle('auth:status', async () => {
+  handle('auth:status', async () => {
     const me = await freshSession();
     if (!me) return { ...auth.status(), email: null, role: null, hasPin: false, isDefaultAdmin: false };
     const now = await users.current(me.sub);
     return { ...auth.status(), email: me.email, role: me.role, hasPin: await users.hasPin(me.sub), isDefaultAdmin: !!now?.isDefaultAdmin };
   });
   // 로그인 화면: 이메일을 넣으면 상태(가입하기·비밀번호 만들기·비밀번호 입력·승인 대기·사용 중지)를 알려 줍니다.
-  ipcMain.handle('auth:lookup', answer('auth lookup', (email) => users.lookup(str(email))));
-  ipcMain.handle('auth:sign-up', answer('auth sign-up', async (f) => (await users.signUp({ email: str(f?.email), password: str(f?.password) }), { ok: true })));
-  ipcMain.handle('auth:create-password', answer('auth create-password', async (f) => ({ ok: true, ...(await users.createPassword({ email: str(f?.email), password: str(f?.password), code: str(f?.code) })) })));
-  ipcMain.handle(
+  handle('auth:lookup', answer('auth lookup', (email) => users.lookup(str(email))));
+  handle('auth:sign-up', answer('auth sign-up', async (f) => (await users.signUp({ email: str(f?.email), password: str(f?.password) }), { ok: true })));
+  handle('auth:create-password', answer('auth create-password', async (f) => ({ ok: true, ...(await users.createPassword({ email: str(f?.email), password: str(f?.password), code: str(f?.code) })) })));
+  handle(
     'auth:login',
     answer('auth login', async (f) => {
       const { email, role } = await auth.login({ email: str(f?.email), password: str(f?.password) });
       return { email, role };
     }),
   );
-  ipcMain.handle('auth:recover', answer('auth recover', (f) => users.recover({ email: str(f?.email), code: str(f?.code), password: str(f?.password) })));
-  ipcMain.handle('auth:change-password', withSession(async (me, current, next) => (await users.changePassword(me.sub, str(current), str(next)), { ok: true })));
-  ipcMain.handle('auth:renew-recovery', withSession(async (me, password) => users.renewRecovery(me.sub, str(password))));
+  handle('auth:recover', answer('auth recover', (f) => users.recover({ email: str(f?.email), code: str(f?.code), password: str(f?.password) })));
+  handle('auth:change-password', withSession(async (me, current, next) => (await users.changePassword(me.sub, str(current), str(next)), { ok: true })));
+  handle('auth:renew-recovery', withSession(async (me, password) => users.renewRecovery(me.sub, str(password))));
   // 잠금 풀기(PIN이 없거나 [비밀번호로 풀기]). 계정이 중지·삭제됐으면 로그아웃시킵니다.
-  ipcMain.handle(
+  handle(
     'auth:unlock-password',
     withSession(
       async (me, password) => {
@@ -684,8 +691,8 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     ),
   );
   // 자동 잠금 해제용 PIN: 로그인한 계정의 것만 다룹니다. 5회 연속 실패하면 PIN을 지우고 로그아웃시켜 비밀번호 로그인으로 돌려보냅니다.
-  ipcMain.handle('auth:set-pin', withSession(async (me, pin) => (await users.setPin(me.sub, pin), { ok: true })));
-  ipcMain.handle(
+  handle('auth:set-pin', withSession(async (me, pin) => (await users.setPin(me.sub, pin), { ok: true })));
+  handle(
     'auth:verify-pin',
     withSession(
       async (me, pin) => {
@@ -699,7 +706,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   );
   // 데이터 열쇠는 로그인한 사람에게만 화면(렌더러)으로 넘깁니다. 화면은 WebCrypto로 한 번 가져온 뒤 값을 버립니다.
   // 열쇠를 풀 수 없으면 code를 함께 보내 화면이 '저장소가 비었으면 새로 시작 / 데이터가 있으면 안내'를 정하게 합니다.
-  ipcMain.handle(
+  handle(
     'data:key',
     withSession(async () => {
       try {
@@ -711,21 +718,21 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     }),
   );
   // 열쇠를 바꾸면 기존 데이터를 영구히 못 열게 되므로 관리자만 합니다(역할 표의 data:reset과 같은 권한).
-  ipcMain.handle(
+  handle(
     'data:key-replace',
     withSession(async (me) => (me.role === 'admin' ? { key: (await dataKeys.replaceUnreadable()).toString('base64') } : { error: '관리자만 할 수 있습니다. 관리자에게 문의하세요.' })),
   );
   // main이 실제로 막는 역할 제한: 계정·역할 관리는 관리자만, 업데이트·직접 백업 만들기는 관리자·재정담당만.
   // 헌금 저장·복원·초기화는 화면(렌더러)의 저장소 작업이라 main이 막을 수 없고 화면 규칙으로 막습니다(src/services/auth/access.ts).
-  ipcMain.handle('users:list', adminOnly(async () => ({ users: await users.list() })));
-  ipcMain.handle('users:log', adminOnly(async () => ({ log: await users.log(), rebuiltAt: await users.rebuiltAt() })));
-  ipcMain.handle('users:ack-rebuilt', adminOnly(async (me) => (await users.ackRebuilt(me.email), { ok: true })));
-  ipcMain.handle('users:approve', adminOnly(async (me, email, role) => (await users.approve(str(email), role, me.email), { ok: true })));
-  ipcMain.handle('users:remove', adminOnly(async (me, email) => (await users.remove(str(email), me.email), { ok: true })));
-  ipcMain.handle('users:reset-password', adminOnly(async (me, email) => (await users.resetPassword(str(email), me.email), { ok: true })));
-  ipcMain.handle('users:set-role', adminOnly(async (me, email, role) => (await users.setRole(email, role, me.email), { ok: true })));
-  ipcMain.handle('users:set-disabled', adminOnly(async (me, email, disabled) => (await users.setDisabled(email, !!disabled, me.email), { ok: true })));
-  ipcMain.handle('auth:logout', () => auth.logout());
+  handle('users:list', adminOnly(async () => ({ users: await users.list() })));
+  handle('users:log', adminOnly(async () => ({ log: await users.log(), rebuiltAt: await users.rebuiltAt() })));
+  handle('users:ack-rebuilt', adminOnly(async (me) => (await users.ackRebuilt(me.email), { ok: true })));
+  handle('users:approve', adminOnly(async (me, email, role) => (await users.approve(str(email), role, me.email), { ok: true })));
+  handle('users:remove', adminOnly(async (me, email) => (await users.remove(str(email), me.email), { ok: true })));
+  handle('users:reset-password', adminOnly(async (me, email) => (await users.resetPassword(str(email), me.email), { ok: true })));
+  handle('users:set-role', adminOnly(async (me, email, role) => (await users.setRole(email, role, me.email), { ok: true })));
+  handle('users:set-disabled', adminOnly(async (me, email, disabled) => (await users.setDisabled(email, !!disabled, me.email), { ok: true })));
+  handle('auth:logout', () => auth.logout());
 
   app.whenReady().then(() => {
     // 카메라·위치·알림 같은 권한은 모두 거부하고, 저장소가 자동 정리되지 않게 하는 영구 저장소(persistent-storage)와

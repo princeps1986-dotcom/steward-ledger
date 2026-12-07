@@ -229,6 +229,13 @@ describe('비밀번호 확인과 막기', () => {
     expect((await s.log()).at(-1)).toMatchObject({ who: B, text: '로그인 거절(사용 중지된 계정)', kind: 'login' });
   });
 
+  it('아주 긴 비밀번호는 해시하지 않고 틀린 시도로 센다', async () => {
+    const { s, me } = await withAdmin();
+    await expect(s.login({ email: ADMIN, password: 'A1!' + 'x'.repeat(100000) })).rejects.toThrow('남은 시도 4회');
+    await expect(s.verifyPassword(me.sub, 'x'.repeat(300))).rejects.toThrow('남은 시도 3회');
+    await s.login({ email: ADMIN, password: PW }); // 맞는 비밀번호는 그대로 된다
+  });
+
   it('비밀번호 바꾸기는 현재 비밀번호를 확인하고, 바꾼 뒤에는 새 비밀번호만 된다', async () => {
     const { s, me } = await withAdmin();
     await expect(s.changePassword(me.sub, 'Wrong-pw1', PW2)).rejects.toThrow('현재 비밀번호');

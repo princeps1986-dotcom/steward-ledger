@@ -53,4 +53,19 @@ function createReloadGuard(onReload) {
   };
 }
 
-module.exports = { createGuards, createReloadGuard };
+/**
+ * IPC를 보낸 곳이 앱 창의 맨 위 화면(앱 주소)인지 확인합니다. 다른 창·iframe·바깥 주소로 바뀐 화면의 요청은 받지 않습니다.
+ * event: ipcMain 이벤트 · mainContents: 앱 창의 webContents · allowed: 'app://local' 또는 개발 서버의 'http://localhost:5173'
+ */
+function isTrustedSender(event, mainContents, allowed) {
+  const frame = event && event.senderFrame;
+  if (!mainContents || event.sender !== mainContents || !frame || frame.parent) return false;
+  try {
+    const u = new URL(frame.url);
+    return `${u.protocol}//${u.host}` === allowed; // app:의 URL.origin은 'null'이라 방식+호스트로 비교
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { createGuards, createReloadGuard, isTrustedSender };
