@@ -30,8 +30,9 @@ export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void }
   const [importOpen, setImportOpen] = useState(false);
   // 전체 입력 내역 탭은 기간의 헌금을 메모리에 올리지 않고 달 단위로 직접 읽습니다(큰 연도에서도 메모리가 작음).
   const f = useReportFilters(tab !== 'LIST');
-  // 0.3초 안에 끝나는 갱신은 '불러오는 중'과 흐리게 표시를 하지 않습니다(주 이동 등에서 깜박임 방지). 끝나면 바로 지웁니다.
-  const slowPending = useDebouncedValue(f.pending, 300) && f.pending;
+  // 0.5초 안에 끝나는 갱신은 '불러오는 중'과 흐리게 표시를 하지 않습니다(주 이동 등에서 깜박임 방지). 끝나면 바로 지웁니다.
+  // pending에는 선택 대기 0.25초(REPORT_DELAY_MS)가 들어 있어, 느린 PC에서도 깜박이지 않게 그보다 넉넉히 둡니다.
+  const slowPending = useDebouncedValue(f.pending, 500) && f.pending;
   // 표시할 헌금 종류(종합 보고서 전용). 기본값은 헌금 종류의 활성 여부(활성=체크, 비활성=해제)이고,
   // 사용자가 바꾼 종류만 flippedIds에 기억합니다. 다른 보고서·다른 탭으로 가거나 이 화면을 떠나면 기본값으로 돌아갑니다.
   const typeOptions = useTypeToggleOptions(f);
