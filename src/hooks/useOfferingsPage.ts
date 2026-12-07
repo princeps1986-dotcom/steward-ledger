@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOfferingActions, useOfferingTypes, type OfferingTypeDraft } from '../contexts/OfferingTypeContext';
 import { useSettings, useSettingsActions } from '../contexts/SettingsContext';
 import type { OfferingType } from '../contexts/types';
-import { formatAmountInput, formatNumber, parseAmount } from '../services/domain/amount';
+import { AMOUNT_UNIT, formatAmountInput, formatNumber, parseAmount } from '../services/domain/amount';
 
 interface FormState {
   id?: string;
@@ -27,6 +27,7 @@ function parseQuickAmounts(text: string): number[] | string {
   const nums: number[] = [];
   for (const p of parts) {
     if (!/^\d+$/.test(p) || Number(p) <= 0) return `금액 단추 값이 올바르지 않습니다: ${p}`;
+    if (Number(p) % AMOUNT_UNIT !== 0) return `금액 단추 값은 10원 단위로 적으세요: ${p}`;
     nums.push(Number(p));
   }
   return nums;

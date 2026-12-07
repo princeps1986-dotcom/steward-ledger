@@ -56,8 +56,8 @@ describe('헌금 CSV 불러오기 판정', () => {
   it('금액 상한을 넘으면 오류', () => {
     const [r] = matchDonationRows(csv([row({ 금액: '99999999999999999999' })]).rows, base);
     expect(r.status).toBe('ERROR');
-    // 화면 입력과 같은 기준: 1조 원까지는 받고, 1원이라도 넘으면 거절
-    const [max, over] = matchDonationRows(csv([row({ 금액: '1000000000000' }), row({ 금액: '1000000000001', 날짜: '2026-11-22' })]).rows, base);
+    // 화면 입력과 같은 기준: 1조 원까지는 받고, 넘으면 거절
+    const [max, over] = matchDonationRows(csv([row({ 금액: '1000000000000' }), row({ 금액: '1000000000010', 날짜: '2026-11-22' })]).rows, base);
     expect(max.draft?.amount).toBe(1_000_000_000_000);
     expect(over.status).toBe('ERROR');
     expect(over.messages[0]).toContain('최대 1조 원');
@@ -87,7 +87,7 @@ describe('헌금 CSV 불러오기 판정', () => {
   });
 
   it('큰 금액은 확인 표시(WARN)로 남긴다', () => {
-    const [r] = matchDonationRows(csv([row({ 금액: '10000001' })]).rows, base);
+    const [r] = matchDonationRows(csv([row({ 금액: '10000010' })]).rows, base);
     expect(r.status).toBe('WARN');
     expect(r.large).toBe(true);
   });

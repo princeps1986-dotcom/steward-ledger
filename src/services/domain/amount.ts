@@ -6,6 +6,8 @@ type AmountParse =
 const MAX_DIGITS = 15; // Number.MAX_SAFE_INTEGER 이하 보장
 /** 헌금 한 건의 최대 금액(1조 원). 화면 입력과 파일 불러오기가 같은 기준을 씁니다. */
 export const MAX_AMOUNT = 1_000_000_000_000;
+/** 금액 단위: 10원 단위만 받습니다(1원 단위는 안 됨). */
+export const AMOUNT_UNIT = 10;
 
 /** 입력 중인 문자열에서 숫자만 남기고 천 단위 쉼표로 다시 표기합니다. 소수점 뒤는 버립니다('15,000.00'을 붙여넣어도 100배가 되지 않게). */
 export function formatAmountInput(raw: string): string {
@@ -14,7 +16,7 @@ export function formatAmountInput(raw: string): string {
   return Number(digits).toLocaleString('ko-KR');
 }
 
-/** 쉼표가 포함될 수 있는 금액 문자열을 검증합니다. 빈 값과 0은 'empty'(저장하지 않음)입니다. */
+/** 쉼표가 포함될 수 있는 금액 문자열을 검증합니다. 빈 값과 0은 'empty'(저장하지 않음)입니다. 10원 단위·최대 1조 원만 받습니다. */
 export function parseAmount(raw: string): AmountParse {
   const trimmed = raw.replace(/,/g, '').trim();
   if (trimmed === '') return { kind: 'empty' };
@@ -24,6 +26,7 @@ export function parseAmount(raw: string): AmountParse {
   const value = Number(trimmed);
   if (!Number.isSafeInteger(value) || value > MAX_AMOUNT) return { kind: 'invalid', reason: '금액이 너무 큽니다(한 건 최대 1조 원).' };
   if (value === 0) return { kind: 'empty' };
+  if (value % AMOUNT_UNIT !== 0) return { kind: 'invalid', reason: '금액은 10원 단위로 입력하세요(1원 단위는 안 됩니다).' };
   return { kind: 'ok', value };
 }
 

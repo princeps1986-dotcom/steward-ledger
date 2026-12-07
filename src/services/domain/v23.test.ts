@@ -54,6 +54,12 @@ describe('tithe quick amounts (v2.4)', () => {
 describe('금액 상한(화면 입력·불러오기 공통 1조)', () => {
   it('1조까지는 받고, 넘으면 거절', () => {
     expect(parseAmount(String(MAX_AMOUNT))).toEqual({ kind: 'ok', value: MAX_AMOUNT });
-    expect(parseAmount('1,000,000,000,001').kind).toBe('invalid');
+    expect(parseAmount('1,000,000,000,010').kind).toBe('invalid');
+  });
+
+  it('10원 단위만 받고 1원 단위는 거절', () => {
+    expect(parseAmount('1,010')).toEqual({ kind: 'ok', value: 1010 });
+    expect(parseAmount('1,005')).toMatchObject({ kind: 'invalid', reason: expect.stringContaining('10원 단위') });
+    expect(parseAmount('7').kind).toBe('invalid');
   });
 });
