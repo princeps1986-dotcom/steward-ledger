@@ -269,7 +269,7 @@ async function restoreFromFileNow(file: ReadableBackup, scan: BackupScan, years:
   const plan = await planFor(scan);
   // 복원할 달 수(진행 표시용)는 검사(scanBackupFile) 때 센 값을 써서 파일을 따로 한 번 더 읽지 않습니다.
   const total = years.reduce((n, y) => n + (scan.monthCounts[y] ?? 0), 0);
-  // 복원한 연도의 헌금 id(한 해치 id만 메모리에 둠): 본문을 저장하며 모았다가, 마지막에 다른 연도로 옮겨진 같은 내역을 지웁니다.
+  // 복원한 연도의 헌금 id(고른 연도의 id만 메모리에 둠, 전체 복원은 모으지 않음): 본문을 저장하며 모았다가, 마지막에 다른 연도로 옮겨진 같은 내역을 지웁니다.
   const ids = new Set<string>();
   let updated = { members: 0, types: 0 };
   let done = 0;
@@ -317,7 +317,7 @@ async function restoreFromFileNow(file: ReadableBackup, scan: BackupScan, years:
     const err = lineError(o);
     if (err) throw changedSince(err);
     if (o.t === 'donations' && typeof o.ym === 'string' && want.has(o.ym.slice(0, 4))) {
-      for (const d of o.data as Donation[]) ids.add(d.id);
+      if (!full) for (const d of o.data as Donation[]) ids.add(d.id); // 전체 복원은 처음에 모두 비웠으므로 다른 연도에 남은 내역이 없습니다.
       const write = monthWrite(o.ym, full ? (o.data as Donation[]) : remapDonations(o.data as Donation[], plan));
       await transact(async () => ({ writes: [write], result: undefined }), { ignoreYearLocks: true });
       setRestoreProgress({ done: ++done, total });

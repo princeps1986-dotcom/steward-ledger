@@ -112,13 +112,16 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   // 자동 백업은 렌더러가 월 단위 줄(NDJSON)을 하나씩 보내면 main이 해시를 이어 계산하며 gzip 파일로 바로 씁니다.
   // 전체 JSON을 메모리에 만들지 않으므로 데이터가 커도 메모리가 한 달치 수준에 머뭅니다.
   let autoSession = null;
+  // 세션의 파일 핸들을 바로 닫고 임시 파일을 지웁니다(지우기는 기다릴 수 있게 Promise로 돌려줌).
+  const closeSession = (s) => {
+    s.gz.destroy();
+    s.out.destroy();
+    return fs.unlink(s.tmp).catch(() => undefined);
+  };
   async function abortAutoSession() {
     const s = autoSession;
     autoSession = null;
-    if (!s) return;
-    s.gz.destroy();
-    s.out.destroy();
-    await fs.unlink(s.tmp).catch(() => undefined);
+    if (s) await closeSession(s);
   }
   // 세션 번호: 서로 다른 백업(주기·종료·직접)이 겹쳐도 줄이 섞이지 않게 합니다(새로 시작하면 이전 세션은 취소됨).
   let sessionCounter = 0;
@@ -140,12 +143,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
 
   function startSession(file, kind, lock) {
     // 이전 세션이 남아 있으면 동기로 닫고 임시 파일을 지웁니다(겹쳐 시작될 때 파일 핸들·.tmp가 남지 않도록).
-    if (autoSession) {
-      const old = autoSession;
-      old.gz.destroy();
-      old.out.destroy();
-      void fs.unlink(old.tmp).catch(() => undefined);
-    }
+    if (autoSession) void closeSession(autoSession);
     const tmp = `${file}.tmp`;
     const out = fsSync.createWriteStream(tmp);
     const gz = zlib.createGzip();
