@@ -1,7 +1,6 @@
 import type { PageKey } from '../../../hooks/useAppShell';
 import { useDonationEditor } from '../../../hooks/useDonationEditor';
 import { useDonationInput } from '../../../hooks/useDonationInput';
-import { TOAST } from '../../shared/AutoSaveToast';
 import { DatePicker } from '../../shared/DatePicker';
 import { DonationEditModal } from '../reports/DonationEditModal';
 import { AmountRow, KoreanAmount } from './AmountRow';
@@ -18,30 +17,9 @@ export function DonationInputPage({ onNavigate }: { onNavigate(page: PageKey): v
   const editor = useDonationEditor();
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
-      <div className="space-y-4">
+      <div className="space-y-4 pb-16">
         {c.isFirstRun ? <FirstRunGuide onNavigate={onNavigate} /> : null}
         <DailyTotalsBar date={c.date} flashKey={c.savedSeq} />
-        {/* 저장 결과(저장·저장 취소·오류)는 오른쪽 아래 알림 상자로 띄워 입력 칸 자리를 차지하지 않고, 스크롤 위치와 상관없이 보이게 합니다(자동 백업 안내 바로 위). */}
-        {c.message ? (
-          <div
-            key={c.message.undoable ? `saved-${c.savedSeq}` : c.message.text}
-            role={c.message.kind === 'error' ? 'alert' : 'status'}
-            aria-live={c.message.kind === 'error' ? 'assertive' : 'polite'}
-            className={`${TOAST} pop-in bottom-14 flex max-w-md items-center gap-3 text-sm ${c.message.kind === 'error' ? 'bg-red-700' : 'bg-slate-800'}`}
-          >
-            {c.message.undoable ? (
-              <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs text-white">
-                ✓
-              </span>
-            ) : null}
-            <span className="font-semibold">{c.message.text}</span>
-            {c.message.undoable && c.canUndo ? (
-              <button type="button" className="shrink-0 rounded border border-white/40 px-2 py-0.5 text-xs hover:bg-white/10" onClick={() => void c.undo()}>
-                저장 취소
-              </button>
-            ) : null}
-          </div>
-        ) : null}
         <section className="card space-y-4">
           <div className="grid grid-cols-[220px_minmax(0,26rem)] gap-3">
             <div>
@@ -127,6 +105,30 @@ export function DonationInputPage({ onNavigate }: { onNavigate(page: PageKey): v
             </span>
           </div>
         </section>
+        {/* 저장 결과(저장·저장 취소·오류)는 입력 칸 바로 아래 오른쪽(금액 칸이 없는 쪽)에 띄웁니다. 높이 0인 sticky 자리라 입력 칸을 밀지 않고,
+            화면이 스크롤되면 화면 아래쪽에 붙어 계속 보입니다(아래 여백 pb-16 안에 그려짐). */}
+        <div className="no-print pointer-events-none sticky bottom-16 z-40 h-0">
+          {c.message ? (
+            <div
+              key={c.message.undoable ? `saved-${c.savedSeq}` : c.message.text}
+              role={c.message.kind === 'error' ? 'alert' : 'status'}
+              aria-live={c.message.kind === 'error' ? 'assertive' : 'polite'}
+              className={`pop-in pointer-events-auto absolute right-4 top-0 flex w-max max-w-[min(26rem,90%)] items-center gap-3 rounded-lg px-4 py-2.5 text-sm text-white shadow-xl ${c.message.kind === 'error' ? 'bg-red-700' : 'bg-slate-800'}`}
+            >
+              {c.message.undoable ? (
+                <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs text-white">
+                  ✓
+                </span>
+              ) : null}
+              <span className="font-semibold">{c.message.text}</span>
+              {c.message.undoable && c.canUndo ? (
+                <button type="button" className="shrink-0 rounded border border-white/40 px-2 py-0.5 text-xs hover:bg-white/10" onClick={() => void c.undo()}>
+                  저장 취소
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <HistoryPanel canUndo={c.canUndo} onUndo={() => void c.undo()} onEdit={(d) => editor.open(d, 'EDIT')} />
