@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
+import { filePart } from './domain/receipt';
 
-const { isOnOneDrive, receiptFilePath, writeNewFile } = createRequire(import.meta.url)('../../electron/receiptFiles.cjs') as {
+const { isOnOneDrive, receiptFilePath, writeNewFile, PDF_NAME } = createRequire(import.meta.url)('../../electron/receiptFiles.cjs') as {
   isOnOneDrive(dir: string, env?: Record<string, string | undefined>): boolean;
   receiptFilePath(base: string, top: string, folder: string, file: string): string;
   writeNewFile(path: string, data: Buffer): Promise<string>;
+  PDF_NAME: RegExp;
 };
 
 describe('기부금영수증 성도별 PDF 저장 위치(main)', () => {
@@ -32,6 +34,11 @@ describe('기부금영수증 성도별 PDF 저장 위치(main)', () => {
     expect(() => receiptFilePath(base, '../2026_기부금_영수증', ok[1], ok[2])).toThrow();
     for (const folder of ['..', '.', 'a\\b', 'a/b', '홍 길동', '홍길동.', '']) expect(() => receiptFilePath(base, ok[0], folder, ok[2])).toThrow();
     for (const file of ['..\\a.pdf', 'a/b.pdf', 'a.txt', '.pdf']) expect(() => receiptFilePath(base, ok[0], ok[1], file)).toThrow();
+  });
+
+  it('한 장 저장 이름: 줄바꿈 같은 제어문자는 main이 거절하고, 화면은 filePart로 _로 바꿔 넘긴다', () => {
+    expect(PDF_NAME.test('기부금영수증_2026_홍길\n동.pdf')).toBe(false);
+    expect(PDF_NAME.test(`기부금영수증_2026_${filePart('홍길\n동')}.pdf`)).toBe(true);
   });
 
   it('덮어쓰지 않고 _2, _3으로 저장', async () => {

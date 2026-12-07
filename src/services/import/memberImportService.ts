@@ -59,7 +59,8 @@ export function decodeCsvBytes(bytes: Uint8Array): string {
 export const LINE_KEY = '__line';
 
 /** 이름·종류 비교용: 띄어쓰기를 모두 뺍니다('김 철수'와 '김철수'는 같은 이름). 명단·헌금 불러오기가 함께 씁니다. */
-export const compact = (s: string): string => s.replace(/\s/g, '');
+// NFC: 맥에서 만든 파일 등에서 온 한글(자모가 풀린 형태)도 겉보기가 같으면 같은 이름으로 봅니다.
+export const compact = (s: string): string => s.normalize('NFC').replace(/\s/g, '');
 
 /** 붙여넣은 글(탭 구분)을 줄 단위 칸으로 나눕니다. 빈 줄은 빼고, 줄 번호는 제목 줄을 1행으로 셉니다(중간의 빈 줄도 번호는 차지). */
 export function splitPastedTable(text: string): { line: number; cells: string[] }[] {
@@ -111,7 +112,7 @@ export function parsePastedTable(text: string): Record<string, string>[] {
 }
 
 const pick = (rec: Record<string, string>, aliases: string[]): string => {
-  for (const a of aliases) if (rec[a] !== undefined) return String(rec[a]).trim();
+  for (const a of aliases) if (rec[a] !== undefined) return String(rec[a]).normalize('NFC').trim();
   return '';
 };
 

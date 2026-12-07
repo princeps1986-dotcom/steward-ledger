@@ -66,7 +66,7 @@ export function linkedHeadIdOf(members: Member[], m: Member): string {
 
 function base(d: MemberDraft): Pick<Member, 'name' | 'position' | 'phoneLast4'> {
   return {
-    name: d.name.trim(),
+    name: d.name.normalize('NFC').trim(),
     position: normalizePosition(d.position),
     phoneLast4: d.phoneLast4 || undefined,
   };

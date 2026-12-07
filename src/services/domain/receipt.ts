@@ -179,7 +179,7 @@ export function bulkReceiptTag(m: Member | undefined, dupNames: ReadonlySet<stri
 /** 폴더 이름 조각: 공백·파일 이름에 못 쓰는 문자는 _로, Windows가 거부하는 끝 마침표는 지움 */
 const folderPart = (s: string): string => s.trim().replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g, '_').replace(/\.+$/, '') || '_';
 /** 파일 이름 조각: 못 쓰는 문자만 _로(기존 한 장 발급과 같음) */
-const filePart = (s: string): string => s.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\.+$/, '') || '_';
+export const filePart = (s: string): string => s.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\.+$/, '') || '_';
 
 /** 성도별 PDF의 윗 폴더 이름: 2026_기부금_영수증(시연 데이터면 시연용_ 붙임) */
 export const bulkReceiptTopFolder = (year: string, demo: boolean): string => `${demo ? '시연용_' : ''}${year}_기부금_영수증`;

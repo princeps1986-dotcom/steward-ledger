@@ -70,6 +70,11 @@ describe('search', () => {
     expect(matchMember(m, '1234')).toBe(true);
     expect(matchMember(m, 'ㅇㅇ')).toBe(false);
   });
+
+  it('자모가 풀린 한글(NFD, 맥에서 만든 파일)도 같은 이름으로 찾는다', () => {
+    expect(matchMember(member({}), '철수'.normalize('NFD'))).toBe(true);
+    expect(matchMember(member({ name: '김철수'.normalize('NFD') }), '철수')).toBe(true);
+  });
   it('이름 가운데 띄어쓰기가 있어도 띄어 쓰든 붙여 쓰든 찾는다', () => {
     const m = member({ name: 'John Smith' });
     expect(matchMember(m, 'John Smith')).toBe(true);

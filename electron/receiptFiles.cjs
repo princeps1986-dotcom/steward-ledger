@@ -7,8 +7,8 @@ const TOP = /^(시연용_)?\d{4}_기부금_영수증$/;
 // 폴더 이름은 공백도 금지(공백 대신 _), 파일 이름은 기존 PDF 저장과 같은 금지 문자만
 const BAD_FOLDER = /[\\/:*?"<>|\u0000-\u001f\s]/;
 const BAD_FILE = /[\\/:*?"<>|\u0000-\u001f]/;
-/** PDF 저장 이름(보고서·영수증 공통): 경로 구분자와 Windows 금지 문자가 없고 .pdf로 끝남 */
-const PDF_NAME = /^[^\\/:*?"<>|]+\.pdf$/i;
+/** PDF 저장 이름(보고서·영수증 공통): 경로 구분자·Windows 금지 문자·제어문자가 없고 .pdf로 끝남 */
+const PDF_NAME = /^[^\\/:*?"<>|\u0000-\u001f]+\.pdf$/i;
 
 const inside = (parent, child) => {
   const rel = path.relative(parent, child);

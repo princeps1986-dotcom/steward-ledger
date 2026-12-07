@@ -6,7 +6,7 @@ import { useSettings } from '../../../contexts/SettingsContext';
 import { desktop } from '../../../services/desktopBridge';
 import { formatWon } from '../../../services/domain/amount';
 import { todayString } from '../../../services/domain/dates';
-import { missingChurchFields, receiptBlockReason, receiptLines, receiptTotals } from '../../../services/domain/receipt';
+import { filePart, missingChurchFields, receiptBlockReason, receiptLines, receiptTotals } from '../../../services/domain/receipt';
 import { useDemoActive } from '../../../services/demo/demoState';
 import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
@@ -62,8 +62,8 @@ export function ReceiptModal({ r, f, onClose, onNavigate }: Props) {
     setBusy(true);
     let saved = false;
     try {
-      // 성도 이름에 파일 이름으로 못 쓰는 문자(/ : 등)가 있으면 main이 거절하므로 _로 바꿉니다.
-      saved = await d.savePdf(`${demoActive ? '시연용_' : ''}기부금영수증_${f.year}_${r.donorName.replace(/[\\/:*?"<>|]/g, '_')}.pdf`);
+      // 성도 이름에 파일 이름으로 못 쓰는 문자(/ : 등·줄바꿈 같은 제어문자)가 있으면 main이 거절하므로 _로 바꿉니다(일괄 발급과 같은 규칙).
+      saved = await d.savePdf(`${demoActive ? '시연용_' : ''}기부금영수증_${f.year}_${filePart(r.donorName)}.pdf`);
     } catch (err) {
       setMessage({ kind: 'error', text: `PDF 저장 실패: ${(err as Error).message}` });
     } finally {

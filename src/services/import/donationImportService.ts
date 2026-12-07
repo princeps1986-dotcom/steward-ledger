@@ -52,7 +52,7 @@ export function donationTemplateCsv(): string {
 }
 
 const pick = (rec: Record<string, string>, aliases: string[]): string => {
-  for (const a of aliases) if (rec[a] !== undefined) return String(rec[a]).trim();
+  for (const a of aliases) if (rec[a] !== undefined) return String(rec[a]).normalize('NFC').trim();
   return '';
 };
 
