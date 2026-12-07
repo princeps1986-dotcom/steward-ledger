@@ -73,6 +73,14 @@ describe('ListPager', () => {
     expect(all(p, 1)).toEqual(['b']);
   });
 
+  it('reports a failed read of a visible month instead of waiting forever', async () => {
+    const onFail = vi.fn();
+    const p = new ListPager(async (ym) => (ym === '2026-01' ? Promise.reject(new Error('복호화 실패')) : data[ym]), 50_000, undefined, onFail);
+    await p.refresh(months, ver(), { query: '', range: null }, never, (ym) => ({ count: data[ym].length, total: 0 }));
+    expect(p.rowAt(months, 2)).toBeNull();
+    await vi.waitFor(() => expect(onFail).toHaveBeenCalledTimes(1));
+  });
+
   it('stops when cancelled and does not record the month it was reading', async () => {
     let stop = false;
     const p = new ListPager(async (ym) => {

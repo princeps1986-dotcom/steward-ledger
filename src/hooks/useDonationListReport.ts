@@ -33,7 +33,7 @@ export function useDonationListReport(f: ReportFilters) {
   const [failed, setFailed] = useState(false);
   // 입력 칸은 바로 반영하고, 달들을 다시 거르는 계산은 입력이 잠시 멈춘 뒤에 합니다.
   const appliedQuery = useDebouncedValue(query, 350);
-  const pager = useMemo(() => new ListPager(readMonth, undefined, () => setTick((t) => t + 1)), []);
+  const pager = useMemo(() => new ListPager(readMonth, undefined, () => setTick((t) => t + 1), () => setFailed(true)), []);
   const { listMonths, listRange } = f;
   const versionKey = listMonths.map((ym) => `${versions[ym] ?? 0}:${epoch}`).join(',');
   const rangeStart = listRange?.start ?? '';

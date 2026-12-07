@@ -39,6 +39,8 @@ export class ListPager {
     private readonly read: (ym: string) => Promise<Donation[]>,
     private readonly keepBudget = 50_000,
     private readonly onChange: () => void = () => undefined,
+    /** 화면에 보일 달을 읽지 못했을 때(건수는 합계에서 알지만 행을 못 읽음) */
+    private readonly onFail: () => void = () => undefined,
   ) {}
 
   /**
@@ -127,7 +129,7 @@ export class ListPager {
         while (this.demand.size > 3) this.demand.delete(this.demand.keys().next().value as string);
         this.onChange();
       })
-      .catch(() => undefined) // 읽기 실패: 다시 그릴 때 한 번 더 시도하도록 알리지 않고 둡니다(무한 반복 방지)
+      .catch(() => this.onFail()) // 읽기 실패를 알립니다. 다시 읽지는 않고 다음에 그릴 때 한 번 더 시도합니다(무한 반복 방지).
       .finally(() => this.pending.delete(ym));
   }
 }
