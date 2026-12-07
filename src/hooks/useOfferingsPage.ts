@@ -52,7 +52,7 @@ export function useOfferingsPage() {
   }, [settings.largeAmountThreshold]);
   const saveThreshold = useCallback(async () => {
     const t = parseAmount(threshold);
-    if (t.kind !== 'ok') return setThresholdMessage({ kind: 'error', text: '큰 금액 확인 기준을 입력하세요.' });
+    if (t.kind !== 'ok') return setThresholdMessage({ kind: 'error', text: t.kind === 'invalid' ? `큰 금액 확인 기준: ${t.reason}` : '큰 금액 확인 기준을 입력하세요.' });
     try {
       await update({ largeAmountThreshold: t.value });
       setThresholdMessage({ kind: 'info', text: '큰 금액 확인 기준을 저장했습니다.' });

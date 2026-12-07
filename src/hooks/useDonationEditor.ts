@@ -93,7 +93,9 @@ export function useDonationEditor() {
       } else {
         if (!isValidDateString(draft.date)) return setError('날짜가 올바르지 않습니다.');
         if (!isDateInRange(draft.date)) return setError('날짜의 연도를 확인하세요.');
-        const p = parseAmount(draft.amount);
+        // 금액을 그대로 두면 다시 검사하지 않습니다(1.5.0 전에 저장된 1원 단위 기록도 날짜·메모는 고칠 수 있게).
+        const keep = draft.amount.replace(/[,\s]/g, '') === String(target.amount);
+        const p = keep ? ({ kind: 'ok', value: target.amount } as const) : parseAmount(draft.amount);
         if (p.kind !== 'ok') return setError(p.kind === 'invalid' ? p.reason : '금액을 입력하세요.');
         // 성도·표기명·묶음 스냅샷은 그대로 두고 날짜·종류·금액·메모만 바꿉니다.
         const next: Donation = {

@@ -15,4 +15,10 @@ describe('useDailyTotals', () => {
     rerender({ date: '2025-03-02' });
     expect(result.current.cashInput).toBe('');
   });
+
+  it('현금 계수는 1원 단위도 받아 차액을 계산한다(헌금 기록이 아니라 10원 단위를 요구하지 않음)', () => {
+    const { result } = renderHook(() => useDailyTotals('2025-03-02'), { wrapper: AppProviders });
+    act(() => result.current.onCashChange('12345'));
+    expect(result.current.diff).toBe(12345 - result.current.total);
+  });
 });

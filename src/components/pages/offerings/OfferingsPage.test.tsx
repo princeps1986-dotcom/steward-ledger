@@ -66,6 +66,14 @@ describe('헌금 종류 화면의 큰 금액 확인 기준', () => {
     expect(await saved()).toBeUndefined();
   });
 
+  it('1원 단위로 저장하면 이유(10원 단위)를 보여 준다', async () => {
+    renderPage(<OfferingsPage />);
+    fireEvent.change(input(), { target: { value: '1000005' } });
+    fireEvent.click(box().getByRole('button', { name: '저장' }));
+    expect(await screen.findByText(/큰 금액 확인 기준: 금액은 10원 단위로/)).toBeTruthy();
+    expect(await saved()).toBeUndefined();
+  });
+
   it('교회 정보는 [저장]해야 설정에 들어가고, [입력 취소]는 되돌린다', async () => {
     renderPage(<OfferingsPage />);
     const church = within(screen.getByRole('heading', { name: /기부금영수증 교회 정보/ }).closest('section')!);

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useDonationActions, useDonationMonths, useMonthsLoadFailed } from '../contexts/DonationContext';
 import { useOfferingTypeById } from '../contexts/OfferingTypeContext';
-import { formatAmountInput, parseAmount } from '../services/domain/amount';
+import { formatAmountInput } from '../services/domain/amount';
 
 /** 선택일 합계 대조: 총액·건수·종류별 소계 + 현금 계수 차액 (계수 금액은 화면 임시 값) */
 export function useDailyTotals(date: string) {
@@ -31,8 +31,9 @@ export function useDailyTotals(date: string) {
     return { total, count, rows };
   }, [shard, date, typeById]);
 
-  const parsed = parseAmount(cashInput);
-  const cashValue = parsed.kind === 'ok' ? parsed.value : null;
+  // 현금 계수는 헌금 기록이 아니므로 10원 단위를 요구하지 않습니다(칸은 formatAmountInput이 숫자만 남김).
+  const counted = Number(cashInput.replace(/,/g, ''));
+  const cashValue = counted > 0 ? counted : null;
   const diff = cashValue === null || failed ? null : cashValue - totals.total; // 읽지 못한 달은 차액을 계산하지 않음
 
   return {
