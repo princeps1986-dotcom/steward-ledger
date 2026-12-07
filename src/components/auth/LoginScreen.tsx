@@ -274,11 +274,12 @@ function EmailLine({ email, onChange }: { email: string; onChange(): void }) {
 function StatusCard({ step, onRetry, onBack }: { step: Extract<Step, { kind: 'status' }>; onRetry(): void; onBack(): void }) {
   const [now, setNow] = useState(() => Date.now());
   const left = step.until ? Math.max(0, Math.ceil((step.until - now) / 1000)) : 0;
+  const counting = step.status === 'wait' && left > 0; // 0이 되면 타이머를 멈춥니다.
   useEffect(() => {
-    if (step.status !== 'wait') return;
+    if (!counting) return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
-  }, [step.status]);
+  }, [counting]);
   const text = {
     pending: ['승인을 기다리고 있습니다', `${step.email}의 가입 신청을 관리자가 아직 승인하지 않았습니다. 승인되면 로그인할 수 있습니다.`],
     disabled: ['사용이 중지된 계정입니다', `${step.email} 계정은 쓸 수 없습니다. 관리자에게 문의하세요.`],
