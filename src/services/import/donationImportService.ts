@@ -1,4 +1,5 @@
 import type { Donation, DonationDraft, Member, OfferingType } from '../../contexts/types';
+import { MAX_AMOUNT } from '../domain/amount';
 import { isDateInRange, isValidDateString } from '../domain/dates';
 import { compact, LINE_KEY, splitPastedTable } from './memberImportService';
 
@@ -130,7 +131,6 @@ export interface DonationMatchContext {
 }
 
 /** 한 줄 금액 상한(1조 원). 이보다 큰 값은 입력 실수로 보고 막습니다. */
-const MAX_AMOUNT = 1_000_000_000_000;
 
 /** 줄마다 성도·종류·날짜·금액을 찾아 상태를 정합니다. 순수 함수. */
 export function matchDonationRows(rows: DonationImportRow[], ctx: DonationMatchContext): MatchedDonationRow[] {

@@ -4,6 +4,8 @@ type AmountParse =
   | { kind: 'invalid'; reason: string };
 
 const MAX_DIGITS = 15; // Number.MAX_SAFE_INTEGER 이하 보장
+/** 헌금 한 건의 최대 금액(1조 원). 화면 입력과 파일 불러오기가 같은 기준을 씁니다. */
+export const MAX_AMOUNT = 1_000_000_000_000;
 
 /** 입력 중인 문자열에서 숫자만 남기고 천 단위 쉼표로 다시 표기합니다. 소수점 뒤는 버립니다('15,000.00'을 붙여넣어도 100배가 되지 않게). */
 export function formatAmountInput(raw: string): string {
@@ -20,19 +22,19 @@ export function parseAmount(raw: string): AmountParse {
   if (/[.]/.test(trimmed)) return { kind: 'invalid', reason: '소수는 입력할 수 없습니다.' };
   if (!/^\d+$/.test(trimmed)) return { kind: 'invalid', reason: '숫자만 입력할 수 있습니다.' };
   const value = Number(trimmed);
-  if (!Number.isSafeInteger(value)) return { kind: 'invalid', reason: '금액이 너무 큽니다.' };
+  if (!Number.isSafeInteger(value) || value > MAX_AMOUNT) return { kind: 'invalid', reason: '금액이 너무 큽니다(한 건 최대 1조 원).' };
   if (value === 0) return { kind: 'empty' };
   return { kind: 'ok', value };
 }
 
 /**
  * 금액 단추 누적: 현재 입력값에 단추 금액을 더한 표기를 반환합니다. (예: "100,000" + 100000 → "200,000")
- * 비었거나 올바르지 않은 입력은 0으로 보고, 표현 가능한 범위를 넘으면 현재 값을 그대로 둡니다.
+ * 숫자가 없으면 0으로 보고, 더한 값이 1조 원(MAX_AMOUNT)을 넘으면 현재 값을 그대로 둡니다.
  */
 export function addQuickAmount(current: string, add: number): string {
-  const p = parseAmount(current);
-  const sum = (p.kind === 'ok' ? p.value : 0) + add;
-  if (!Number.isSafeInteger(sum) || String(sum).length > MAX_DIGITS) return current;
+  // 숫자만 모아 더합니다(상한을 넘은 입력도 0으로 보지 않고 그대로 두게).
+  const sum = (Number(current.replace(/[^0-9]/g, '')) || 0) + add;
+  if (!Number.isSafeInteger(sum) || sum > MAX_AMOUNT) return current;
   return formatAmountInput(String(sum));
 }
 

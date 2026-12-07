@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../contexts/types';
-import { addQuickAmount, amountToKorean } from './amount';
+import { addQuickAmount, amountToKorean, MAX_AMOUNT, parseAmount } from './amount';
 import { DEFAULT_OFFERING_TYPES } from './offeringDefaults';
 
 describe('amountToKorean', () => {
@@ -40,11 +40,20 @@ describe('addQuickAmount', () => {
   it('treats invalid input as zero and refuses to overflow', () => {
     expect(addQuickAmount('abc', 1000)).toBe('1,000');
     expect(addQuickAmount('999,999,999,999,999', 1000)).toBe('999,999,999,999,999');
+    expect(addQuickAmount('999,999,999,999', 1000)).toBe('999,999,999,999'); // 1조를 넘기면 그대로
+    expect(addQuickAmount('999,999,999,000', 1000)).toBe('1,000,000,000,000');
   });
 });
 
 describe('tithe quick amounts (v2.4)', () => {
   it('seed quick amounts are 1,000 / 10,000 / 100,000 / 1,000,000', () => {
     expect(DEFAULT_OFFERING_TYPES.find((t) => t.name === '십일조')!.quickAmounts).toEqual([1000, 10000, 100000, 1000000]);
+  });
+});
+
+describe('금액 상한(화면 입력·불러오기 공통 1조)', () => {
+  it('1조까지는 받고, 넘으면 거절', () => {
+    expect(parseAmount(String(MAX_AMOUNT))).toEqual({ kind: 'ok', value: MAX_AMOUNT });
+    expect(parseAmount('1,000,000,000,001').kind).toBe('invalid');
   });
 });

@@ -11,7 +11,7 @@ import type { DesktopApi } from '../services/desktopBridge';
 import { db } from '../services/storage/db';
 import { getItem, monthWrite, readMonth, transact } from '../services/storage/storageService';
 import { DonationProvider, useDonationActions } from './DonationContext';
-import { SettingsProvider, useSettingsActions } from './SettingsContext';
+import { SettingsProvider, useSettings, useSettingsActions } from './SettingsContext';
 import type { AuditLog, Donation, DonationDraft } from './types';
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -75,6 +75,17 @@ describe('연도 잠금', () => {
     const { result } = setup();
     login('viewer');
     await act(() => result.current.s.update({ theme: 'GREEN' }));
+  });
+
+  it('없앤 테마(어두운·눈이 편안한)는 다른 설정을 저장해도 기본 테마로 남는다', async () => {
+    await transact(async () => ({ writes: [{ key: 'settings', value: { theme: 'DARK', printTheme: 'CALM' } }], result: 0 }));
+    const { result } = renderHook(() => ({ s: useSettingsActions(), v: useSettings() }), { wrapper });
+    await waitFor(() => expect(result.current.v.theme).toBe('BLUE'));
+    login('viewer');
+    await act(() => result.current.s.update({ fontScale: 'LARGE' }));
+    expect(result.current.v.theme).toBe('BLUE');
+    expect(result.current.v.printTheme).toBe('MONO');
+    expect(await getItem('settings')).toMatchObject({ theme: 'BLUE', printTheme: 'MONO', fontScale: 'LARGE' });
   });
 
   /** 단추를 누르고 뜬 확인 창에서 같은 이름의 단추로 확정합니다. */
