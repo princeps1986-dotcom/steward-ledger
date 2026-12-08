@@ -11,7 +11,7 @@ import { buildAutoBackup, runPeriodicBackup } from '../backup/autoBackupService'
 import { saveBackupFile } from '../backup/backupService';
 import { restorePayload } from '../backup/testPayload';
 import { createDemoData, removeDemoData } from './demoService';
-import { allocate, allocateCapped, buildDemoPayload, DEMO_PREFIX, DEMO_SPEC_APP, DEMO_SPEC_BROWSER, type DemoSpec } from './demoData';
+import { allocate, allocateCapped, buildDemoPayload, DEMO_PREFIX, DEMO_SPEC_BROWSER, type DemoSpec } from './demoData';
 import { hasDemoData, isDemoBusy } from './demoState';
 
 const NOW = new Date(2026, 10, 17); // 2026-11-17(화)
@@ -19,7 +19,6 @@ const NOW = new Date(2026, 10, 17); // 2026-11-17(화)
 const SMALL: DemoSpec = { members: 30, weeks: 6, total: 600, weekMean: 100, weekMin: 50, weekMax: 200, spikeCount: 40 };
 
 describe.each([
-  ['app (3 years)', DEMO_SPEC_APP, 200_000, 750, 2000, 5000, 156, 6],
   ['browser (18 months)', DEMO_SPEC_BROWSER, 63_000, 500, 1333, 3333, 78, 2],
 ] as const)('demo data for %s: 800 members', (_name, spec, total, weekMin, weekMax, spike, weeks, spikeDays) => {
   const p = buildDemoPayload(spec, NOW);

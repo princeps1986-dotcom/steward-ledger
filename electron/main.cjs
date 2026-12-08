@@ -2,7 +2,7 @@
 // - 단일 인스턴스 잠금
 // - app:// 커스텀 프로토콜로 dist 서빙 + CSP 헤더 강제
 // - 종료 시 자동 백업 (렌더러에 백업 내용 요청 → 파일 기록 → 최근 10개+달마다 1개 보관)
-// - mailto: 링크는 OS 기본 메일 앱으로, 그 외 외부 탐색은 차단
+// - 외부 탐색·새 창은 모두 차단(메일·웹 링크도 열지 않음)
 process.env.TZ = 'Asia/Seoul'; // 날짜·시각은 PC 설정과 상관없이 서울 기준(화면 프로세스도 상속)
 const { app, BrowserWindow, Menu, protocol, net, ipcMain, dialog, shell, session, safeStorage } = require('electron');
 const path = require('node:path');
@@ -337,7 +337,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
       },
     });
 
-    // 외부 탐색 차단, mailto:만 OS로 위임
+    // 외부 탐색·새 창 모두 차단(앱 주소만 허용)
     win.webContents.on('will-navigate', (e, url) => {
       // 앞부분 비교(startsWith)는 app://local.x 같은 주소도 통과시키므로 방식+호스트를 정확히 비교합니다(app:의 URL.origin은 'null'이라 쓰지 않음).
       let target = '';
@@ -349,12 +349,8 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
       }
       if (target === APP_ORIGIN) return;
       e.preventDefault();
-      if (url.startsWith('mailto:')) void shell.openExternal(url);
     });
-    win.webContents.setWindowOpenHandler(({ url }) => {
-      if (url.startsWith('mailto:')) void shell.openExternal(url);
-      return { action: 'deny' };
-    });
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
     // 화면(렌더러)이 죽거나 응답이 없어도 데이터는 IndexedDB에 있으므로, 다시 불러오면 이어서 쓸 수 있습니다.
     let reloads = [];
