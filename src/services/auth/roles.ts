@@ -26,6 +26,7 @@ const ALLOWED = {
   'data:reset': ADMIN,
   'settings:full': STAFF, // 설정 화면 전체(열람자는 화면 테마만)
   'theme:change': ALL,
+  'help:read': STAFF, // 설명서 메뉴(열람자는 못 봄)
   'update:check': STAFF,
   'accounts:manage': ADMIN, // 계정·역할 관리
   'admin:tab': ADMIN,

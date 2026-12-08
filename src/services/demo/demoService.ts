@@ -3,12 +3,9 @@ import { hasAnyData, resetAllData } from '../backup/backupService';
 import type { RestoreMarker } from '../backup/streamRestore';
 import { desktop } from '../desktopBridge';
 import { auditKey, KEYS, listAuditKeys, monthWrite, transact, wipeDonationsWrites, type Write } from '../storage/storageService';
-import { buildDemoAudits, DEMO_SPEC_APP, DEMO_SPEC_BROWSER, planDemo, type DemoSpec } from './demoData';
+import { buildDemoAudits, DEMO_SPEC_BROWSER, planDemo, type DemoSpec } from './demoData';
 import { hasDemoData, refreshDemoState, setDemoCreating } from './demoState';
 import { assertAllowed } from '../auth/access';
-
-/** 데스크톱 앱이면 앱 규격(20만 건), 브라우저면 더 작은 규격(약 13만 건)을 씁니다. */
-const demoSpecForDevice = (): DemoSpec => (desktop() ? DEMO_SPEC_APP : DEMO_SPEC_BROWSER);
 
 /** 최근 이 달 수만큼 저장하면 바로 쓸 수 있다고 알립니다(나머지 과거 달은 이어서 만듭니다). */
 const READY_MONTHS = 3;
@@ -25,6 +22,8 @@ let running = false;
  */
 export async function createDemoData(opts: { spec?: DemoSpec; today?: Date; onProgress?: (done: number, total: number) => void; onReady?: () => void } = {}): Promise<void> {
   assertAllowed('data:reset');
+  // PC앱은 실제 장부만 씁니다. 시연은 브라우저(웹 시연 페이지)에서만 만들고, PC앱에 남은 예전 시연 데이터는 [시연 데이터 제거]로만 지웁니다.
+  if (desktop()) throw new Error('PC앱에서는 시연 데이터를 만들 수 없습니다.');
   if (running) throw new Error('시연 데이터를 만드는 중입니다.');
   running = true;
   setDemoCreating({ done: 0, total: 0 }); // 누르는 즉시 최상단 안내가 뜨도록
@@ -41,7 +40,7 @@ async function createDemoDataNow(opts: { spec?: DemoSpec; today?: Date; onProgre
   // 시연 데이터는 지금의 모든 데이터를 대신하므로, 백업 없이 지워지지 않게 데이터가 있으면 거절합니다.
   if (await hasAnyData()) throw new Error('이미 성도·헌금 데이터가 있어 시연 데이터를 만들 수 없습니다. 시연 데이터는 데이터가 없는 상태에서만 만들 수 있습니다.');
   const startedAt = new Date().toISOString();
-  const plan = planDemo(opts.spec ?? demoSpecForDevice(), opts.today);
+  const plan = planDemo(opts.spec ?? DEMO_SPEC_BROWSER, opts.today);
   // 시작: 표시를 남기고, 기존 데이터를 모두 지우며, 성도·헌금 종류와 복구 정보를 씁니다(한 트랜잭션).
   await transact(async () => {
     const writes: Write[] = [{ key: KEYS.restoreMarker, value: { startedAt, years: [], kind: 'demo' } satisfies RestoreMarker }];

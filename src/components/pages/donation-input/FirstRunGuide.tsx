@@ -1,4 +1,5 @@
 import type { PageKey } from '../../../hooks/useAppShell';
+import { desktop } from '../../../services/desktopBridge';
 
 /** 성도가 한 명도 없을 때(처음 사용) 헌금 입력 화면 맨 위에 보여 주는 시작 안내 */
 export function FirstRunGuide({ onNavigate }: { onNavigate(page: PageKey): void }) {
@@ -29,7 +30,12 @@ export function FirstRunGuide({ onNavigate }: { onNavigate(page: PageKey): void 
         ))}
       </ol>
       <p className="text-sm text-gray-600">
-        먼저 체험해 보려면 <button className="font-semibold text-blue-700 underline" onClick={() => onNavigate('settings')}>설정 정보</button>의 [시연 데이터 생성]을,
+        {/* PC앱에는 시연 데이터 생성이 없습니다(웹 시연 페이지에서만). */}
+        {desktop() ? null : (
+          <>
+            먼저 체험해 보려면 <button className="font-semibold text-blue-700 underline" onClick={() => onNavigate('settings')}>설정 정보</button>의 [시연 데이터 생성]을,{' '}
+          </>
+        )}
         자세한 사용법은 <button className="font-semibold text-blue-700 underline" onClick={() => onNavigate('help')}>설명서</button>를 보세요.
       </p>
     </section>

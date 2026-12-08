@@ -1,4 +1,4 @@
-import { useDemoActive, useDemoCreating } from '../../services/demo/demoState';
+import { demoClearButton, useDemoActive, useDemoCreating } from '../../services/demo/demoState';
 
 /** 시연 데이터를 쓰는 동안 최상단 메뉴 위에 항상 보이는 안내 띠(인쇄에는 나오지 않음) */
 export function DemoBanner() {
@@ -13,7 +13,7 @@ export function DemoBanner() {
         <>
           시연 데이터 사용 중 — 지금 보이는 데이터는 가상의 시연 데이터입니다.
           <br />
-          [설정 정보 &gt; 시연 데이터 생성 · 삭제]의 [시연 데이터 제거]로 초기 데이터로 복구할 수 있습니다.
+          [설정 정보]의 {demoClearButton()}로 초기 데이터로 복구할 수 있습니다.
         </>
       )}
       {creating && active ? (

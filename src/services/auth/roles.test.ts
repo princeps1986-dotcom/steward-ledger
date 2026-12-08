@@ -19,6 +19,7 @@ const EXPECTED: Record<Action, [boolean, boolean, boolean]> = {
   'data:reset': [true, false, false],
   'settings:full': [true, true, false],
   'theme:change': [true, true, true],
+  'help:read': [true, true, false],
   'update:check': [true, true, false],
   'accounts:manage': [true, false, false],
   'admin:tab': [true, false, false],

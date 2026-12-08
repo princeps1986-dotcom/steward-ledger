@@ -94,13 +94,13 @@ describe('브라우저(시연) 모드는 PC앱 전용 항목이 없다', () => {
 describe('역할별 설정 화면', () => {
   const has = (name: string | RegExp) => screen.queryByRole('button', { name }) !== null;
 
-  it('관리자는 백업·복원·업데이트·전체 초기화를 모두 본다', async () => {
+  it('관리자는 백업·복원·업데이트·전체 초기화를 모두 보고, PC앱이라 시연 데이터 생성은 없다', async () => {
     login('admin');
     renderPage(<SettingsPage />);
     expect(await screen.findByRole('button', { name: '백업 파일 저장' })).toBeTruthy();
     expect(has('백업 파일 복원')).toBe(true);
     expect(has('전체 초기화')).toBe(true);
-    expect(has('시연 데이터 생성')).toBe(true);
+    expect(has('시연 데이터 생성')).toBe(false); // PC앱에는 시연 데이터 생성이 없습니다
     expect(has('업데이트 확인')).toBe(true);
     expect(screen.getByText('연도 잠금')).toBeTruthy();
     expect(screen.queryByText('기간 헌금 삭제')).toBeNull(); // 관리자 탭으로 옮김

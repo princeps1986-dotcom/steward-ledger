@@ -39,7 +39,7 @@ export function AdminPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       <Notice message={a.error ? { kind: 'error', text: a.error } : null} />
 
       <section className="card space-y-3">
@@ -48,7 +48,7 @@ export function AdminPage() {
           {a.requests.length ? <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">{a.requests.length}</span> : null}
         </h2>
         {a.requests.length === 0 ? (
-          <p className="text-sm text-gray-500">승인을 기다리는 가입 신청이 없습니다. 새 사람은 로그인 화면에서 이메일을 넣고 [가입하기]로 신청합니다.</p>
+          <p className="text-sm text-gray-500">승인을 기다리는 가입 신청이 없습니다.</p>
         ) : (
           <table className="w-full">
             <thead>
@@ -132,7 +132,7 @@ export function AdminPage() {
                   </td>
                   <td className="td">
                     <select
-                      className="input"
+                      className="input w-auto"
                       aria-label={`${u.email} 역할`}
                       value={u.role}
                       disabled={a.busy || (locked && u.role === 'admin')}
@@ -149,7 +149,7 @@ export function AdminPage() {
                       ))}
                     </select>
                   </td>
-                  <td className={`td ${u.disabled ? 'text-red-600' : !u.hasPassword ? 'text-amber-700' : ''}`}>{status(u)}</td>
+                  <td className={`td whitespace-nowrap ${u.disabled ? 'text-red-600' : !u.hasPassword ? 'text-amber-700' : ''}`}>{status(u)}</td>
                   <td className="td whitespace-nowrap">{formatDateTime(u.addedAt)}</td>
                   <td className="td whitespace-nowrap text-right">
                     {!self && !locked ? (

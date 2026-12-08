@@ -6,6 +6,7 @@ import { useSettingsActions } from '../contexts/SettingsContext';
 import { resetAllData } from '../services/backup/backupService';
 import { createDemoData, removeDemoData } from '../services/demo/demoService';
 import { refreshDemoState, useDemoActive, useDemoCreating } from '../services/demo/demoState';
+import { desktop } from '../services/desktopBridge';
 
 const RESET_WAIT_SECONDS = 10;
 
@@ -31,6 +32,8 @@ export function useDemoAndReset({ setBusy, setMessage, hasMembersOrDonations, ha
   // 시연 데이터가 한 건이라도 있으면 시연 중(전체 데이터를 훑지 않고 색인으로 판정). 설정 화면에 들어올 때 다시 확인합니다.
   const demoActive = useDemoActive();
   const demoCreating = useDemoCreating() !== null;
+  // PC앱에는 [시연 데이터 제거]가 없으므로 예전 버전이 남긴 시연 데이터가 있어도 전체 초기화를 막지 않습니다(브라우저는 시연 중에 막음).
+  const resetBlockedByDemo = demoActive && !desktop();
   useEffect(() => {
     void refreshDemoState();
   }, []);
@@ -85,10 +88,11 @@ export function useDemoAndReset({ setBusy, setMessage, hasMembersOrDonations, ha
   }, [demoActive, demoCreating, memberActions, offeringActions, donationActions, setBusy, setMessage]);
 
   const confirmReset = useCallback(async () => {
-    if (resetLeft > 0 || demoActive || !hasData) return; // 시연 중에는 전체 초기화를 쓸 수 없습니다(시연 데이터 제거를 먼저).
+    if (resetLeft > 0 || resetBlockedByDemo || !hasData) return; // 브라우저는 시연 중에 전체 초기화를 쓸 수 없습니다(시연 데이터 제거를 먼저).
     setBusy(true);
     try {
-      await resetAllData();
+      // 시연 데이터가 남은 PC앱은 시연 데이터 제거로 비웁니다(복원 표식까지 정리하며 결과는 전체 초기화와 같은 빈 상태).
+      await (demoActive ? removeDemoData() : resetAllData());
       // 지운 데이터의 백업 기록도 비웁니다(남아 있으면 새로 입력한 데이터에 '아직 백업한 적이 없습니다' 권고가 뜨지 않음). 백업 파일은 그대로 둡니다.
       // 기록을 비우지 못해도 데이터는 이미 초기화됐으므로 '초기화 실패'로 알리지 않습니다.
       await update({ lastBackupAt: null, lastCloseBackupAt: null, manualBackupAt: {} }).catch(() => undefined);
@@ -100,7 +104,7 @@ export function useDemoAndReset({ setBusy, setMessage, hasMembersOrDonations, ha
     } finally {
       setBusy(false);
     }
-  }, [resetLeft, demoActive, hasData, update, memberActions, offeringActions, donationActions, setBusy, setMessage]);
+  }, [resetLeft, resetBlockedByDemo, demoActive, hasData, update, memberActions, offeringActions, donationActions, setBusy, setMessage]);
 
   return {
     demoOpen,
@@ -108,6 +112,7 @@ export function useDemoAndReset({ setBusy, setMessage, hasMembersOrDonations, ha
     cancelDemo: () => setDemoOpen(false),
     confirmDemo,
     demoActive,
+    resetBlockedByDemo,
     demoCreating,
     demoProgress,
     removeDemoOpen,
@@ -117,7 +122,7 @@ export function useDemoAndReset({ setBusy, setMessage, hasMembersOrDonations, ha
     resetOpen,
     resetLeft,
     openReset: () => {
-      if (!demoActive && hasData) setResetOpen(true);
+      if (!resetBlockedByDemo && hasData) setResetOpen(true);
     },
     cancelReset: () => setResetOpen(false),
     confirmReset,

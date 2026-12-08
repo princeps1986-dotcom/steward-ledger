@@ -26,9 +26,10 @@ describe('역할별 메뉴', () => {
     expect(keys()).toEqual(['input', 'reports', 'members', 'offerings', 'settings', 'help']);
   });
 
-  it('열람자는 보고서·설정·설명서만 본다', () => {
+  it('열람자는 보고서·설정만 본다(설명서도 못 봄)', () => {
     login('viewer');
-    expect(keys()).toEqual(['reports', 'settings', 'help']);
+    expect(keys()).toEqual(['reports', 'settings']);
+    expect(pageAllowed('help')).toBe(false);
     expect(pageAllowed('input')).toBe(false);
     expect(pageAllowed('members')).toBe(false);
     expect(pageAllowed('admin')).toBe(false);
@@ -44,7 +45,9 @@ describe('역할별 메뉴', () => {
     act(() => result.current.setPage('members'));
     expect(result.current.page).toBe('reports');
     act(() => result.current.setPage('help'));
-    expect(result.current.page).toBe('help');
+    expect(result.current.page).toBe('reports');
+    act(() => result.current.setPage('settings'));
+    expect(result.current.page).toBe('settings');
   });
 
   it('재정담당·관리자는 헌금 입력 화면으로 시작한다', () => {
@@ -52,8 +55,8 @@ describe('역할별 메뉴', () => {
     expect(renderHook(() => useAppNav()).result.current.page).toBe('input');
   });
 
-  it('역할이 없는 PC앱(로그인 전)은 설정·설명서만 열린다', () => {
+  it('역할이 없는 PC앱(로그인 전)은 설정만 열린다', () => {
     login(null);
-    expect(keys()).toEqual(['settings', 'help']);
+    expect(keys()).toEqual(['settings']);
   });
 });

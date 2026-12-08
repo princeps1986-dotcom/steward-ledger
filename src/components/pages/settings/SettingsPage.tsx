@@ -1,5 +1,6 @@
 import { useSettingsPage } from '../../../hooks/useSettingsPage';
 import { allowed } from '../../../services/auth/access';
+import { demoClearButton } from '../../../services/demo/demoState';
 import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
 import { ThemePicker } from '../../shared/ThemePicker';
@@ -14,7 +15,7 @@ export function SettingsPage() {
   // 열람자는 설정 전체가 아니라 화면 테마만 바꿀 수 있습니다(역할 표의 settings:full).
   if (!allowed('settings:full')) {
     return (
-      <div className="max-w-3xl space-y-4">
+      <div className="mx-auto max-w-3xl space-y-4">
         <section className="card space-y-3">
           <h3 className="font-semibold">
             화면 <span className="ml-1 text-xs font-normal text-gray-500">바꾸면 바로 적용됩니다</span>
@@ -26,7 +27,7 @@ export function SettingsPage() {
     );
   }
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="mx-auto max-w-3xl space-y-4">
       <Notice message={s.message} />
 
       {/* 프로그램 업데이트는 맨 위에(새 버전 확인을 찾기 쉽게) */}
@@ -65,7 +66,7 @@ export function SettingsPage() {
         {s.isDesktop && !s.autoBackupEnabled ? <p className="text-sm font-semibold text-red-700">10분 자동 백업이 꺼져 있습니다. 앱이 비정상 종료되면 마지막 백업 이후 입력한 내용을 잃을 수 있습니다.</p> : null}
         <p className="text-sm text-gray-600">앱을 닫을 때는 체크와 상관없이, 마지막 전체 백업 이후 바뀐 내용이 있으면 항상 전체 백업합니다(최근 10개와, 지난 6개월은 달마다 1개 보관).</p>
         {!s.isDesktop ? <p className="text-sm text-gray-600">자동 백업은 PC(데스크톱 앱)에서만 작동합니다. 브라우저에서는 [백업 파일 저장]으로 직접 백업하세요.</p> : null}
-        {s.backupBlocked ? <p className="text-sm font-semibold text-red-700">시연 데이터를 쓰는 동안에는 백업·복원과 자동 백업을 쓸 수 없습니다. [시연 데이터 제거] 후 다시 쓸 수 있습니다.</p> : null}
+        {s.backupBlocked ? <p className="text-sm font-semibold text-red-700">시연 데이터를 쓰는 동안에는 백업·복원과 자동 백업을 쓸 수 없습니다. {demoClearButton()} 후 다시 쓸 수 있습니다.</p> : null}
       </section>
 
       <section className="card space-y-3">

@@ -8,7 +8,9 @@ import type { Donation } from '../contexts/types';
 import { AppProviders } from '../contexts/AppProviders';
 import { backupLines } from '../services/backup/backupService';
 import { isRestoring } from '../services/backup/backupBusy';
-import { setDemoCreating } from '../services/demo/demoState';
+import { hasDemoData, setDemoCreating } from '../services/demo/demoState';
+import { setCurrentUser } from '../services/auth/currentUser';
+import type { DesktopApi } from '../services/desktopBridge';
 import { sha256Hex } from '../services/backup/validation';
 import { monthWrite, transact } from '../services/storage/storageService';
 import { useSettings, useSettingsActions } from '../contexts/SettingsContext';
@@ -121,5 +123,25 @@ describe('useSettingsPage 전체 초기화', () => {
     expect(result.current.settings.lastBackupAt).toBeNull();
     expect(result.current.settings.lastCloseBackupAt).toBeNull();
     expect(result.current.settings.manualBackupAt).toEqual({});
+  }, 20000);
+
+  it('PC앱은 예전 버전이 남긴 시연 데이터가 있어도 전체 초기화를 막지 않고, 초기화하면 시연 데이터가 지워진다', async () => {
+    const d = { id: 'demo-d1', date: '2025-03-02', memberId: 'demo-m-1', donorDisplayName: '무명1', offeringTypeId: 'demo-t', amount: 1000, createdAt: 'c', updatedAt: 'x' } as Donation;
+    await transact(async () => ({ writes: [monthWrite('2025-03', [d])], result: 0 }));
+    window.desktop = {} as DesktopApi;
+    setCurrentUser({ email: 'a@b.c', role: 'admin' });
+    try {
+      const { result } = renderHook(() => useSettingsPage(), { wrapper: AppProviders });
+      await waitFor(() => expect(result.current.demoActive).toBe(true));
+      expect(result.current.resetBlockedByDemo).toBe(false);
+      act(() => result.current.openReset());
+      await waitFor(() => expect(result.current.resetLeft).toBe(0), { timeout: 12000 });
+      await act(() => result.current.confirmReset());
+      expect(result.current.message?.kind).toBe('info');
+      expect(await hasDemoData()).toBe(false);
+    } finally {
+      delete window.desktop;
+      setCurrentUser(null);
+    }
   }, 20000);
 });

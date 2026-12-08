@@ -107,6 +107,7 @@ const don = (id: string, date: string, memberId: string | null = null): Donation
 const real: Member = { id: 'real-1', name: '김철수', position: '', isFamilyHead: true, isActive: true, createdAt: 'x', updatedAt: 'x' };
 
 beforeEach(async () => {
+  vi.stubGlobal('window', {}); // 기본은 브라우저(시연 생성은 브라우저에서만). PC앱 시험은 fakeDesktop()으로 바꿉니다.
   setCurrentUser({ email: 'a@b.c', role: 'admin' }); // 데스크톱 모드를 흉내 내는 시험은 로그인한 관리자로 진행
   await db.kv.clear();
   await db.donations.clear();
@@ -191,12 +192,20 @@ describe('newest-first creation', () => {
   }, 60000);
 });
 
+describe('PC app', () => {
+  it('refuses to create demo data', async () => {
+    fakeDesktop();
+    await expect(createDemoData({ spec: SMALL, today: NOW })).rejects.toThrow('PC앱에서는 시연 데이터를 만들 수 없습니다');
+    expect(await hasDemoData()).toBe(false);
+  });
+});
+
 describe('backups are blocked while demo data exists', () => {
   it('blocks auto backups (close and periodic), manual backup and restore, and allows them again after removal', async () => {
-    fakeDesktop();
     const settings = { ...DEFAULT_SETTINGS, autoBackupEnabled: true };
     expect(await isDemoBusy()).toBe(false);
-    await createDemoData({ spec: SMALL, today: NOW });
+    await createDemoData({ spec: SMALL, today: NOW }); // PC앱은 만들지 못하므로 브라우저에서 만든 뒤 PC앱(예전 버전이 남긴 시연 데이터)으로 바꿉니다.
+    fakeDesktop();
     expect(await isDemoBusy()).toBe(true);
     expect(await buildAutoBackup()).toBeNull();
     expect(await runPeriodicBackup(settings)).toBeNull();

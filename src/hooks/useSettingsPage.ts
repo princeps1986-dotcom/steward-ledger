@@ -134,7 +134,6 @@ export function useSettingsPage() {
     setBackupYear: setBackupYearPick,
     ...danger,
     backupBlocked,
-    demoBrowser: !desktop(),
     hasData,
     busy,
     backupProgress,

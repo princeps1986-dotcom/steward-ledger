@@ -13,23 +13,32 @@ export function DemoResetSection({ s }: Props) {
       {allowed('data:reset') ? (
       <section className="space-y-2 rounded-lg border border-red-300 bg-red-50 p-4" aria-labelledby="danger-zone-title">
         <h3 id="danger-zone-title" className="flex items-center gap-1.5 font-semibold text-red-700">
-          <span aria-hidden="true">⚠</span> 시연 데이터 생성 · 삭제
+          <span aria-hidden="true">⚠</span> {s.isDesktop ? '전체 초기화' : '시연 데이터 생성 · 삭제'}
         </h3>
         <div className="flex flex-wrap gap-2">
-          <button className="btn-danger-outline whitespace-nowrap" onClick={s.openDemo} disabled={s.busy || s.demoActive}>
-            시연 데이터 생성
-          </button>
-          {s.demoActive || s.demoCreating ? (
+          {/* PC앱에는 시연 데이터 생성·제거가 없습니다. 예전 버전이 남긴 시연 데이터는 [전체 초기화]로 지웁니다. */}
+          {s.isDesktop ? null : (
+            <button className="btn-danger-outline whitespace-nowrap" onClick={s.openDemo} disabled={s.busy || s.demoActive}>
+              시연 데이터 생성
+            </button>
+          )}
+          {!s.isDesktop && (s.demoActive || s.demoCreating) ? (
             <button className="btn-danger whitespace-nowrap" onClick={s.openRemoveDemo} disabled={s.busy || s.demoCreating}>
               시연 데이터 제거
             </button>
           ) : null}
-          <button className="btn-danger whitespace-nowrap" onClick={s.openReset} disabled={s.busy || s.demoActive || !s.hasData}>
+          <button className="btn-danger whitespace-nowrap" onClick={s.openReset} disabled={s.busy || s.resetBlockedByDemo || !s.hasData}>
             전체 초기화
           </button>
         </div>
         {s.demoCreating ? <p className="text-sm font-semibold text-red-700">시연 데이터를 만드는 중에는 제거할 수 없습니다. 끝나면 사용할 수 있습니다.</p> : null}
-        {s.demoActive ? <p className="text-sm text-red-700">시연 데이터가 있는 동안에는 시연 데이터 생성과 전체 초기화를 쓸 수 없습니다.<br/>먼저 [시연 데이터 제거]를 누르세요.</p> : null}
+        {s.demoActive ? (
+          s.isDesktop ? (
+            <p className="text-sm text-red-700">이전 버전에서 만든 시연 데이터가 남아 있습니다. [전체 초기화]로 지운 뒤 사용하세요.</p>
+          ) : (
+            <p className="text-sm text-red-700">시연 데이터가 있는 동안에는 시연 데이터 생성과 전체 초기화를 쓸 수 없습니다.<br/>먼저 [시연 데이터 제거]를 누르세요.</p>
+          )
+        ) : null}
       </section>
       ) : null}
 
@@ -50,11 +59,7 @@ export function DemoResetSection({ s }: Props) {
         }
       >
         <div className="space-y-2 text-sm">
-          {s.demoBrowser ? (
-            <p>가상의 성도 800명과 헌금 약 6.3만 건(최근 18개월, 주 500~1,333건, 매년 12/25·1/1은 하루 3,333건), 수정·삭제 이력 6건이 들어갑니다. 브라우저에서는 이 규모로 만들며 몇 초면 쓸 수 있고 나머지는 뒤에서 이어 만듭니다.</p>
-          ) : (
-            <p>가상의 성도 800명과 헌금 20만 건(최근 3년, 주 750~2,000건, 매년 12/25·1/1은 하루 5,000건), 수정·삭제 이력 6건이 들어갑니다. 만드는 데 10초 안팎 걸립니다.</p>
-          )}
+          <p>가상의 성도 800명과 헌금 약 6.3만 건(최근 18개월, 주 500~1,333건, 매년 12/25·1/1은 하루 3,333건), 수정·삭제 이력 6건이 들어갑니다. 몇 초면 쓸 수 있고 나머지는 뒤에서 이어 만듭니다.</p>
           <p className="text-red-700">성도·헌금 데이터가 이미 있으면 만들 수 없습니다. 시연 데이터는 데이터가 없는 상태에서만 만들 수 있습니다.</p>
         </div>
       </Modal>

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Member, OfferingType } from '../../contexts/types';
 import { getItem, hasDonationWithPrefix, KEYS } from '../storage/storageService';
+import { desktop } from '../desktopBridge';
 import { DEMO_PREFIX } from './demoData';
 
 /**
@@ -15,8 +16,8 @@ export async function hasDemoData(): Promise<boolean> {
   return hasDonationWithPrefix(DEMO_PREFIX);
 }
 
-/** 시연 중에 백업·복원을 막을 때의 안내 문구 */
-const DEMO_BLOCK_MESSAGE = '시연 데이터를 쓰는 동안에는 백업·복원과 자동 백업을 쓸 수 없습니다.\n먼저 [시연 데이터 제거]를 누르세요.';
+/** 시연 데이터를 지우는 단추: PC앱에는 [시연 데이터 제거]가 없어 예전 버전이 남긴 시연 데이터는 [전체 초기화]로 지웁니다. */
+export const demoClearButton = (): string => (typeof window !== 'undefined' && desktop() ? '[전체 초기화]' : '[시연 데이터 제거]');
 
 /** 시연 데이터가 있거나 만드는 중인지(저장소에서 직접 확인하므로 앱 시작 직후에도 정확) */
 export async function isDemoBusy(): Promise<boolean> {
@@ -25,7 +26,8 @@ export async function isDemoBusy(): Promise<boolean> {
 
 /** 시연 중이면 오류를 던집니다(수동 백업·복원 서비스의 마지막 방어선) */
 export async function assertNoDemo(): Promise<void> {
-  if (await isDemoBusy()) throw new Error(DEMO_BLOCK_MESSAGE);
+  if (await isDemoBusy()) throw new Error(`시연 데이터를 쓰는 동안에는 백업·복원과 자동 백업을 쓸 수 없습니다.
+먼저 ${demoClearButton()}를 누르세요.`);
 }
 
 // 앱 어디서나(최상단 안내 띠, 설정 화면) 같은 값을 보도록 작은 외부 저장소로 공유합니다.

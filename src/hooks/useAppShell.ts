@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useDemoActive, useDemoCreating } from '../services/demo/demoState';
+import { demoClearButton, useDemoActive, useDemoCreating } from '../services/demo/demoState';
 import { useDonationYears } from '../contexts/DonationContext';
 import { useSettings, useSettingsActions, useSettingsSelector } from '../contexts/SettingsContext';
 import { interruptedRestore } from '../services/backup/streamRestore';
@@ -25,20 +25,20 @@ export const PAGES: { key: PageKey; label: string }[] = [
   { key: 'help', label: '설명서' },
 ];
 
-/** 메뉴(페이지)마다 필요한 권한. 설정·설명서는 모두에게 열리고(설정은 화면 안에서 역할별로 줄임), 나머지는 역할 표(roles.ts)를 따릅니다. */
-const PAGE_ACTION: Record<PageKey, Action | null> = { input: 'donation:write', reports: 'report:summary', members: 'catalog:edit', offerings: 'catalog:edit', settings: null, admin: 'admin:tab', accountLog: 'admin:tab', help: null };
+/** 메뉴(페이지)마다 필요한 권한. 설정은 모두에게 열리고(화면 안에서 역할별로 줄임), 나머지는 역할 표(roles.ts)를 따릅니다(설명서는 열람자 제외). */
+const PAGE_ACTION: Record<PageKey, Action | null> = { input: 'donation:write', reports: 'report:summary', members: 'catalog:edit', offerings: 'catalog:edit', settings: null, admin: 'admin:tab', accountLog: 'admin:tab', help: 'help:read' };
 // 관리·계정 기록 탭은 계정이 있는 PC앱에만 있습니다(브라우저 시연 모드는 관리자와 같은 권한이지만 계정이 없음).
 export const pageAllowed = (key: PageKey): boolean => ((key === 'admin' || key === 'accountLog') && !desktop() ? false : PAGE_ACTION[key] === null || allowed(PAGE_ACTION[key]));
 /** 지금 역할이 볼 수 있는 메뉴 */
 export const visiblePages = (): typeof PAGES => PAGES.filter((p) => pageAllowed(p.key));
 
 export function useAppNav() {
-  const [page, setRawPage] = useState<PageKey>(() => visiblePages()[0]?.key ?? 'help');
+  const [page, setRawPage] = useState<PageKey>(() => visiblePages()[0]?.key ?? 'settings');
   // 허용되지 않은 페이지로는 이동하지 않고, 어떻게든 들어오더라도 그리지 않고 첫 메뉴로 돌립니다(직접 여는 경로 차단).
   const setPage = (key: PageKey): void => {
     if (pageAllowed(key)) setRawPage(key);
   };
-  return { page: pageAllowed(page) ? page : (visiblePages()[0]?.key ?? 'help'), setPage };
+  return { page: pageAllowed(page) ? page : (visiblePages()[0]?.key ?? 'settings'), setPage };
 }
 
 /**
@@ -126,7 +126,7 @@ export function useAutoBackupBridge(): { failure: string | null; closing: boolea
   useEffect(() => {
     if (!loaded) return;
     void interruptedRestore()
-      .then((m) => m && setFailure(m.kind === 'demo' ? `시연 데이터 생성이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). 설정에서 [시연 데이터 제거]로 정리하세요.` : `지난 복원(${m.years.join(', ')}년)이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). 데이터가 일부만 복원되었을 수 있습니다. 설정에서 같은 백업 파일로 다시 복원하세요.`))
+      .then((m) => m && setFailure(m.kind === 'demo' ? `시연 데이터 생성이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). 설정에서 ${demoClearButton()}로 정리하세요.` : `지난 복원(${m.years.join(', ')}년)이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). 데이터가 일부만 복원되었을 수 있습니다. 설정에서 같은 백업 파일로 다시 복원하세요.`))
       .catch(() => setFailure('지난 복원이 끝까지 되었는지 확인하지 못했습니다. 필요하면 설정에서 같은 백업 파일로 다시 복원하세요.'));
   }, [loaded]);
 
