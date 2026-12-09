@@ -25,6 +25,7 @@ export interface CloudReport {
 /**
  * 주별·월별 표(buildWeeklyMatrix 결과, 숨김 종류·비활성 성도를 거르지 않은 것)를 업로드 JSON으로 바꿉니다.
  * tagOf: 동명이인 구분 표기(useNameTag, 줄 key = 성도 id). 웹은 이름 글자만 보이므로 "이름(1234)"처럼 이름에 붙여 PC 앱처럼 구분합니다.
+ * 연락처 뒷4자리가 클라우드로 나가는 것은 사용자 결정(2026-12-09: 웹도 PC와 똑같이 보여야 함)입니다. 직분·번호로 바꾸지 마세요.
  */
 export function reportPayload(
   kind: CloudReportKind,

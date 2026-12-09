@@ -25,7 +25,7 @@ export function CloudUploadButton({ c }: Props) {
             <b>
               {c.label} {c.kindLabel} 보고서
             </b>
-            의 헌금 집계(모든 헌금 종류, 성도 이름 포함)를 인터넷 클라우드에 올립니다. 같은 기간은 덮어씁니다.
+            의 헌금 집계(모든 헌금 종류, 성도 이름과 동명이인 구분용 연락처 뒷4자리 포함)를 인터넷 클라우드에 올립니다. 같은 기간은 덮어씁니다.
           </p>
           <p className="text-gray-600">화면에서 숨긴 헌금 종류와 비활성 성도도 함께 올라갑니다.</p>
           {c.firstTime ? (
