@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Donation } from '../../contexts/types';
+import type { AuditLog, Donation } from '../../contexts/types';
 import { db } from '../storage/db';
-import { countYearDonations, listDonationMonths, monthWrite, readMonth, transact } from '../storage/storageService';
-import { KEYS } from '../storage/keys';
+import { countYearDonations, getItem, listDonationMonths, monthWrite, readMonth, transact } from '../storage/storageService';
+import { auditKey, KEYS } from '../storage/keys';
 import { backupLines } from './backupService';
-import { decryptedBackup, interruptedRestore, isNdjsonFile, MAX_LINE_CHARS, readFileLines, restoreFromFile, scanBackupFile } from './streamRestore';
+import { decryptedBackup, interruptedRestore, isNdjsonFile, MAX_LINE_CHARS, readFileLines, restoreFromFile, scanBackupFile, yearRowsOf } from './streamRestore';
 import { sha256Hex } from './validation';
 
 const d = (id: string, date: string): Donation =>
@@ -22,6 +22,7 @@ const gzip = async (f: File): Promise<File> => new File([await new Response(f.st
 beforeEach(async () => {
   await db.kv.clear();
   await db.donations.clear();
+  await db.audits.clear();
   await transact(async () => ({ writes: [monthWrite('2025-03', [d('a', '2025-03-02')]), monthWrite('2026-01', [d('b', '2026-01-04'), d('c', '2026-01-11')])], result: 0 }));
 });
 
@@ -93,6 +94,19 @@ describe('restoreFromFile', () => {
     expect((await readMonth('2025-03')).map((x) => x.id)).toEqual(['a']);
     expect(await listDonationMonths()).toEqual(['2025-03', '2026-01']); // 2027은 삭제
     expect(await interruptedRestore()).toBeNull();
+  });
+
+  it('full restore keeps the audit logs of a year that has no donations (복원 창의 연도 목록 그대로)', async () => {
+    const log: AuditLog = { id: 'l1', targetId: 'x', action: 'DELETE', beforeSnapshot: d('x', '2024-06-02'), afterSnapshot: null, reason: '중복 입력 삭제', timestamp: '2024-06-02T09:00:00.000Z' };
+    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: [log] }], result: 0 }));
+    const file = await makeBackup();
+    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: null }], result: 0 }));
+    const scan = await scanBackupFile(file);
+    if (!scan.ok) throw new Error(scan.error);
+    const rows = yearRowsOf(scan);
+    expect(rows).toContainEqual({ year: '2024', count: 0 });
+    await restoreFromFile(file, scan, rows.map((r) => r.year), undefined, true);
+    expect(await getItem<AuditLog[]>(auditKey('2024'))).toEqual([log]);
   });
 
   it('does not parse months of years that were not chosen, and reports added members/types', async () => {

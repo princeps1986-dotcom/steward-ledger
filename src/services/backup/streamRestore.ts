@@ -223,6 +223,12 @@ export async function scanBackupFile(file: ReadableBackup, opts: { hashChecked?:
   return { ok: true, ...scan };
 }
 
+/** 복원 창의 연도 목록(오래된 해부터). 헌금 없이 이력만 있는 해도 넣습니다: 전체 복원은 이력을 모두 지운 뒤 이 목록의 해만 다시 쓰므로, 빠지면 그 해 이력이 사라집니다. */
+export const yearRowsOf = (scan: Pick<BackupScan, 'yearCounts'>): { year: string; count: number }[] =>
+  Object.keys(scan.yearCounts)
+    .sort()
+    .map((year) => ({ year, count: scan.yearCounts[year] }));
+
 export interface RestoreMarker {
   startedAt: string;
   years: string[];

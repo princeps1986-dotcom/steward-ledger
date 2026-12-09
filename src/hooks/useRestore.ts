@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type Dispatch, type SetStateAction } from 'react';
-import { useDonationActions } from '../contexts/DonationContext';
-import { useMemberActions } from '../contexts/MemberContext';
-import { useOfferingActions } from '../contexts/OfferingTypeContext';
 import { formatDateTime } from '../services/domain/dates';
-import { decryptedBackup, isNdjsonFile, payloadBackup, restoreFromFile, scanBackupFile, planFor, type BackupScan, type ReadableBackup } from '../services/backup/streamRestore';
+import { decryptedBackup, isNdjsonFile, payloadBackup, restoreFromFile, scanBackupFile, planFor, yearRowsOf, type BackupScan, type ReadableBackup } from '../services/backup/streamRestore';
 import { setRestoreProgress, withCheckingBackup, withRestoring } from '../services/backup/backupBusy';
 import { countYearDonations } from '../services/storage/storageService';
 import { parseAndValidateBackup } from '../services/backup/validation';
 import { desktop } from '../services/desktopBridge';
 import type { MergePlan, RestoreOverwrite } from '../services/backup/mergeRules';
+import { useReloadAllData } from './useReloadAllData';
 
 type Message = { kind: 'error' | 'info'; text: string } | null;
 
@@ -46,9 +44,7 @@ function mergeNoticeOf(plan: MergePlan): string {
  * 진행 중 표시(busy)·안내(message)·시연 중 막기(backupBlocked)는 설정 화면이 쥐고 있어 받아 씁니다.
  */
 export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlocked: boolean; setBusy: Dispatch<SetStateAction<boolean>>; setMessage: Dispatch<SetStateAction<Message>> }) {
-  const memberActions = useMemberActions();
-  const offeringActions = useOfferingActions();
-  const donationActions = useDonationActions();
+  const reloadAll = useReloadAllData();
   const [restore, setRestore] = useState<RestoreCandidate | null>(null);
   // 복원 창의 '성도/헌금 종류도 백업 내용으로 덮어쓰기' 선택(창을 열 때마다 꺼진 상태로 시작)
   const [restoreOverwrite, setRestoreOverwrite] = useState<RestoreOverwrite>({});
@@ -74,7 +70,6 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
       const scan = await scanBackupFile(source, { hashChecked: checked === '', onMonth: (n) => setRestoreProgress({ done: n, total: 0 }) });
       if (!scan.ok) return scan.error;
       setMessage(null);
-      const years = Object.keys(scan.yearCounts).sort();
       setRestore({
         mergeNotice: full ? '' : mergeNoticeOf(await planFor(scan)),
         stream: { file: source, scan },
@@ -82,7 +77,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
         full,
         migratedFrom: null,
         summary: `백업 일시 ${formatDateTime(scan.exportedAt ?? '')} · 성도 ${scan.members.length}명 · 헌금 종류 ${scan.offeringTypes.length}개 · 헌금 내역 ${Object.values(scan.yearCounts).reduce((s, n) => s + n, 0)}건`,
-        yearRows: years.map((year) => ({ year, count: scan.yearCounts[year] })),
+        yearRows: yearRowsOf(scan),
       });
       return null;
     } catch (err) {
@@ -135,7 +130,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
         fileName: file.name,
         migratedFrom: res.migratedFrom,
         summary: `백업 일시 ${formatDateTime(res.envelope.exportedAt)} · 성도 ${scan.members.length}명 · 헌금 종류 ${scan.offeringTypes.length}개 · 헌금 내역 ${donationCount}건`,
-        yearRows: Object.keys(scan.yearCounts).sort().map((year) => ({ year, count: scan.yearCounts[year] })),
+        yearRows: yearRowsOf(scan),
       });
       });
     } catch (err) {
@@ -209,7 +204,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
         const [r] = await Promise.all([
           (async () => {
             const res = await restoreFromFile(restore.stream.file, restore.stream.scan, picked, restoreOverwrite, full);
-            await Promise.all([memberActions.reload(), offeringActions.reload(), donationActions.reloadAll()]);
+            await reloadAll();
             return res;
           })(),
           new Promise((resolve) => window.setTimeout(resolve, RESTORE_MIN_MS)),
@@ -228,7 +223,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
     } finally {
       setBusy(false);
     }
-  }, [restore, restoreYear, restoreOverwrite, currentYearCount, memberActions, offeringActions, donationActions, setBusy, setMessage]);
+  }, [restore, restoreYear, restoreOverwrite, currentYearCount, reloadAll, setBusy, setMessage]);
 
   return {
     onRestoreFile,

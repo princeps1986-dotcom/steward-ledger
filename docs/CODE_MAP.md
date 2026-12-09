@@ -29,8 +29,8 @@
 
 ## 설정 정보(백업·복원·시연 데이터·초기화·업데이트)
 - 화면·로직: `src/components/pages/settings/SettingsPage.tsx`, `src/hooks/useSettingsPage.ts`, `src/contexts/SettingsContext.tsx`
-- 백업 파일 복원 화면(파일 검사·암호 입력·방법 선택·확인 창·실행): `src/hooks/useRestore.ts`(상태와 동작), `settings/RestoreControls.tsx`(단추와 창), 시험은 `useSettingsPage.test.tsx`
-- 백업·복원: `src/services/backup/backupService.ts`(줄 단위 백업), `streamRestore.ts`(줄 단위 복원: 연도별 복원과 전체 복원 `full`, 예전 한 덩어리 JSON은 `payloadBackup`으로 감싸 같은 길로), `mergeRules.ts`(다른 PC 백업 병합), `validation.ts`(체크섬·버전 변환), `sha256.ts`, `autoBackupService.ts`(종료·10분 자동 백업), `backupBusy.ts`(동시 실행 방지)
+- 백업 파일 복원 화면(파일 검사·암호 입력·방법 선택·확인 창·실행): `src/hooks/useRestore.ts`(상태와 동작), `settings/RestoreControls.tsx`(단추와 창), 시험은 `useSettingsPage.test.tsx`. 복원·초기화·시연 뒤 성도·헌금 종류·내역을 모두 다시 읽기는 `src/hooks/useReloadAllData.ts`
+- 백업·복원: `src/services/backup/backupService.ts`(줄 단위 백업), `streamRestore.ts`(줄 단위 복원: 연도별 복원과 전체 복원 `full`, 복원 창의 연도 목록 `yearRowsOf`는 이력만 있는 해도 포함, 예전 한 덩어리 JSON은 `payloadBackup`으로 감싸 같은 길로), `mergeRules.ts`(다른 PC 백업 병합), `validation.ts`(체크섬·버전 변환), `sha256.ts`, `autoBackupService.ts`(종료·10분 자동 백업), `backupBusy.ts`(동시 실행 방지)
 - 시연 데이터(브라우저 전용, PC앱은 생성 거절, 남은 것은 [전체 초기화]로 지움): `src/services/demo/demoService.ts`, `demoData.ts`, `demoState.ts`, `src/hooks/useAutoDemo.ts`, 화면 `src/components/pages/settings/DemoResetSection.tsx`
 - 업데이트 안내: `src/hooks/useNewVersion.ts`(웹), main의 `update:check`(데스크톱)
 - 업데이트 후 변경 내역: `src/changelog.ts`(버전별 바뀐 점, 출시 때 package.json 버전과 같은 키로 추가, 주요 항목은 앞에 ★), `src/components/shared/WhatsNewModal.tsx`(첫 실행 때 한 번, 본 버전은 설정 `seenVersion`. 건너뛴 버전 항목까지 모아 ★ 항목은 맨 위 "주요 변경" 상자에)
