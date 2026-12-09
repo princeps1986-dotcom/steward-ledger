@@ -6,6 +6,7 @@ import { Notice } from '../../shared/Notice';
 import { ThemePicker } from '../../shared/ThemePicker';
 import { ConfirmFooter } from '../../shared/ConfirmFooter';
 import { AppUpdateSection } from './AppUpdateSection';
+import { CloudSection } from './CloudSection';
 import { DemoResetSection } from './DemoResetSection';
 import { YearLockSection } from './YearLockSection';
 import { RestoreControls } from './RestoreControls';
@@ -173,6 +174,7 @@ export function SettingsPage() {
       </Modal>
 
       {/* 연도 잠금은 계정이 있는 PC앱에서만(브라우저 시연 모드에는 없음). 기간 헌금 삭제는 [관리] 탭에 있습니다. */}
+      <CloudSection />
       {s.isDesktop ? <YearLockSection /> : null}
 
       <DemoResetSection s={s} />

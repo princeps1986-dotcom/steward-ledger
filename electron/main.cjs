@@ -18,6 +18,7 @@ const { createGuards, createReloadGuard, isTrustedSender } = require('./guards.c
 const authConfig = require('./authConfig.cjs');
 const { createUserStore } = require('./userStore.cjs');
 const { createDataKeyStore } = require('./dataKey.cjs');
+const { createCloudStore } = require('./cloudUpload.cjs');
 const { parseRestoreLog } = require('./restoreLog.cjs');
 const { verifyBackupFile, isEncryptedFile } = require('./backupVerify.cjs');
 const { createBackupReaders } = require('./backupReader.cjs');
@@ -727,6 +728,21 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   handle('users:set-role', adminOnly(async (me, email, role) => (await users.setRole(email, role, me.email), { ok: true })));
   handle('users:set-disabled', adminOnly(async (me, email, disabled) => (await users.setDisabled(email, !!disabled, me.email), { ok: true })));
   handle('auth:logout', () => auth.logout());
+
+  // 보고서 클라우드 업로드(electron/cloudUpload.cjs): 누를 때만 인터넷에 접속합니다. 화면 CSP(connect-src 'self')는 그대로 두고 main이 보냅니다.
+  // 올리기는 관리자·재정담당(역할 표 report:cloud), 연결 정보 저장·[연결 확인]은 관리자만. 토큰 비밀값은 화면으로 돌려주지 않습니다.
+  const cloud = createCloudStore({
+    dir: app.getPath('userData'),
+    seal: (text) => safeStorage.encryptStringAsync(text),
+    open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
+    fetch: (url, init) => net.fetch(url, init),
+    log,
+  });
+  const staffOnly = (fn) => withSession(async (me, ...args) => (me.role === 'admin' || me.role === 'finance' ? fn(me, ...args) : { error: NOT_ALLOWED }));
+  handle('cloud:status', staffOnly(() => cloud.status()));
+  handle('cloud:config-save', adminOnly(async (_me, form) => (await cloud.saveConfig(form), { ok: true })));
+  handle('cloud:health', adminOnly(() => cloud.health()));
+  handle('cloud:upload', staffOnly((_me, key, body) => cloud.upload(str(key), str(body))));
 
   app.whenReady().then(() => {
     // 카메라·위치·알림 같은 권한은 모두 거부하고, 저장소가 자동 정리되지 않게 하는 영구 저장소(persistent-storage)와

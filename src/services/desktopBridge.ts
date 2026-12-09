@@ -99,6 +99,14 @@ export interface DesktopApi {
   checkForUpdate(): Promise<UpdateCheck>;
   /** 바뀐 부분만 내려받습니다. ready면 앱을 닫을 때 설치하고 다시 엽니다. */
   downloadUpdate(): Promise<{ ready?: true; error?: string }>;
+  /** 보고서 클라우드 연결 상태(관리자·재정담당). 토큰 비밀값은 오지 않습니다. */
+  cloudStatus(): Promise<CloudStatus | { error: string }>;
+  /** 클라우드 연결 정보 저장(관리자). clientSecret을 비우면 저장된 값을 그대로 씁니다. */
+  cloudSaveConfig(form: { endpoint: string; clientId: string; clientSecret: string }): Promise<{ ok: true } | { error: string }>;
+  /** [연결 확인](관리자): 서비스 토큰을 붙여 열람 웹사이트의 /api/health */
+  cloudHealth(): Promise<{ ok: true } | { error: string }>;
+  /** 주별·월별 보고서 JSON을 올립니다(관리자·재정담당). main이 이름·크기·모양을 다시 확인합니다. */
+  cloudUpload(key: string, body: string): Promise<{ ok: true; key: string } | { error: string }>;
   /** 내려받기 진행률(0~100) */
   onUpdateProgress(handler: (percent: number) => void): () => void;
   /** 복원 기록을 main의 오류 로그에 남깁니다. */
@@ -192,6 +200,12 @@ export interface AuthStatus {
   isDefaultAdmin?: boolean;
   /** 화면을 다시 불러와 잠김: PIN·비밀번호로 풀기 전에는 main이 데이터 열쇠를 주지 않음 */
   locked?: boolean;
+}
+
+export interface CloudStatus {
+  configured: boolean;
+  endpoint: string;
+  clientId: string;
 }
 
 export interface UpdateCheck {
