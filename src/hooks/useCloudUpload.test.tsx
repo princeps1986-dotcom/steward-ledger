@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Donation } from '../contexts/types';
 import { AppProviders } from '../contexts/AppProviders';
 import { setCurrentUser } from '../services/auth/currentUser';
+import { KEYS, transact } from '../services/storage/storageService';
 import type { DesktopApi } from '../services/desktopBridge';
 import { useCloudUpload } from './useCloudUpload';
 import type { ReportFilters } from './useReportFilters';
@@ -55,5 +56,28 @@ describe('useCloudUpload', () => {
     setCurrentUser({ email: 'v@b.c', role: 'viewer' });
     const viewer = renderHook(() => useCloudUpload(f), { wrapper: AppProviders });
     expect(viewer.result.current.visible).toBe(false);
+  });
+
+  it('동명이인은 PC 화면처럼 연락처 뒷4자리를 이름에 붙여 올린다(사용자 결정, 웹도 PC와 같아야 함)', async () => {
+    const cloudUpload = vi.fn(async (_key: string, _body: string) => ({ ok: true as const }));
+    window.desktop = { cloudUpload } as unknown as DesktopApi;
+    setCurrentUser({ email: 'a@b.c', role: 'admin' });
+    const member = (id: string, phoneLast4: string) => ({
+      id, name: '김철수', position: '', phoneLast4, isFamilyHead: true, familyGroupId: id, isActive: true, createdAt: 'c', updatedAt: 'c',
+    });
+    await transact(async () => ({ writes: [{ key: KEYS.members, value: [member('m1', '1234'), member('m2', '5678')] }], result: 0 }));
+    const twins = [
+      { id: 'x', date: '2026-12-07', memberId: 'm1', donorDisplayName: '김철수', offeringTypeId: 't1', amount: 1000, createdAt: 'c' },
+      { id: 'y', date: '2026-12-07', memberId: 'm2', donorDisplayName: '김철수', offeringTypeId: 't1', amount: 2000, createdAt: 'c' },
+    ] as Donation[];
+    const f = filters(twins);
+    const { result } = renderHook(() => useCloudUpload(f), { wrapper: AppProviders });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    // 성도 목록이 불러와진 뒤의 표로 올리도록 기다림
+    await waitFor(async () => {
+      await act(() => result.current.upload());
+      const body = JSON.parse(cloudUpload.mock.calls.at(-1)![1]) as { rows: { name: string }[] };
+      expect(body.rows.map((r) => r.name).sort()).toEqual(['김철수(1234)', '김철수(5678)']);
+    });
   });
 });
