@@ -23,7 +23,7 @@ afterEach(() => {
 
 describe('useCloudUpload', () => {
   it('올리면 "올림", 그 기간 금액이 바뀌면 "올린 뒤 바뀜"', async () => {
-    const cloudUpload = vi.fn(async () => ({ ok: true as const }));
+    const cloudUpload = vi.fn(async (_key: string, _body: string) => ({ ok: true as const }));
     window.desktop = { cloudUpload } as unknown as DesktopApi;
     setCurrentUser({ email: 'a@b.c', role: 'finance' });
     const first = filters(gift(10000));
@@ -41,6 +41,19 @@ describe('useCloudUpload', () => {
 
     rerender({ f: filters(gift(20000)) });
     await waitFor(() => expect(result.current.mark).toBe('changed'));
+
+    // 올린 기간의 헌금을 모두 지우면 0건 보고서로 덮어쓸 수 있음(웹에 지운 헌금이 남지 않게)
+    rerender({ f: filters([]) });
+    await waitFor(() => expect(result.current.mark).toBe('changed'));
+    expect(result.current.disabled).toBe(false);
+    await act(() => result.current.upload());
+    const sent = JSON.parse(cloudUpload.mock.calls.at(-1)![1] as string);
+    expect([sent.count, sent.total, sent.rows]).toEqual([0, 0, []]);
+    await waitFor(() => expect(result.current.mark).toBe('uploaded'));
+
+    // 한 번도 올리지 않은 빈 기간은 올릴 것이 없음
+    const empty = renderHook(() => useCloudUpload({ ...filters([]), personRange: { start: '2026-11-29', end: '2026-12-05' } } as ReportFilters), { wrapper: AppProviders });
+    expect(empty.result.current.disabled).toBe(true);
   });
 
   it('올리기가 실패하면 오류를 보이고 표시는 바꾸지 않음, 열람 역할에는 단추가 없음', async () => {

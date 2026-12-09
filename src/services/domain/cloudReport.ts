@@ -55,7 +55,7 @@ export function reportPayload(
 }
 
 /** 저장 위치 이름: weekly/2026-12-06_2026-12-12.json, monthly/2026-12.json (Worker·main이 같은 형식만 받음) */
-export const reportKey = (r: Pick<CloudReport, 'kind' | 'period'>): string =>
+export const reportKey = (r: { kind: CloudReportKind; period: { start: string; end: string } }): string =>
   r.kind === 'monthly' ? `monthly/${r.period.start.slice(0, 7)}.json` : `weekly/${r.period.start}_${r.period.end}.json`;
 
 /** "올린 뒤 바뀜" 판단용 지문: 만든 시각·앱 버전을 뺀 내용의 SHA-256 */

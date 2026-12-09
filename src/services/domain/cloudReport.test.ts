@@ -43,8 +43,8 @@ describe('클라우드 보고서 JSON(cloudReport)', () => {
   });
 
   it('저장 이름은 정해진 형식', () => {
-    expect(reportKey({ kind: 'weekly', period: { ...week, label: '' } })).toBe('weekly/2026-12-06_2026-12-12.json');
-    expect(reportKey({ kind: 'monthly', period: { start: '2026-12-01', end: '2026-12-31', label: '' } })).toBe('monthly/2026-12.json');
+    expect(reportKey({ kind: 'weekly', period: week })).toBe('weekly/2026-12-06_2026-12-12.json');
+    expect(reportKey({ kind: 'monthly', period: { start: '2026-12-01', end: '2026-12-31' } })).toBe('monthly/2026-12.json');
   });
 
   it('지문은 만든 시각만 다르면 같고, 헌금 한 건만 바뀌어도 다르다', async () => {

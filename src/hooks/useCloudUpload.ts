@@ -31,8 +31,10 @@ export function useCloudUpload(f: ReportFilters) {
     const range = f.personRange;
     if (!visible || !kind || !range) return null;
     const matrix = buildWeeklyMatrix(f.donations, types, range, orderKey, (id) => memberById.get(id)?.name);
-    return matrix.count > 0 ? reportPayload(kind, matrix, range, APP_VERSION, undefined, tagOf) : null;
-  }, [visible, kind, f.personRange, f.donations, types, orderKey, memberById, tagOf]);
+    // 헌금이 없는 기간은 올리지 않습니다. 다만 전에 올린 기간이 0건이 되면 0건 보고서로 덮어쓸 수 있게 둡니다(안 그러면 웹에 지운 헌금이 남음).
+    const uploadedBefore = !!settings.cloudUploads?.[reportKey({ kind, period: range })];
+    return matrix.count > 0 || uploadedBefore ? reportPayload(kind, matrix, range, APP_VERSION, undefined, tagOf) : null;
+  }, [visible, kind, f.personRange, f.donations, types, orderKey, memberById, tagOf, settings.cloudUploads]);
   const key = report ? reportKey(report) : null;
 
   const [digest, setDigest] = useState<string | null>(null);
