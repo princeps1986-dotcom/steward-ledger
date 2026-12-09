@@ -22,15 +22,28 @@ export interface CloudReport {
   appVersion: string;
 }
 
-/** 주별·월별 표(buildWeeklyMatrix 결과, 숨김 종류·비활성 성도를 거르지 않은 것)를 업로드 JSON으로 바꿉니다. */
-export function reportPayload(kind: CloudReportKind, matrix: Matrix, range: { start: string; end: string }, appVersion: string, now = new Date().toISOString()): CloudReport {
+/**
+ * 주별·월별 표(buildWeeklyMatrix 결과, 숨김 종류·비활성 성도를 거르지 않은 것)를 업로드 JSON으로 바꿉니다.
+ * tagOf: 동명이인 구분 표기(useNameTag, 줄 key = 성도 id). 웹은 이름 글자만 보이므로 "이름(1234)"처럼 이름에 붙여 PC 앱처럼 구분합니다.
+ */
+export function reportPayload(
+  kind: CloudReportKind,
+  matrix: Matrix,
+  range: { start: string; end: string },
+  appVersion: string,
+  now = new Date().toISOString(),
+  tagOf: (memberId: string) => string | null = () => null,
+): CloudReport {
   const label = kind === 'monthly' ? range.start.slice(0, 7) : `${withWeekday(range.start)} ~ ${withWeekday(range.end)}`;
   return {
     schema: 1,
     kind,
     period: { start: range.start, end: range.end, label },
     columns: matrix.columns.map((c) => ({ id: c.id, name: c.name })),
-    rows: matrix.rows.map((r) => ({ name: r.name, isAnonymous: r.isAnonymous, cells: [...r.cells], total: r.total })),
+    rows: matrix.rows.map((r) => {
+      const tag = r.isAnonymous ? null : tagOf(r.key);
+      return { name: tag ? `${r.name}(${tag})` : r.name, isAnonymous: r.isAnonymous, cells: [...r.cells], total: r.total };
+    }),
     columnTotals: [...matrix.columnTotals],
     total: matrix.total,
     count: matrix.count,

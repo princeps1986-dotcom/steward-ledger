@@ -17,6 +17,11 @@ const list = [
 const week = { start: '2026-12-06', end: '2026-12-12' };
 
 describe('클라우드 보고서 JSON(cloudReport)', () => {
+  it('동명이인은 PC 앱처럼 구분 표기를 이름에 붙이고, 무명 줄에는 붙이지 않는다', () => {
+    const r = reportPayload('weekly', buildWeeklyMatrix(list, types, week), week, '1.6.0', undefined, (id) => (id === 'm1' ? '1234' : null));
+    expect(r.rows.map((x) => x.name)).toEqual(['김철수', '홍길동(1234)', '무명#1 (일)']);
+  });
+
   it('화면 표와 같은 행·열·합계·인원을 담는다', () => {
     const m = buildWeeklyMatrix(list, types, week);
     const r = reportPayload('weekly', m, week, '1.6.0', '2026-12-14T00:00:00Z');

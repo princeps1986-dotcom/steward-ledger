@@ -7,7 +7,7 @@ import { allowed } from '../services/auth/access';
 import { reportDigest, reportKey, reportPayload, type CloudReport } from '../services/domain/cloudReport';
 import { desktop } from '../services/desktopBridge';
 import { buildWeeklyMatrix } from '../services/domain/weekly';
-import { useMemberOrderKey } from './useNameTag';
+import { useMemberOrderKey, useNameTag } from './useNameTag';
 import type { ReportFilters } from './useReportFilters';
 
 export type CloudMark = 'none' | 'uploaded' | 'changed';
@@ -20,6 +20,7 @@ export type CloudMark = 'none' | 'uploaded' | 'changed';
 export function useCloudUpload(f: ReportFilters) {
   const types = useOfferingTypes();
   const orderKey = useMemberOrderKey();
+  const tagOf = useNameTag();
   const memberById = useMemberById();
   const settings = useSettings();
   const { update } = useSettingsActions();
@@ -30,8 +31,8 @@ export function useCloudUpload(f: ReportFilters) {
     const range = f.personRange;
     if (!visible || !kind || !range) return null;
     const matrix = buildWeeklyMatrix(f.donations, types, range, orderKey, (id) => memberById.get(id)?.name);
-    return matrix.count > 0 ? reportPayload(kind, matrix, range, APP_VERSION) : null;
-  }, [visible, kind, f.personRange, f.donations, types, orderKey, memberById]);
+    return matrix.count > 0 ? reportPayload(kind, matrix, range, APP_VERSION, undefined, tagOf) : null;
+  }, [visible, kind, f.personRange, f.donations, types, orderKey, memberById, tagOf]);
   const key = report ? reportKey(report) : null;
 
   const [digest, setDigest] = useState<string | null>(null);
@@ -56,14 +57,20 @@ export function useCloudUpload(f: ReportFilters) {
     if (!api || !report || !key) return;
     setBusy(true);
     setMessage(null);
+    const done = `${report.period.label} ${kind === 'monthly' ? '월별' : '주별'} 보고서를 클라우드에 올렸습니다.`;
     try {
       const d = await reportDigest(report);
       const r = await api.cloudUpload(key, JSON.stringify(report));
       if ('error' in r) throw new Error(r.error);
-      const consentAt = settings.cloudConsentAt ?? new Date().toISOString();
-      await update((cur) => ({ cloudConsentAt: cur.cloudConsentAt ?? consentAt, cloudUploads: { ...cur.cloudUploads, [key]: d } }));
       setConfirmOpen(false);
-      setMessage({ kind: 'info', text: `${report.period.label} ${kind === 'monthly' ? '월별' : '주별'} 보고서를 클라우드에 올렸습니다.` });
+      // 올리기는 끝났으므로, 표시 저장이 실패해도 "올리지 못함"으로 알리지 않습니다(다시 올려도 덮어쓰기라 해는 없음).
+      const consentAt = settings.cloudConsentAt ?? new Date().toISOString();
+      try {
+        await update((cur) => ({ cloudConsentAt: cur.cloudConsentAt ?? consentAt, cloudUploads: { ...cur.cloudUploads, [key]: d } }));
+        setMessage({ kind: 'info', text: done });
+      } catch {
+        setMessage({ kind: 'info', text: `${done} 다만 이 PC에 "올림" 표시를 저장하지 못했습니다.` });
+      }
     } catch (err) {
       setConfirmOpen(false);
       setMessage({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
