@@ -41,7 +41,7 @@ function checkReport(key, body) {
 }
 
 function statusError(status) {
-  if (status === 401 || status === 403) return '클라우드 인증에 실패했습니다. [설정 정보]의 클라우드 연결 정보를 확인하세요.';
+  if (status === 401 || status === 403) return '클라우드 인증에 실패했습니다. [관리]의 클라우드 연결 정보를 확인하세요.';
   if (status === 413) return '보고서가 너무 큽니다.';
   return `업로드하지 못했습니다(코드 ${status}).`;
 }
@@ -106,7 +106,7 @@ function createCloudStore({ dir, seal, open, fetch, log = console }) {
     const bad = checkReport(key, body);
     if (bad) throw new Error(bad);
     const c = await load();
-    if (!c) throw new Error('클라우드 연결 정보가 없습니다. 관리자가 [설정 정보]에서 먼저 넣어야 합니다.');
+    if (!c) throw new Error('클라우드 연결 정보가 없습니다. 관리자가 [관리] 메뉴에서 먼저 넣어야 합니다.');
     const res = await request(c, `${c.endpoint}/api/reports/${key}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body });
     log.info('cloud upload', res.status);
     if (res.status !== 200 && res.status !== 201) throw new Error(statusError(res.status));

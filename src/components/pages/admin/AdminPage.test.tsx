@@ -39,6 +39,7 @@ function setDesktop({ me = 'me@b.c', rebuilt = { at: null as string | null }, ap
     usersResetPassword: vi.fn(ok),
     usersSetRole: vi.fn(ok),
     usersSetDisabled: vi.fn(ok),
+    cloudStatus: vi.fn(async () => ({ configured: true, endpoint: 'https://r.example.workers.dev', clientId: 'id.access' })),
     authRenewRecovery: vi.fn(async (pw: string) => (pw === 'Passw0rd!' ? { recoveryCode: 'K7QM-4RTX-9HWP-C2ND' } : { error: '비밀번호가 맞지 않습니다.' })),
   };
   window.desktop = api as unknown as DesktopApi;
@@ -160,9 +161,11 @@ describe('관리자 탭', () => {
     expect(api.usersAckRebuilt).toHaveBeenCalled();
   });
 
-  it('기간 헌금 삭제 영역이 있다', async () => {
+  it('보고서 클라우드 연결과 기간 헌금 삭제 영역이 있다', async () => {
     setDesktop();
     render(<AdminPage />);
     expect(await screen.findByText('기간 헌금 삭제')).toBeTruthy();
+    expect(screen.getByRole('region', { name: /보고서 클라우드 연결/ })).toBeTruthy();
+    expect(await screen.findByDisplayValue('https://r.example.workers.dev')).toBeTruthy();
   });
 });

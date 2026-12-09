@@ -1,16 +1,16 @@
 import { useCloudSettings } from '../../../hooks/useCloudSettings';
 import { Notice } from '../../shared/Notice';
 
-/** [설정 정보]의 보고서 클라우드 연결(관리자, PC앱). 상태와 동작은 useCloudSettings.ts */
+/** [관리]의 보고서 클라우드 연결(관리자, PC앱). 상태와 동작은 useCloudSettings.ts */
 export function CloudSection() {
   const c = useCloudSettings();
   if (!c.visible) return null;
   const saved = !!c.status?.configured;
   return (
     <section className="card space-y-3" aria-labelledby="cloud-title">
-      <h3 id="cloud-title" className="font-semibold">
+      <h2 id="cloud-title" className="text-base font-semibold">
         보고서 클라우드 연결 <span className="ml-1 text-xs font-normal text-gray-500">{saved ? '연결 정보 저장됨' : '아직 넣지 않음'}</span>
-      </h3>
+      </h2>
       <p className="text-sm text-gray-600">
         [보고서]의 [클라우드에 올리기]가 주별·월별 보고서를 올릴 열람 웹사이트입니다. 올리기를 누를 때만 인터넷에 접속합니다. 값은 열람 웹사이트를 만든 사람(Cloudflare 설정)에게 받으세요.
       </p>

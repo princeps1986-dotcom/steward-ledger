@@ -10,6 +10,7 @@ import { ConfirmFooter } from '../../shared/ConfirmFooter';
 import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
 import { PeriodDeleteSection } from '../settings/PeriodDeleteSection';
+import { CloudSection } from './CloudSection';
 
 type Ask = { kind: 'reset' | 'remove' | 'reject'; email: string } | null;
 const ASK_TEXT = {
@@ -22,7 +23,7 @@ const ASK_TEXT = {
   reject: { title: (e: string) => `${e}의 가입 신청을 거절할까요?`, body: '거절해도 같은 이메일로 다시 신청할 수 있습니다.', confirm: '거절' },
 };
 
-/** 관리자 전용 탭(PC앱): 가입 신청 승인, 계정·역할·비밀번호 초기화, 기본 관리자 복구 코드. 기록은 [계정 기록] 메뉴에 있습니다. */
+/** 관리자 전용 탭(PC앱): 가입 신청 승인, 계정·역할·비밀번호 초기화, 기본 관리자 복구 코드, 보고서 클라우드 연결, 기간 헌금 삭제. 기록은 [계정 기록] 메뉴에 있습니다. */
 export function AdminPage() {
   const a = useAdminPage();
   const [myNewRole, setMyNewRole] = useState<Role | null>(null); // 본인 역할을 낮추기 전 확인(바꾸면 [관리] 탭이 바로 사라짐)
@@ -205,6 +206,7 @@ export function AdminPage() {
         </p>
       </Modal>
 
+      <CloudSection />
       <PeriodDeleteSection />
     </div>
   );
