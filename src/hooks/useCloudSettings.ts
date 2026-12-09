@@ -4,7 +4,7 @@ import { desktop, type CloudStatus } from '../services/desktopBridge';
 
 type Msg = { kind: 'error' | 'info'; text: string } | null;
 
-/** [설정 정보]의 클라우드 연결(관리자, PC앱): 열람 웹사이트 주소와 서비스 토큰. 비밀값은 저장 뒤 "저장됨"만 보입니다. */
+/** [관리]의 클라우드 연결(관리자, PC앱): 열람 웹사이트 주소와 서비스 토큰. 비밀값은 저장 뒤 "저장됨"만 보입니다. */
 export function useCloudSettings() {
   const visible = !!desktop() && allowed('accounts:manage');
   const [status, setStatus] = useState<CloudStatus | null>(null);

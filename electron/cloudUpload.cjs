@@ -1,4 +1,4 @@
-// 보고서 클라우드 업로드(주별·월별 집계 표 → 열람 웹사이트의 Worker → R2). 사용자가 [클라우드에 올리기]를 누를 때만 인터넷에 접속합니다.
+// 보고서 클라우드 업로드(주별·월별 집계 표 → 열람 웹사이트의 Worker → R2). 사용자가 [클라우드에 저장]을 누를 때만 인터넷에 접속합니다.
 // 연결 정보(주소·서비스 토큰)는 DPAPI로 잠가 cloud-config.bin에 둡니다(평문 금지). 화면에는 토큰 값을 절대 돌려주지 않습니다.
 // Electron 없이 시험할 수 있도록 seal/open/fetch를 받아 씁니다(src/services/cloudUpload.test.ts).
 const fs = require('node:fs/promises');
@@ -41,7 +41,7 @@ function checkReport(key, body) {
 }
 
 function statusError(status) {
-  if (status === 401 || status === 403) return '클라우드 인증에 실패했습니다. [설정 정보]의 클라우드 연결 정보를 확인하세요.';
+  if (status === 401 || status === 403) return '클라우드 인증에 실패했습니다. [관리]의 클라우드 연결 정보를 확인하세요.';
   if (status === 413) return '보고서가 너무 큽니다.';
   return `업로드하지 못했습니다(코드 ${status}).`;
 }
@@ -106,7 +106,7 @@ function createCloudStore({ dir, seal, open, fetch, log = console }) {
     const bad = checkReport(key, body);
     if (bad) throw new Error(bad);
     const c = await load();
-    if (!c) throw new Error('클라우드 연결 정보가 없습니다. 관리자가 [설정 정보]에서 먼저 넣어야 합니다.');
+    if (!c) throw new Error('클라우드 연결 정보가 없습니다. 관리자가 [관리] 메뉴에서 먼저 넣어야 합니다.');
     const res = await request(c, `${c.endpoint}/api/reports/${key}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body });
     log.info('cloud upload', res.status);
     if (res.status !== 200 && res.status !== 201) throw new Error(statusError(res.status));
