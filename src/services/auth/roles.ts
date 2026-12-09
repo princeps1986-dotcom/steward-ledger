@@ -20,6 +20,7 @@ const ALLOWED = {
   'report:personal': STAFF, // 개인별/대표자별 탭
   'report:audit': STAFF, // 수정·삭제 이력 탭
   'report:print': ALL, // 인쇄·PDF(종합보고서 탭에만 있음)
+  'report:cloud': STAFF, // 주별·월별 보고서 클라우드 올리기(PC앱)
   'receipt:issue': STAFF, // 기부금영수증 발급(한 장·일괄)
   'backup:create': STAFF,
   'backup:restore': ADMIN,

@@ -112,6 +112,10 @@ export interface AppSettings {
   lockedYears: string[];
   /** 기부금영수증에 찍을 교회 정보(헌금 종류 화면에서 입력). 백업 파일에는 들어가지 않습니다 */
   churchInfo?: ChurchInfo;
+  /** 보고서 클라우드 업로드 첫 동의 시각(이 PC). 백업에 들어가지 않아 새 PC에서는 다시 묻습니다 */
+  cloudConsentAt?: string;
+  /** 올린 보고서의 내용 지문(저장 이름 → reportDigest). "올림"/"올린 뒤 바뀜" 표시용 */
+  cloudUploads?: Record<string, string>;
 }
 
 /** 기부금영수증의 기부금 단체·수령인 정보 */
@@ -176,5 +180,5 @@ export interface SaveBatch {
 
 export type DuplicateResolution = 'MERGE' | 'SEPARATE';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.6.0';
 export const SCHEMA_VERSION = 2;

@@ -62,6 +62,10 @@ contextBridge.exposeInMainWorld('desktop', {
   skipBackup: () => ipcRenderer.send('backup:skip'),
   logRestore: (entry) => ipcRenderer.send('restore:log', entry),
   checkForUpdate: () => ipcRenderer.invoke('update:check'),
+  cloudStatus: () => ipcRenderer.invoke('cloud:status'),
+  cloudSaveConfig: (form) => ipcRenderer.invoke('cloud:config-save', form),
+  cloudHealth: () => ipcRenderer.invoke('cloud:health'),
+  cloudUpload: (key, body) => ipcRenderer.invoke('cloud:upload', key, body),
   downloadUpdate: () => ipcRenderer.invoke('update:download'),
   onUpdateProgress: (handler) => {
     const listener = (_event, percent) => handler(percent);

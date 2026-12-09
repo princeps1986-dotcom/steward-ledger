@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useHasExportableData, useTypeToggleOptions } from '../../../hooks/useSummaryReport';
 import { useReportExport } from '../../../hooks/useReportExport';
+import { useCloudUpload } from '../../../hooks/useCloudUpload';
 import { useDebouncedValue, useReportFilters, type ReportTab } from '../../../hooks/useReportFilters';
 import { allowed } from '../../../services/auth/access';
 import type { Action } from '../../../services/auth/roles';
@@ -9,6 +10,7 @@ import type { PeriodType } from '../../../services/domain/dates';
 import { DatePicker } from '../../shared/DatePicker';
 import { Notice } from '../../shared/Notice';
 import { AuditTab } from './AuditTab';
+import { CloudUploadButton } from './CloudUploadButton';
 import { DonationImportModal } from './DonationImportModal';
 import { ListTab } from './ListTab';
 import { PersonalTab } from './PersonalTab';
@@ -44,6 +46,7 @@ export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void }
   // 비활성 성도 포함(종합 보고서의 성도 행 표 전용). 처음엔 포함이고, 보고서·탭이 바뀌면 다시 포함으로 돌아갑니다.
   const [includeInactive, setIncludeInactive] = useState(true);
   const ex = useReportExport(f);
+  const cloud = useCloudUpload(f);
   // 노출할 내역이 없으면(모든 종류를 숨겼거나 기간에 내역이 없음) 인쇄·PDF 저장을 막습니다.
   const hasData = useHasExportableData(f, hidden, includeInactive);
   const exportDisabled = f.pending || f.loadFailed || !hasData;
@@ -131,6 +134,7 @@ export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void }
             <button className="btn-accent" onClick={() => void ex.savePdf()} disabled={ex.busy || exportDisabled}>
               PDF 저장
             </button>
+            <CloudUploadButton c={cloud} />
             {/* 일별 헌금 내역 불러오기는 일별 보고서에서만 엽니다(보고 있는 날짜를 기본 날짜로 씀). 헌금을 입력할 수 있는 역할만 보입니다(열람자는 이 탭을 봐도 저장할 수 없음). */}
             {f.sel.periodType === 'DAY' && allowed('donation:write') ? (
               <button className="btn" onClick={() => setImportOpen(true)}>
@@ -142,6 +146,7 @@ export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void }
       </section>
       <div className="no-print">
         <Notice message={ex.message} actions={ex.fileActions} />
+        {tab === 'SUMMARY' ? <Notice message={cloud.message} /> : null}
       </div>
 
       {showPrintTitle ? <PrintHeader title={`${f.label} 헌금 결산 보고서`} /> : null}
