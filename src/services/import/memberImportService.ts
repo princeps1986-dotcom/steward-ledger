@@ -111,10 +111,25 @@ export function parsePastedTable(text: string): Record<string, string>[] {
   return table.slice(1).flatMap(({ line, cells }) => (cells[col] ? [{ 이름: cells[col], [LINE_KEY]: String(line) }] : []));
 }
 
-const pick = (rec: Record<string, string>, aliases: string[]): string => {
+/** 여러 제목 이름 중 처음 있는 칸의 값을 읽습니다. 명단·헌금 불러오기가 함께 씁니다. */
+export const pick = (rec: Record<string, string>, aliases: string[]): string => {
   for (const a of aliases) if (rec[a] !== undefined) return String(rec[a]).normalize('NFC').trim();
   return '';
 };
+
+/** 줄에 문제를 적는 도우미. 오류가 경고보다 앞서며, 오류가 된 줄은 경고로 내려가지 않습니다. 명단·헌금 불러오기가 함께 씁니다. */
+export function rowNotes(row: { status: string; messages: string[] }) {
+  return {
+    fail: (msg: string) => {
+      row.messages.push(msg);
+      row.status = 'ERROR';
+    },
+    warn: (msg: string) => {
+      row.messages.push(msg);
+      if (row.status === 'OK') row.status = 'WARN';
+    },
+  };
+}
 
 export function normalizeRows(raw: Record<string, string>[]): ImportRow[] {
   return raw.map((rec, i) => ({
@@ -136,17 +151,8 @@ function isSamePerson(m: { name: string; phoneLast4?: string }, r: ImportRow): b
 
 export function buildPreview(rows: ImportRow[], existing: Member[]): PreviewRow[] {
   const preview: PreviewRow[] = rows.map((r) => {
-    const messages: string[] = [];
-    let status: ImportStatus = 'OK';
-    const fail = (msg: string) => {
-      messages.push(msg);
-      status = 'ERROR';
-    };
-    const warn = (msg: string) => {
-      messages.push(msg);
-      if (status === 'OK') status = 'WARN';
-    };
-    const row: PreviewRow = { ...r, status, messages };
+    const row: PreviewRow = { ...r, status: 'OK', messages: [] };
+    const { fail, warn } = rowNotes(row);
     if (!r.name) fail('이름이 없습니다.');
     if (r.phoneLast4) {
       if (r.phoneLast4.length > 4) fail('연락처 뒷자리는 4자리입니다.');
@@ -156,7 +162,6 @@ export function buildPreview(rows: ImportRow[], existing: Member[]): PreviewRow[
       }
     }
     if (r.isHead && r.headName) warn('대표자로 지정되어 대표자이름은 무시됩니다.');
-    row.status = status;
     return row;
   });
 

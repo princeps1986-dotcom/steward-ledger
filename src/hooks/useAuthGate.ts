@@ -4,7 +4,8 @@ import { can } from '../services/auth/roles';
 import { prepareData, startOver, type PrepareOutcome } from '../services/auth/prepareData';
 import { desktop, type AuthError } from '../services/desktopBridge';
 import { setDataKey } from '../services/storage/cipher';
-import { messageOf, useLock } from './useLock';
+import { messageOf } from '../services/errorMessage';
+import { useLock } from './useLock';
 
 /**
  * checking = 로그인 상태 확인 중 · signedOut = 로그인 필요(이메일·비밀번호 화면, src/components/auth/LoginScreen.tsx)

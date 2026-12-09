@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { currentUser } from '../services/auth/currentUser';
 import type { Role } from '../services/auth/roles';
 import { desktop, type UserEntry } from '../services/desktopBridge';
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+import { messageOf } from '../services/errorMessage';
 
 /**
  * 관리자 탭: 가입 신청 승인·거절, 계정·역할 관리, 비밀번호 초기화, 기본 관리자의 복구 코드 새로 만들기.

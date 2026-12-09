@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { desktop, type AuthError } from '../../services/desktopBridge';
+import { messageOf } from '../../services/errorMessage';
 import { formatRecoveryCode, passwordOk } from '../../services/auth/password';
 import { AuthCard, FIELD, FieldError, LABEL, LINK_BUTTON, MAIN_BUTTON } from './AuthCard';
 import { PasswordField } from './PasswordField';
@@ -21,7 +22,6 @@ type Step =
   | { kind: 'recover'; email: string }
   | { kind: 'code'; email: string; code: string };
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const call = <T,>(p: Promise<T> | undefined): Promise<T | AuthError> => (p ?? Promise.resolve({ error: '이 PC 앱에서만 로그인할 수 있습니다.' } as AuthError)).catch((e: unknown) => ({ error: messageOf(e) }));
 
 /** 로그인·가입·비밀번호 만들기·복구 코드 화면(PC앱). login은 useAuthGate의 것(성공하면 앱을 엶). notice = 로그아웃된 사유 등 */

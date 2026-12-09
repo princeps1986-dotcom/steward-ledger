@@ -1,7 +1,7 @@
 import type { Donation, DonationDraft, Member, OfferingType } from '../../contexts/types';
 import { parseAmount } from '../domain/amount';
 import { isDateInRange, isValidDateString } from '../domain/dates';
-import { compact, LINE_KEY, splitPastedTable } from './memberImportService';
+import { compact, LINE_KEY, pick, rowNotes, splitPastedTable } from './memberImportService';
 
 /** 헌금 CSV 한 줄(긴 형식: 한 줄 = 헌금 1건). 값은 모두 문자열입니다. */
 export interface DonationImportRow {
@@ -51,11 +51,6 @@ export function donationTemplateCsv(): string {
   ];
   return '﻿' + rows.map((r) => r.join(',')).join('\r\n');
 }
-
-const pick = (rec: Record<string, string>, aliases: string[]): string => {
-  for (const a of aliases) if (rec[a] !== undefined) return String(rec[a]).normalize('NFC').trim();
-  return '';
-};
 
 /** 쉼표·공백·'원'과 맨 앞의 원화 기호를 뗍니다. 역슬래시는 CP949 CSV에서 ₩가 바뀌는 글자입니다. */
 const cleanAmount = (s: string) => s.replace(/[,\s원]/g, '').replace(/^[₩￦\\]/, '');
@@ -136,18 +131,8 @@ export function matchDonationRows(rows: DonationImportRow[], ctx: DonationMatchC
   const seen = new Set<string>();
 
   return rows.map((r, idx) => {
-    const messages: string[] = [];
-    // 'as'로 좁히지 않게 합니다(아래 fail/warn 클로저가 바꾸는 값이라 TS가 'OK'로 좁혀 버림)
-    let status = 'OK' as DonationImportStatus;
-    const fail = (msg: string) => {
-      messages.push(msg);
-      status = 'ERROR';
-    };
-    const warn = (msg: string) => {
-      messages.push(msg);
-      if (status === 'OK') status = 'WARN';
-    };
-    const row: MatchedDonationRow = { ...r, status, messages, large: false };
+    const row: MatchedDonationRow = { ...r, status: 'OK', messages: [], large: false };
+    const { fail, warn } = rowNotes(row);
 
     // 날짜
     const date = r.date || ctx.defaultDate || '';
@@ -186,7 +171,7 @@ export function matchDonationRows(rows: DonationImportRow[], ctx: DonationMatchC
     const amount = parsed.kind === 'ok' ? parsed.value : 0;
     if (parsed.kind !== 'ok') fail(`금액이 올바르지 않습니다: '${r.amountRaw}'${parsed.kind === 'invalid' ? ` (${parsed.reason})` : ''}`);
 
-    if (status !== 'ERROR' && member && type) {
+    if (row.status !== 'ERROR' && member && type) {
       const draft: DonationDraft = {
         date,
         memberId: member.id,
@@ -205,8 +190,8 @@ export function matchDonationRows(rows: DonationImportRow[], ctx: DonationMatchC
       // 반복된 줄은 저장된 기록이 있어도 '이미 저장'으로 덮지 않고 오류로 남깁니다.
       if (repeated) fail('파일 안에 같은 줄이 두 번 있습니다. 한 줄을 지우세요.');
       else if (found && found.amount === amount) {
-        status = 'SAVED';
-        messages.push('이미 같은 헌금이 저장되어 있어 건너뜁니다.');
+        row.status = 'SAVED';
+        row.messages.push('이미 같은 헌금이 저장되어 있어 건너뜁니다.');
       } else {
         if (found) warn(`같은 날짜·성도·종류의 기존 기록(${found.amount.toLocaleString('ko-KR')}원)이 있어 별도로 추가됩니다.`);
         if (amount > ctx.largeAmountThreshold) {
@@ -217,7 +202,6 @@ export function matchDonationRows(rows: DonationImportRow[], ctx: DonationMatchC
       row.draft = draft;
     }
 
-    row.status = status;
     return row;
   });
 }

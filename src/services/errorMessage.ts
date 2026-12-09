@@ -1,5 +1,8 @@
 import { StorageError } from './storage/storageErrors';
 
+/** 잡은 오류를 화면에 보일 문구로 바꿉니다(Error면 그 문구, 아니면 문자열로). */
+export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 /**
  * 처리되지 않은 오류를 사용자에게 보여 줄 한 줄 문구로 바꿉니다(무시할 오류는 null).
  * 저장소 오류(StorageError)는 이미 한글 안내이므로 그대로 쓰고, 그 밖의 오류는 일반 안내에 원인을 붙입니다.

@@ -1,10 +1,9 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { CurrentUser } from '../services/auth/currentUser';
 import type { DesktopApi } from '../services/desktopBridge';
+import { messageOf } from '../services/errorMessage';
 import type { AuthPhase } from './useAuthGate';
 import { useIdleLock } from './useIdleLock';
-
-export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 interface Deps {
   api: DesktopApi | undefined;

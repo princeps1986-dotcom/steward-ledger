@@ -2,14 +2,13 @@
 // 이 일이 끝나기 전에는 앱 화면과 저장소를 그리지 않습니다(AuthGate).
 import { backupLines, hasAnyData } from '../backup/backupService';
 import type { DesktopApi } from '../desktopBridge';
+import { messageOf } from '../errorMessage';
 import { can, type Role } from './roles';
 import { keyFromBase64, setDataKey } from '../storage/cipher';
 import { dataKeyOpensStorage, encryptAllPlaintext, encryptionPending, storageHasRows, wipeAllStorage } from '../storage/storageService';
 
 /** keyLost: 열쇠를 풀 수 없는데 저장소에 데이터가 있어 자동으로 새로 시작할 수 없음(사용자가 새로 시작을 고르거나 수동 백업 복원) */
 export type PrepareOutcome = { ok: true } | { ok: false; keyLost: boolean; error: string };
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const KEY_MISMATCH = '데이터 열쇠가 저장된 데이터와 맞지 않습니다(열쇠 파일이 지워졌거나 바뀌었습니다). 수동 백업 파일이 있으면 새로 시작한 뒤 복원하세요.';
 
