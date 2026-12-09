@@ -1,4 +1,4 @@
-// 보고서 클라우드 업로드(주별·월별 집계 표 → 열람 웹사이트의 Worker → R2). 사용자가 [클라우드에 올리기]를 누를 때만 인터넷에 접속합니다.
+// 보고서 클라우드 업로드(주별·월별 집계 표 → 열람 웹사이트의 Worker → R2). 사용자가 [클라우드에 저장]을 누를 때만 인터넷에 접속합니다.
 // 연결 정보(주소·서비스 토큰)는 DPAPI로 잠가 cloud-config.bin에 둡니다(평문 금지). 화면에는 토큰 값을 절대 돌려주지 않습니다.
 // Electron 없이 시험할 수 있도록 seal/open/fetch를 받아 씁니다(src/services/cloudUpload.test.ts).
 const fs = require('node:fs/promises');

@@ -12,7 +12,7 @@ export function CloudSection() {
         보고서 클라우드 연결 <span className="ml-1 text-xs font-normal text-gray-500">{saved ? '연결 정보 저장됨' : '아직 넣지 않음'}</span>
       </h2>
       <p className="text-sm text-gray-600">
-        [보고서]의 [클라우드에 올리기]가 주별·월별 보고서를 올릴 열람 웹사이트입니다. 올리기를 누를 때만 인터넷에 접속합니다. 값은 열람 웹사이트를 만든 사람(Cloudflare 설정)에게 받으세요.
+        [보고서]의 [클라우드에 저장]이 주별·월별 보고서를 올릴 열람 웹사이트입니다. 올리기를 누를 때만 인터넷에 접속합니다. 값은 열람 웹사이트를 만든 사람(Cloudflare 설정)에게 받으세요.
       </p>
       <label className="block">
         <span className="label">열람 웹사이트 주소</span>
