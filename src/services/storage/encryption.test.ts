@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { AuditLog, Donation, Member } from '../../contexts/types';
+import type { AuditLog, Donation, DonationAuditLog, Member, PeriodDeleteLog } from '../../contexts/types';
 import { setDataKey } from './cipher';
 import { db } from './db';
 import {
@@ -37,7 +37,7 @@ const don = (id: string, date: string, extra: Partial<Donation> = {}): Donation 
   ...extra,
 });
 const member = (id: string, name: string): Member => ({ id, name, position: '집사', isFamilyHead: true, isActive: true, createdAt: 'x', updatedAt: 'x' });
-const log = (id: string, target: Donation, over: Partial<AuditLog> = {}): AuditLog => ({
+const log = (id: string, target: Donation, over: Partial<DonationAuditLog> = {}): DonationAuditLog => ({
   id,
   targetId: target.id,
   action: 'UPDATE',
@@ -145,6 +145,17 @@ describe('건별 암호화 저장소', () => {
     expect(back.map((l) => l.id)).toEqual(['1', '2']);
     expect(back[0]).toEqual(log('1', a, { actor: 'fin@church.org' }));
     expect(back[1].actor).toBeUndefined();
+  });
+
+  it('기간 삭제 요약은 건수·금액·종류별 합계·사유가 암호화되고 범위만 평문이며, 읽으면 원래 값이 나온다', async () => {
+    await setDataKey(rawKey(1));
+    const p: PeriodDeleteLog = { id: 'p', action: 'PERIOD_DELETE', from: '2026-01', to: '2026-02', count: 3, amount: 123456, byType: [{ offeringTypeId: 't1', count: 3, amount: 123456 }], reason: '잘못 가져온 자료 정리', timestamp: 't', actor: 'fin@church.org' };
+    await transact(async () => ({ writes: [auditAppend('2026', [p])], result: null }));
+    const [raw] = await db.audits.toArray();
+    for (const k of ['count', 'amount', 'byType', 'reason', 'actor']) expect(raw).not.toHaveProperty(k);
+    expect(raw).toMatchObject({ action: 'PERIOD_DELETE', from: '2026-01', to: '2026-02' });
+    expect(bytesHave(raw.enc, '123456')).toBe(false);
+    expect((await getItem<AuditLog[]>('audit_logs_2026'))![0]).toEqual(p);
   });
 
   it('다른 행의 암호문을 옮겨 붙이면 풀리지 않는다', async () => {

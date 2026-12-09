@@ -135,7 +135,7 @@ describe('연도 잠금', () => {
 });
 
 describe('기간 헌금 삭제', () => {
-  it('관리자는 달 범위의 헌금을 모두 지우고 건마다 사유·작업자 이력을 남긴다(다른 달은 그대로)', async () => {
+  it('관리자는 달 범위의 헌금을 모두 지우고 그 해 이력에 요약 한 줄(범위·건수·금액·종류별 합계·사유·작업자)만 남긴다(다른 달은 그대로)', async () => {
     const { result } = setup();
     login('admin');
     let n = 0;
@@ -146,19 +146,32 @@ describe('기간 헌금 삭제', () => {
     expect(await readMonth('2025-01')).toHaveLength(0);
     expect(await readMonth('2025-02')).toHaveLength(0);
     expect(await readMonth('2026-01')).toHaveLength(1);
-    const logs = await audits('2025');
-    expect(logs).toHaveLength(3);
-    expect(logs.every((l) => l.action === 'DELETE' && l.reason === '정리 목적 삭제' && l.actor === 'me@b.c' && l.afterSnapshot === null)).toBe(true);
+    expect(await audits('2025')).toEqual([
+      expect.objectContaining({ action: 'PERIOD_DELETE', from: '2025-01', to: '2025-02', count: 3, amount: 3000, byType: [{ offeringTypeId: 't1', count: 3, amount: 3000 }], reason: '정리 목적 삭제', actor: 'me@b.c' }),
+    ]);
   });
 
-  it('중간 달에서 실패하면 어디까지 지웠는지 알려 준다(앞 달은 이미 지워짐)', async () => {
+  it('여러 해에 걸친 범위는 해마다 그 해 부분의 요약을 한 줄씩 남긴다', async () => {
     const { result } = setup();
     login('admin');
-    // 2025-02에 풀 수 없는 암호문 한 건을 넣어 그 달을 읽을 때 실패하게 합니다.
-    await db.donations.put({ ...don('x', '2025-02-03'), enc: 'bad' } as never);
-    await expect(result.current.d.deletePeriod('2025-01', '2025-02', '정리 목적 삭제')).rejects.toThrow('2025-01까지 1건을 지웠고 2025-02에서 멈췄습니다');
-    expect(await readMonth('2026-01')).toHaveLength(1);
-    expect((await audits('2025')).length).toBe(1);
+    await act(async () => {
+      expect(await result.current.d.deletePeriod('2025-02', '2026-01', '정리 목적 삭제')).toBe(3);
+    });
+    expect(await audits('2025')).toEqual([expect.objectContaining({ from: '2025-02', to: '2025-12', count: 2, amount: 2000 })]);
+    expect(await audits('2026')).toEqual([expect.objectContaining({ from: '2026-01', to: '2026-01', count: 1, amount: 1000 })]);
+    expect(await readMonth('2025-01')).toHaveLength(1);
+  });
+
+  it('중간 해에서 실패하면 어디까지 지웠는지 알려 주고, 실패한 해는 그대로 둔다(앞 해는 요약과 함께 이미 지워짐)', async () => {
+    const { result } = setup();
+    login('admin');
+    // 2026-01에 풀 수 없는 암호문 한 건을 넣어 그 해를 읽을 때 실패하게 합니다.
+    await db.donations.put({ ...don('x', '2026-01-03'), enc: 'bad' } as never);
+    await expect(result.current.d.deletePeriod('2025-01', '2026-01', '정리 목적 삭제')).rejects.toThrow('2025년까지 3건을 지웠고 2026년에서 멈췄습니다');
+    expect(await readMonth('2025-02')).toHaveLength(0);
+    expect(await audits('2025')).toHaveLength(1);
+    expect(await audits('2026')).toHaveLength(0);
+    expect((await db.donations.toArray()).filter((r) => r.date.startsWith('2026-')).length).toBe(2);
   });
 
   it('재정담당·열람자는 지울 수 없다', async () => {

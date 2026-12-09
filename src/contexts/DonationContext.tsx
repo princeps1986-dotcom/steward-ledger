@@ -8,6 +8,7 @@ import {
   applyRowOps,
   buildDonation,
   makeAudit,
+  makePeriodDeleteLog,
   mergeDonation,
   REASON_MERGE,
   REASON_UNDO,
@@ -30,6 +31,7 @@ import {
   readDay,
   readMonth,
   readRow,
+  monthWrite,
   rowWrite,
   transact,
   type RowOps,
@@ -509,8 +511,9 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
   }, [applyWrites]);
 
   /**
-   * 기간(달 범위, 양 끝 포함)의 헌금을 모두 지웁니다(관리자 전용). 달 단위 트랜잭션으로 지우고 건마다 이력(사유·작업자)을 남깁니다.
-   * 잠긴 연도가 범위에 있으면 아무것도 지우기 전에 거절합니다. 지운 건수를 돌려줍니다.
+   * 기간(달 범위, 양 끝 포함)의 헌금을 모두 지웁니다(관리자 전용). 해마다 트랜잭션 하나로 그 해의 달들을 지우고,
+   * 같은 트랜잭션에서 그 해 이력에 요약 한 줄(범위·건수·금액·종류별 합계·사유·작업자)을 남깁니다. 지운 헌금마다 이력을 남기면
+   * 한 해 이력이 백업 한 줄 한도를 넘을 수 있어서입니다. 잠긴 연도가 범위에 있으면 아무것도 지우기 전에 거절합니다. 지운 건수를 돌려줍니다.
    */
   const deletePeriod = useCallback(
     async (fromYm: string, toYm: string, reason: string): Promise<number> => {
@@ -522,24 +525,30 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
       const locked = (await getItem<Partial<AppSettings>>(KEYS.settings))?.lockedYears ?? [];
       const hit = yms.map((m) => m.slice(0, 4)).find((y) => locked.includes(y));
       if (hit) throw new Error(`${hit}년은 잠겨 있어 지울 수 없습니다. 먼저 잠금을 푸세요.`);
+      const byYear = new Map<string, string[]>();
+      for (const ym of yms) byYear.set(ym.slice(0, 4), [...(byYear.get(ym.slice(0, 4)) ?? []), ym]);
       let total = 0;
       let lastDone: string | null = null;
-      for (const ym of yms) {
+      for (const [year, months] of byYear) {
         try {
           const { writes, result } = await transact(async () => {
-            const rows = await readMonth(ym);
+            // 차례로 읽습니다: 트랜잭션 안에서 여러 달을 동시에 풀면(Dexie.waitFor 여럿) 멈추는 것을 실측에서 확인(2026-12-09, 3달×1.5만 건).
+            const parts: Donation[][] = [];
+            for (const ym of months) parts.push(await readMonth(ym));
+            const rows = parts.flat();
             if (rows.length === 0) return { writes: [], result: 0 };
-            const now = nowIso();
-            const logs = rows.map((r) => makeAudit('DELETE', r, null, reason, now));
-            return { writes: [rowWrite(ym, { puts: [], deletes: rows.map((r) => [r.date, r.id] as const) }), auditAppend(ym.slice(0, 4), logs)], result: rows.length };
+            // 달을 통째로 비웁니다(범위 삭제). 건마다 지우면 18만 건에 19초, 범위 삭제는 1초(실측 2026-12-09).
+            const w: Write[] = months.map((ym) => monthWrite(ym, []));
+            w.push(auditAppend(year, [makePeriodDeleteLog(months[0], months[months.length - 1], rows, reason)]));
+            return { writes: w, result: rows.length };
           });
           applyWrites(writes);
           total += result;
-          lastDone = ym;
+          lastDone = year;
         } catch (err) {
-          // 달마다 따로 저장하므로 앞 달은 이미 지워졌습니다(건마다 이력이 남음). 어디까지 지웠는지 알려 줍니다.
+          // 해마다 따로 저장하므로 앞 해는 이미 지워졌습니다(그 해 이력에 요약이 남음). 어디까지 지웠는지 알려 줍니다.
           if (lastDone === null) throw err;
-          throw new Error(`${lastDone}까지 ${total.toLocaleString('ko-KR')}건을 지웠고 ${ym}에서 멈췄습니다: ${(err as Error).message}`);
+          throw new Error(`${lastDone}년까지 ${total.toLocaleString('ko-KR')}건을 지웠고 ${year}년에서 멈췄습니다: ${(err as Error).message}`);
         }
       }
       return total;

@@ -62,7 +62,8 @@ const stripRow = ({ year: _y, seq: _s, ...log }: AuditRow): AuditLog => log;
 // 트랜잭션 안에서 부를 수 있도록 WebCrypto 대기는 Dexie.waitFor로 감쌉니다(그냥 기다리면 IndexedDB 트랜잭션이 먼저 끝남).
 const wait = <T>(p: Promise<T>): Promise<T> => Dexie.waitFor(p);
 type Secret = Pick<Donation, 'amount' | 'donorDisplayName' | 'memo'>;
-type AuditSecret = Pick<AuditLog, 'reason' | 'beforeSnapshot' | 'afterSnapshot' | 'actor'>;
+/** 이력에서 평문으로 두는 칸(색인·정렬·기간 판단용). 나머지(사유·작업자·변경 전후 내역·요약 합계)는 모두 잠급니다. */
+const AUDIT_OPEN = new Set(['id', 'targetId', 'action', 'timestamp', 'from', 'to', 'year', 'seq']);
 
 async function sealDonations(list: Donation[]): Promise<Donation[]> {
   if (!hasDataKey() || list.length === 0) return list;
@@ -86,14 +87,19 @@ async function sealAudits(rows: AuditRow[]): Promise<AuditRow[]> {
   if (!hasDataKey() || rows.length === 0) return rows;
   return wait(
     Promise.all(
-      rows.map(async ({ reason, beforeSnapshot, afterSnapshot, actor, ...open }) => ({ ...open, enc: await encryptJson({ reason, beforeSnapshot, afterSnapshot, actor } satisfies AuditSecret, `a:${open.id}`) }) as unknown as AuditRow),
+      rows.map(async (row) => {
+        const open: Record<string, unknown> = {};
+        const secret: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(row)) (AUDIT_OPEN.has(k) ? open : secret)[k] = v;
+        return { ...open, enc: await encryptJson(secret, `a:${row.id}`) } as unknown as AuditRow;
+      }),
     ),
   );
 }
 
 async function openAudits(rows: AuditRow[]): Promise<AuditRow[]> {
   if (!rows.some((r) => r.enc)) return rows;
-  return wait(Promise.all(rows.map(async ({ enc, ...open }) => (enc ? ({ ...open, ...(await decryptJson<AuditSecret>(enc, `a:${open.id}`)) } as AuditRow) : (open as AuditRow)))));
+  return wait(Promise.all(rows.map(async ({ enc, ...open }) => (enc ? ({ ...open, ...(await decryptJson<Partial<AuditLog>>(enc, `a:${open.id}`)) } as AuditRow) : (open as AuditRow)))));
 }
 
 /** 성도 목록은 kv에 통째로 한 값으로 들어 있어 { enc }로 감쌉니다(다른 kv 값은 설정·종류라 평문). */

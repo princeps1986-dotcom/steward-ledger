@@ -37,6 +37,14 @@ describe('auditLogsForPeriod', () => {
   it('returns nothing when no log matches', () => {
     expect(auditLogsForPeriod(logs, { ...november, year: '2024' })).toEqual([]);
   });
+  it('기간 삭제 요약은 지운 달 범위가 보고서 기간과 겹칠 때만 보인다', () => {
+    const sum = { id: 'p', action: 'PERIOD_DELETE', from: '2026-10', to: '2026-11', count: 1, amount: 1000, byType: [], reason: 'r', timestamp: 't' } as AuditLog;
+    expect(auditLogsForPeriod([sum], week)).toEqual([sum]);
+    expect(auditLogsForPeriod([sum], november)).toEqual([sum]);
+    expect(auditLogsForPeriod([sum], { ...november, months: [1, 2, 3] })).toEqual([]);
+    expect(auditLogsForPeriod([sum], { ...november, year: '2025' })).toEqual([]);
+    expect(auditLogsForPeriod([sum], { ...week, week: { start: '2026-12-01', end: '2026-12-07' } })).toEqual([]);
+  });
 });
 
 describe('formatPrintStamp', () => {

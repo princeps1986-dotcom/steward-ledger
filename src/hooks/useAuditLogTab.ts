@@ -21,6 +21,7 @@ export interface AuditDonationView {
 
 /**
  * 수정·삭제 이력 탭: 지금 보고 있는 보고서(연/분기/월/주)의 기간에 해당하는 내역의 이력만 보여 줍니다.
+ * 기간 삭제는 지운 범위·건수·금액·종류별 합계를 요약(summary) 한 줄로 보여 줍니다.
  * 이력의 변경 전·후 내역 중 하나라도 보고서 기간에 속하면 포함합니다(날짜를 다른 기간으로 옮긴 수정도 양쪽 보고서에서 보임).
  * 연도를 옮긴 수정은 새 연도의 이력 장부에 기록되므로 모든 연도의 이력을 불러와 날짜로 거릅니다.
  */
@@ -51,14 +52,17 @@ export function useAuditLogTab(f: ReportFilters) {
             memo: d.memo ?? null,
           }
         : null;
-    return auditLogsForPeriod(Object.values(audits).flat(), { isWeek: isRange, week, year, months }).map((l: AuditLog) => ({
-      id: l.id,
-      time: formatDateTime(l.timestamp),
-      actionLabel: l.action === 'UPDATE' ? '수정' : '삭제',
-      reason: l.reason,
-      actor: l.actor ?? '',
-      before: describe(l.beforeSnapshot),
-      after: describe(l.afterSnapshot),
-    }));
+    const count = (n: number) => `${n.toLocaleString('ko-KR')}건`;
+    const typeOf = (id: string) => typeById.get(id);
+    return auditLogsForPeriod(Object.values(audits).flat(), { isWeek: isRange, week, year, months }).map((l: AuditLog) => {
+      const common = { id: l.id, time: formatDateTime(l.timestamp), reason: l.reason, actor: l.actor ?? '' };
+      if (l.action !== 'PERIOD_DELETE')
+        return { ...common, actionLabel: l.action === 'UPDATE' ? '수정' : '삭제', before: describe(l.beforeSnapshot), after: describe(l.afterSnapshot), summary: null };
+      const parts = [...l.byType]
+        .sort((a, b) => (typeOf(a.offeringTypeId)?.sortOrder ?? Infinity) - (typeOf(b.offeringTypeId)?.sortOrder ?? Infinity))
+        .map((t) => `${typeOf(t.offeringTypeId)?.name ?? '(삭제된 종류)'} ${count(t.count)} ${formatWon(t.amount)}`);
+      const summary = `${l.from} ~ ${l.to} · ${count(l.count)} · ${formatWon(l.amount)}${parts.length ? ` (${parts.join(', ')})` : ''}`;
+      return { ...common, actionLabel: '기간 삭제', before: null, after: null, summary };
+    });
   }, [audits, typeById, tagOf, isRange, week, year, months]);
 }

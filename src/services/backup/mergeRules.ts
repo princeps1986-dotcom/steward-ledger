@@ -87,11 +87,15 @@ export function remapDonations(list: readonly Donation[], plan: MergePlan): Dona
 
 export function remapAudits(list: readonly AuditLog[], plan: MergePlan): AuditLog[] {
   if (plan.memberIdMap.size === 0 && plan.typeIdMap.size === 0) return list as AuditLog[];
-  return list.map((a) => ({
-    ...a,
-    beforeSnapshot: remapDonation(a.beforeSnapshot, plan),
-    afterSnapshot: a.afterSnapshot ? remapDonation(a.afterSnapshot, plan) : a.afterSnapshot,
-  }));
+  return list.map((a) =>
+    a.action === 'PERIOD_DELETE'
+      ? { ...a, byType: a.byType.map((t) => ({ ...t, offeringTypeId: plan.typeIdMap.get(t.offeringTypeId) ?? t.offeringTypeId })) }
+      : {
+          ...a,
+          beforeSnapshot: remapDonation(a.beforeSnapshot, plan),
+          afterSnapshot: a.afterSnapshot ? remapDonation(a.afterSnapshot, plan) : a.afterSnapshot,
+        },
+  );
 }
 
 /** 복원할 때 현재 성도·헌금 종류를 백업 내용으로 덮어쓸지(기본: 덮어쓰지 않고 백업에만 있는 항목만 추가) */

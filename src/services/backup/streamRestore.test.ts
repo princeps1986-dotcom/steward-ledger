@@ -109,6 +109,21 @@ describe('restoreFromFile', () => {
     expect(await getItem<AuditLog[]>(auditKey('2024'))).toEqual([log]);
   });
 
+  it('기간 삭제 요약 이력은 백업·복원 뒤에도 그대로 남고, 형식이 틀린 요약은 거절한다', async () => {
+    const sum: AuditLog = { id: 'p1', action: 'PERIOD_DELETE', from: '2024-01', to: '2024-03', count: 2, amount: 3000, byType: [{ offeringTypeId: 't1', count: 2, amount: 3000 }], reason: '잘못 가져온 자료 정리', timestamp: '2024-04-01T09:00:00.000Z' };
+    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: [sum] }], result: 0 }));
+    const file = await makeBackup();
+    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: null }], result: 0 }));
+    const scan = await scanBackupFile(file);
+    if (!scan.ok) throw new Error(scan.error);
+    await restoreFromFile(file, scan, yearRowsOf(scan).map((r) => r.year), undefined, true);
+    expect(await getItem<AuditLog[]>(auditKey('2024'))).toEqual([sum]);
+    // 해를 넘는 범위는 형식 오류(요약은 해마다 따로 남김)
+    const text = await file.text();
+    const bad = new File([text.replace('"to":"2024-03"', '"to":"2025-01"')], 'bad.json');
+    expect(await scanBackupFile(bad)).toMatchObject({ ok: false });
+  });
+
   it('does not parse months of years that were not chosen, and reports added members/types', async () => {
     const file = await makeBackup();
     const scan = await scanBackupFile(file);

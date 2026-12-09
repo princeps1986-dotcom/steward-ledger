@@ -117,7 +117,7 @@ export async function* readFileLines(file: ReadableBackup): AsyncGenerator<strin
 }
 
 /**
- * 줄 단위 형식(v3) 백업인지: 앞부분만 읽어 확인합니다. 예전 형식은 파일 전체가 한 줄이라, 첫 줄을 읽으면 파일을 통째로 읽게 됩니다.
+ * 줄 단위 형식(v3 이상) 백업인지: 앞부분만 읽어 확인합니다. 예전 형식은 파일 전체가 한 줄이라, 첫 줄을 읽으면 파일을 통째로 읽게 됩니다.
  */
 export async function isNdjsonFile(file: ReadableBackup): Promise<boolean> {
   let stream: ReadableStream<Uint8Array> = file.stream() as ReadableStream<Uint8Array>;

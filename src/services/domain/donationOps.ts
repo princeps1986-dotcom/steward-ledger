@@ -1,4 +1,4 @@
-import type { AuditLog, Donation, DonationDraft } from '../../contexts/types';
+import type { Donation, DonationAuditLog, DonationDraft, PeriodDeleteLog } from '../../contexts/types';
 import { currentUser } from '../auth/currentUser';
 import { newId, nowIso } from './ids';
 
@@ -51,17 +51,38 @@ export function mergeDonation(existing: Donation, draft: DonationDraft): Donatio
   return merged;
 }
 
+/** 이력에 공통으로 넣는 사유(필수)와 작업자(로그인이 없는 브라우저 모드에서는 기록하지 않음) */
+function auditBase(reason: string): { reason: string; actor?: string } {
+  const r = reason.trim();
+  if (!r) throw new Error('감사 로그 사유는 필수입니다.');
+  const actor = currentUser()?.email;
+  return { reason: r, ...(actor ? { actor } : {}) };
+}
+
 export function makeAudit(
-  action: AuditLog['action'],
+  action: DonationAuditLog['action'],
   before: Donation,
   after: Donation | null,
   reason: string,
   now = nowIso(),
-): AuditLog {
-  const r = reason.trim();
-  if (!r) throw new Error('감사 로그 사유는 필수입니다.');
-  const actor = currentUser()?.email; // 로그인이 없는 브라우저 모드에서는 기록하지 않습니다.
-  return { id: newId(), targetId: before.id, action, beforeSnapshot: before, afterSnapshot: after, reason: r, timestamp: now, ...(actor ? { actor } : {}) };
+): DonationAuditLog {
+  const { reason: r, ...rest } = auditBase(reason);
+  return { id: newId(), targetId: before.id, action, beforeSnapshot: before, afterSnapshot: after, reason: r, timestamp: now, ...rest };
+}
+
+/** 기간 삭제의 요약 이력 한 줄: 지운 헌금(rows, 같은 해)의 건수·금액과 헌금 종류별 합계(처음 나온 순서) */
+export function makePeriodDeleteLog(from: string, to: string, rows: readonly Donation[], reason: string, now = nowIso()): PeriodDeleteLog {
+  const { reason: r, ...rest } = auditBase(reason);
+  const byType = new Map<string, { offeringTypeId: string; count: number; amount: number }>();
+  let amount = 0;
+  for (const d of rows) {
+    amount += d.amount;
+    const t = byType.get(d.offeringTypeId) ?? { offeringTypeId: d.offeringTypeId, count: 0, amount: 0 };
+    t.count++;
+    t.amount += d.amount;
+    byType.set(d.offeringTypeId, t);
+  }
+  return { id: newId(), action: 'PERIOD_DELETE', from, to, count: rows.length, amount, byType: [...byType.values()], reason: r, timestamp: now, ...rest };
 }
 
 export const REASON_MERGE = '동일 내역 복수 헌금 합산';

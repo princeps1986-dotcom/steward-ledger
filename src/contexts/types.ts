@@ -39,8 +39,8 @@ export interface Donation {
   createdAt: string;
 }
 
-/** 수정/삭제 감사 로그 (연도별 샤딩: audit_logs_{YYYY}) */
-export interface AuditLog {
+/** 건별 수정/삭제 감사 로그 */
+export interface DonationAuditLog {
   id: string;
   targetId: string;
   action: 'UPDATE' | 'DELETE';
@@ -52,6 +52,28 @@ export interface AuditLog {
   /** 고친 사람(로그인 이메일). 로그인이 없는 브라우저 모드와 이전 이력에는 없습니다. */
   actor?: string;
 }
+
+/**
+ * 기간 헌금 삭제의 요약 이력: 지운 헌금마다가 아니라 한 번 지울 때 한 줄(여러 해에 걸치면 해마다 한 줄)만 남깁니다.
+ * 한 해 이력이 백업 한 줄 한도(64MB)를 넘지 않게 하려는 것입니다. 지운 헌금 하나하나의 내용은 남지 않습니다.
+ */
+export interface PeriodDeleteLog {
+  id: string;
+  action: 'PERIOD_DELETE';
+  /** 이 해에서 지운 범위(YYYY-MM, 양 끝 포함, 같은 해) */
+  from: string;
+  to: string;
+  count: number;
+  amount: number;
+  /** 헌금 종류별 건수·금액 */
+  byType: { offeringTypeId: string; count: number; amount: number }[];
+  reason: string;
+  timestamp: string;
+  actor?: string;
+}
+
+/** 감사 로그 (연도별 샤딩: audit_logs_{YYYY}) */
+export type AuditLog = DonationAuditLog | PeriodDeleteLog;
 
 /** 버전 호환 JSON 백업 컨테이너 */
 export interface BackupEnvelope {

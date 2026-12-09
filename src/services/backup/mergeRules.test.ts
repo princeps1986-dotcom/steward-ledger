@@ -80,7 +80,12 @@ describe('remap', () => {
 
   it('수정/삭제 이력의 이전·이후 스냅샷도 바꾼다', () => {
     const a: AuditLog = { id: 'a', targetId: '1', action: 'UPDATE', beforeSnapshot: d('1', '2025-01-05', 'b1', 'bt1'), afterSnapshot: null, reason: 'r', timestamp: '' };
-    expect(remapAudits([a], plan)[0].beforeSnapshot).toMatchObject({ memberId: 'c1', offeringTypeId: 'ct1' });
+    expect(remapAudits([a], plan)[0]).toMatchObject({ beforeSnapshot: { memberId: 'c1', offeringTypeId: 'ct1' } });
+  });
+
+  it('기간 삭제 요약의 종류별 합계도 이 PC의 종류 id로 바꾼다', () => {
+    const a: AuditLog = { id: 'p', action: 'PERIOD_DELETE', from: '2025-01', to: '2025-02', count: 2, amount: 3000, byType: [{ offeringTypeId: 'bt1', count: 2, amount: 3000 }], reason: 'r', timestamp: '' };
+    expect(remapAudits([a], plan)[0]).toMatchObject({ byType: [{ offeringTypeId: 'ct1', count: 2, amount: 3000 }] });
   });
 
   it('대응이 없으면 같은 배열을 그대로 돌려준다', () => {

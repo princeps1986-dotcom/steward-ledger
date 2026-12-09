@@ -135,12 +135,20 @@ interface Donation {          // 헌금 1건 (종류별 1건)
   memo?: string; createdAt: string;
 }
 
-interface AuditLog {          // 수정·삭제 이력
+type AuditLog = DonationAuditLog | PeriodDeleteLog;   // 수정·삭제 이력
+interface DonationAuditLog {  // 건별 수정·삭제
   id: string; targetId: string;
   action: 'UPDATE' | 'DELETE';
   beforeSnapshot: Donation; afterSnapshot: Donation | null;
   reason: string;             // 필수(합산·저장 취소는 자동 기입)
-  timestamp: string;
+  timestamp: string; actor?: string;
+}
+interface PeriodDeleteLog {   // 기간 삭제 요약(한 번에 해마다 한 줄, 지운 헌금 하나하나는 남기지 않음)
+  id: string; action: 'PERIOD_DELETE';
+  from: string; to: string;   // YYYY-MM, 같은 해
+  count: number; amount: number;
+  byType: { offeringTypeId: string; count: number; amount: number }[];
+  reason: string; timestamp: string; actor?: string;
 }
 
 interface BackupEnvelope {    // 백업 파일
@@ -156,7 +164,7 @@ interface BackupEnvelope {    // 백업 파일
 
 * 한 번의 저장(봉투)은 종류마다 독립된 `Donation`을 만듭니다(묶음 ID 없음). 같은 날짜·성도·종류의 중복 감지도 기록 단위입니다.
 * 합산 묶음은 별도 엔티티 없이 대표자의 `Member.id`를 그룹 ID로 씁니다. 대표자 변경은 `isFamilyHead`만 옮기고, 분가·이동해도 과거 기록은 스냅샷 덕분에 영향이 없습니다.
-* **백업 형식:** 지금 만드는 파일은 줄 단위 v3(§10, `NDJSON_VERSION` 3)입니다. 위 봉투 형식(`schemaVersion` 2, 연도별 `donationsByYear`)은 예전 파일이며, 복원할 때 자동으로 읽습니다.
+* **백업 형식:** 지금 만드는 파일은 줄 단위 v4(§10, `NDJSON_VERSION` 4. v4는 v3에 기간 삭제 요약 이력이 더해진 것이고 v3 파일도 그대로 읽음)입니다. 위 봉투 형식(`schemaVersion` 2, 연도별 `donationsByYear`)은 예전 파일이며, 복원할 때 자동으로 읽습니다.
 
 ## 6. 저장소 설계
 
@@ -265,7 +273,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 ### 8.4 수정·삭제 이력 범위
 (헌금 수정창 `useDonationEditor`는 날짜·종류·금액·메모만 바꾸며 `memberId`·`donorDisplayName`·묶음 스냅샷은 원본을 그대로 유지합니다. 날짜 칸은 다른 날짜 칸처럼 달력으로만 선택하고, 성도·표기명은 읽기 전용 칸(`donorLabel`)으로만 보여 줍니다. 종류 선택 목록(`typeOptions`)은 활성 종류만이며, 현재 종류가 비활성이면 `disabled` 옵션으로만 함께 보여 줍니다.)
 
-`auditLogsForPeriod`가 변경 전·후 날짜 중 하나라도 기간에 속하면 포함합니다(연도를 옮긴 수정은 두 보고서 모두에 나옴). 이력은 새 연도의 장부에 기록되므로 모든 연도의 이력을 불러온 뒤 거릅니다.
+`auditLogsForPeriod`가 변경 전·후 날짜 중 하나라도 기간에 속하면 포함합니다(기간 삭제 요약은 지운 달 범위가 기간과 겹치면 포함하고, 변경 전·후 칸 대신 요약 글을 보입니다)(연도를 옮긴 수정은 두 보고서 모두에 나옴). 이력은 새 연도의 장부에 기록되므로 모든 연도의 이력을 불러온 뒤 거릅니다.
 
 ### 8.5 동명이인 표기
 표기명 옆의 작은 괄호 표기는 `useNameTag(withPosition)`가 만듭니다.
@@ -294,7 +302,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | 복원 | `streamRestore.restoreFromFile(file, scan, years, overwrite?, full?)` | 줄 단위 백업을 달마다 저장. 예전 한 덩어리 JSON도 검사 후 `payloadBackup`으로 줄 단위처럼 감싸 같은 함수로 복원(복원 규칙은 한 곳) |
 | 전체 교체 | `replaceAllData(payload)` | 시연 데이터·초기화용(단일 트랜잭션, 큰 데이터에는 한도 있음) |
 | 초기화 | `resetAllData()` | 빈 성도·내역·이력 + 새 id의 기본 헌금 종류로 교체(설정 유지) |
-| 자동 백업 | `autoBackupService` | 종료 시 변경이 있으면 전체 백업을 **줄 단위 JSON(v3, `ndjson`)**으로 만들어 저장, 최근 10개와 최근 6개월의 달마다 마지막 것 보관(`backupsToPrune`). 렌더러가 `backupLines()`로 한 달치씩 만들어 `backupWrite`로 보내면 main이 SHA-256을 이어 계산하며 gzip한 뒤 암호화해(`backup_….slbk`) 바로 쓰고 마지막 줄에 해시를 붙임(메모리가 데이터 크기와 무관). 복원은 `streamRestore`의 `readFileLines`가 `.gz`를 `DecompressionStream`으로 풀어 한 줄씩 읽고 `scanBackupFile`이 끝 줄 해시를 확인(데스크톱 `.slbk`는 main이 복호화하며 이미 확인). 웹 브라우저의 직접 백업은 `createBackupBlob`이 달마다 만든 줄을 Blob으로 이어 붙이고 끝 줄에 해시를 붙인 줄 단위 파일로 내려받음 |
+| 자동 백업 | `autoBackupService` | 종료 시 변경이 있으면 전체 백업을 **줄 단위 JSON(v4, `ndjson`)**으로 만들어 저장, 최근 10개와 최근 6개월의 달마다 마지막 것 보관(`backupsToPrune`). 렌더러가 `backupLines()`로 한 달치씩 만들어 `backupWrite`로 보내면 main이 SHA-256을 이어 계산하며 gzip한 뒤 암호화해(`backup_….slbk`) 바로 쓰고 마지막 줄에 해시를 붙임(메모리가 데이터 크기와 무관). 복원은 `streamRestore`의 `readFileLines`가 `.gz`를 `DecompressionStream`으로 풀어 한 줄씩 읽고 `scanBackupFile`이 끝 줄 해시를 확인(데스크톱 `.slbk`는 main이 복호화하며 이미 확인). 웹 브라우저의 직접 백업은 `createBackupBlob`이 달마다 만든 줄을 Blob으로 이어 붙이고 끝 줄에 해시를 붙인 줄 단위 파일로 내려받음 |
 
 ### 10.1 연도 복원(YEARS)과 다른 PC 백업 병합
 한 트랜잭션에서 ① 선택 연도의 기존 월 키·이력 키를 지우고 ② 백업 내용을 월별로 쓰고 ③ 성도·종류를 **현재 데이터와 대응**시킵니다. 대응 규칙(`mergeRules.planMerge`)은 다음과 같습니다.
@@ -325,7 +333,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 * **백업 세션 번호:** 주기·종료·직접 백업이 겹쳐도 줄이 섞이지 않도록 `backupBegin`이 세션 번호를 돌려주고 write·end가 그 번호를 요구합니다(새 백업이 시작되면 이전 세션은 취소). 종료 때 주기 백업이 진행 중이면 종료 백업은 '변경 없음'으로 건너뛰지 않습니다.
 * **전역 오류 안내:** 처리되지 않은 오류·Promise 거부는 `GlobalErrorBanner`가 화면 위쪽에 보여 줍니다(저장소 오류는 `StorageError` 한글 문구 그대로).
 * **직접 백업:** 데스크톱 앱에서는 같은 스트리밍 세션(`backupBegin` kind `manual`)으로 줄 단위 `.slbk`에 씁니다(사용자 암호로 잠금). 큰 데이터를 한 문자열로 만들 때의 한도(약 512MB)와 메모리 2~3배 사용을 피합니다. 브라우저·데모는 기존 JSON 내려받기입니다.
-* **백업 암호화(.slbk, `electron/backupCrypto.cjs`):** 데스크톱 앱의 백업은 줄 단위 v3 내용을 gzip한 바이트를 1MB 조각마다 AES-256-GCM으로 암호화합니다. 머리말 `SLBK`+버전+방식, 조각은 길이·마지막 표시·IV·암호문+태그이고, 인증 데이터에 머리말·조각 번호·마지막 표시를 넣어 바꿔치기·순서 바꾸기·잘라내기를 막습니다(끝 줄 SHA-256 검사는 그대로).
+* **백업 암호화(.slbk, `electron/backupCrypto.cjs`):** 데스크톱 앱의 백업은 줄 단위 v4 내용을 gzip한 바이트를 1MB 조각마다 AES-256-GCM으로 암호화합니다. 머리말 `SLBK`+버전+방식, 조각은 길이·마지막 표시·IV·암호문+태그이고, 인증 데이터에 머리말·조각 번호·마지막 표시를 넣어 바꿔치기·순서 바꾸기·잘라내기를 막습니다(끝 줄 SHA-256 검사는 그대로).
   * **자동 백업 = PC 키:** main이 처음 쓸 때 32바이트 무작위 키를 만들어 `safeStorage`(Windows DPAPI)로 잠근 뒤 `userData\backup-key.bin`에 둡니다(임시 파일에 쓴 뒤 이름을 바꿔, 쓰다가 끊겨도 기존 키 파일이 깨지지 않음). 머리말에 키 식별값(키 SHA-256 앞 8바이트)을 넣어, 다른 PC·Windows 재설치 전의 파일이면 손상이 아니라 '다른 PC' 안내를 합니다. 키 파일을 풀 수 없으면 `.old`로 남기고 새 키를 만듭니다. 자동 백업을 열 때 지금 키의 식별값과 다르면 `.old` 키들을 차례로 풀어 맞는 키를 씁니다(잠깐의 오류로 새 키가 생겨도 예전 자동 백업을 열 수 있음). 설치 파일·저장소에는 키가 없습니다.
   * **직접 백업 = 사용자 암호:** PBKDF2-SHA256 60만 회(파일마다 salt)로 키를 만들며 앱은 암호를 저장하지 않습니다. 다른 PC에서도 암호로 복원됩니다.
   * **복원:** 화면은 키를 모릅니다. `backup:inspect-file`로 종류(일반·PC 키·암호)를 확인하고, `backup:verify-file`(암호 포함)로 main이 풀어서 체크섬을 확인한 뒤, `backup:open-reader`/`read`/`close-reader`로 main이 풀어 준 평문 조각을 `decryptedBackup` 래퍼(`ReadableBackup`)로 읽어 기존 `scanBackupFile`·`restoreFromFile`을 그대로 씁니다. 예전 `.json`·`.json.gz`도 그대로 복원됩니다. 웹 버전은 암호화하지 않습니다.
@@ -421,7 +429,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 16. 테스트
 
-`npm test` (Vitest, 80개 파일, 644건 — 2026-12-09 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
+`npm test` (Vitest, 80개 파일, 649건 — 2026-12-09 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
 
 | 영역 | 파일 | 검증 |
 | :--- | :--- | :--- |
@@ -438,6 +446,8 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 **자동으로 확인하지 못하는 것:** 실제 프린터 출력, 설치본(NSIS) 설치·제거 흐름. 이 부분은 직접 확인해야 합니다.
 
 ## 17. 알려진 한계
+
+* **기간 헌금 삭제는 요약 이력만 남깁니다(v4).** 지운 헌금 하나하나는 앱 안에서 다시 볼 수 없고, 지우기 전 직접 백업으로만 되살립니다. 해마다 트랜잭션 하나로 지우며, 실측(Chromium, 암호화, 한 해 18만 건) 약 4.6초(읽어서 합계 내기 3.8초 + 달 범위 삭제 1초. 건마다 `bulkDelete`로 지우면 지우기만 19초). 트랜잭션 안에서 여러 달을 `Promise.all`로 동시에 풀면 멈추므로 달은 차례로 읽습니다.
 
 * 날짜 형식이 깨진 옛 데이터는 월별 이전에서 제외될 수 있다.
 * 메모리에서 내려간 연도의 내역은 “최근 입력” 줄에서 저장 당시 내용(읽기 전용)으로 표시된다.

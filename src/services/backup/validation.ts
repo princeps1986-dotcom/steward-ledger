@@ -1,4 +1,4 @@
-import type { AuditLog, BackupEnvelope, BackupPayload, Donation, Member, OfferingType } from '../../contexts/types';
+import type { AuditLog, BackupEnvelope, BackupPayload, Donation, DonationAuditLog, Member, OfferingType, PeriodDeleteLog } from '../../contexts/types';
 import { APP_VERSION, SCHEMA_VERSION } from '../../contexts/types';
 import { isValidDateString } from '../domain/dates';
 import { stripBirthDate } from '../domain/memberRules';
@@ -8,9 +8,9 @@ export async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** 자동 백업(줄 단위 JSON, v3)의 머리글에 들어가는 형식 번호 */
-export const NDJSON_VERSION = 3;
-export const NDJSON_PREFIX = `{"ndjson":${NDJSON_VERSION}`;
+/** 자동 백업(줄 단위 JSON)의 머리글에 들어가는 형식 번호 */
+export const NDJSON_VERSION = 4; // 4: 기간 삭제 요약 이력(PERIOD_DELETE)
+export const NDJSON_PREFIX = '{"ndjson":'; // v3·v4 모두 줄 단위 형식(번호는 머리줄을 읽어 따로 검사)
 
 /** payload의 JSON 직렬화 문자열에 대한 SHA-256 */
 export const computeChecksum = (payload: unknown): Promise<string> => sha256Hex(JSON.stringify(payload));
@@ -41,8 +41,31 @@ export function isDonation(v: unknown): v is Donation {
     (v.amount as number) > 0 // 입력·수정 화면(parseAmount)과 같은 규칙: 0원·음수는 없음
   );
 }
+function isDonationAuditLike(v: unknown): v is DonationAuditLog {
+  return isObj(v) && v.action !== 'PERIOD_DELETE' && isStr(v.id) && isStr(v.targetId) && isDonation(v.beforeSnapshot);
+}
+const isCount = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+const YM_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+/** 기간 삭제 요약: 같은 해 안의 달 범위와 0 이상 정수 합계(종류별 합계 포함) */
+function isPeriodDeleteLike(v: unknown): v is PeriodDeleteLog {
+  return (
+    isObj(v) &&
+    v.action === 'PERIOD_DELETE' &&
+    isStr(v.id) &&
+    isStr(v.from) &&
+    isStr(v.to) &&
+    YM_RE.test(v.from) &&
+    YM_RE.test(v.to) &&
+    v.from.slice(0, 4) === v.to.slice(0, 4) &&
+    v.from <= v.to &&
+    isCount(v.count) &&
+    isCount(v.amount) &&
+    Array.isArray(v.byType) &&
+    v.byType.every((t) => isObj(t) && isStr(t.offeringTypeId) && isCount(t.count) && isCount(t.amount))
+  );
+}
 export function isAuditLike(v: unknown): v is AuditLog {
-  return isObj(v) && isStr(v.id) && isStr(v.targetId) && isDonation(v.beforeSnapshot);
+  return isDonationAuditLike(v) || isPeriodDeleteLike(v);
 }
 
 /** 연도 샤드 키와 각 레코드의 날짜 연도가 일치하는지까지 확인합니다. */
@@ -87,8 +110,8 @@ function migrateV1(p: Record<string, unknown>): BackupPayload | string {
     });
   }
   const auditLogsByYear: Record<string, AuditLog[]> = {};
-  const logs = Array.isArray(p.auditLogs) ? p.auditLogs.filter(isAuditLike) : [];
-  for (const l of fillReason(logs)) {
+  const logs = Array.isArray(p.auditLogs) ? p.auditLogs.filter(isDonationAuditLike) : []; // v1에는 기간 삭제 요약이 없음
+  for (const l of fillReason(logs) as DonationAuditLog[]) {
     const y = (l.afterSnapshot?.date ?? l.beforeSnapshot.date).slice(0, 4);
     (auditLogsByYear[y] ??= []).push(l);
   }

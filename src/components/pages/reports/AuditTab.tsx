@@ -44,15 +44,23 @@ export function AuditTab({ f }: { f: ReportFilters }) {
             {logs.slice(paging.from, paging.to).map((l) => (
               <tr key={l.id}>
                 <td className="td whitespace-nowrap">{l.time}</td>
-                <td className={`td font-semibold ${l.actionLabel === '삭제' ? 'text-red-600' : 'text-blue-700'}`}>{l.actionLabel}</td>
+                <td className={`td font-semibold ${l.actionLabel === '수정' ? 'text-blue-700' : 'text-red-600'}`}>{l.actionLabel}</td>
                 <td className="td">{l.reason}</td>
                 {showActor ? <td className="td text-xs text-gray-600">{l.actor || '-'}</td> : null}
-                <td className="td text-xs text-gray-600">
-                  <DonationLine v={l.before} />
-                </td>
-                <td className="td text-xs">
-                  <DonationLine v={l.after} />
-                </td>
+                {l.summary ? (
+                  <td className="td text-xs" colSpan={2}>
+                    {l.summary}
+                  </td>
+                ) : (
+                  <>
+                    <td className="td text-xs text-gray-600">
+                      <DonationLine v={l.before} />
+                    </td>
+                    <td className="td text-xs">
+                      <DonationLine v={l.after} />
+                    </td>
+                  </>
+                )}
               </tr>
             ))}
             {logs.length === 0 ? (
