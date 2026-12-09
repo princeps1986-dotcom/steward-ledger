@@ -4,7 +4,7 @@ import { AUDIT_KEY_RE } from './keys';
 
 /**
  * 암호화된 행은 enc(IV + AES-GCM 암호문)에 비밀 칸을 담고 그 칸들은 비웁니다(cipher.ts). 읽을 때는 storageService가 풀어 평문 객체로 돌려줍니다.
- * 헌금: amount·donorDisplayName·memo가 enc 안에 · 이력: reason·beforeSnapshot·afterSnapshot·actor가 enc 안에. 그 밖의 칸은 색인·키라 평문입니다.
+ * 헌금: amount·donorDisplayName·memo가 enc 안에 · 이력: id·targetId·action·timestamp·from·to 말고는 모두 enc 안에(사유·변경 전후·작업자, 기간 삭제 요약의 건수·금액·종류별 합계, `storageService.ts`의 `AUDIT_OPEN`). 그 밖의 칸은 색인·키라 평문입니다.
  * 열쇠가 없던 때의 평문 행(enc 없음)도 그대로 읽힙니다(첫 암호화 이전 중·브라우저 모드).
  */
 export type Sealable = { enc?: Uint8Array };

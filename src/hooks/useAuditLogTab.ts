@@ -59,7 +59,7 @@ export function useAuditLogTab(f: ReportFilters) {
       if (l.action !== 'PERIOD_DELETE')
         return { ...common, actionLabel: l.action === 'UPDATE' ? '수정' : '삭제', before: describe(l.beforeSnapshot), after: describe(l.afterSnapshot), summary: null };
       const parts = [...l.byType]
-        .sort((a, b) => (typeOf(a.offeringTypeId)?.sortOrder ?? Infinity) - (typeOf(b.offeringTypeId)?.sortOrder ?? Infinity))
+        .sort((a, b) => (typeOf(a.offeringTypeId)?.sortOrder ?? Number.MAX_SAFE_INTEGER) - (typeOf(b.offeringTypeId)?.sortOrder ?? Number.MAX_SAFE_INTEGER))
         .map((t) => `${typeOf(t.offeringTypeId)?.name ?? '(삭제된 종류)'} ${count(t.count)} ${formatWon(t.amount)}`);
       const summary = `${l.from} ~ ${l.to} · ${count(l.count)} · ${formatWon(l.amount)}${parts.length ? ` (${parts.join(', ')})` : ''}`;
       return { ...common, actionLabel: '기간 삭제', before: null, after: null, summary };
