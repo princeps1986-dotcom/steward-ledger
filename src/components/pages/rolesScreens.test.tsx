@@ -10,8 +10,11 @@ import { db } from '../../services/storage/db';
 import { ReportsPage } from './reports/ReportsPage';
 import { SettingsPage } from './settings/SettingsPage';
 
-/** PC앱을 흉내 낸 가짜 desktop: on…은 구독 해제 함수를, 나머지는 null로 끝나는 비동기 함수를 돌려줍니다. */
-const fakeDesktop = new Proxy({}, { get: (_t, name: string) => (name.startsWith('on') ? () => () => undefined : async () => null) }) as DesktopApi;
+/** PC앱을 흉내 낸 가짜 desktop: on…은 구독 해제 함수를, cloudStatus는 "연결 안 됨"을(null이면 설정 화면이 오류), 나머지는 null로 끝나는 비동기 함수를 돌려줍니다. */
+const fakeDesktop = new Proxy({}, {
+  get: (_t, name: string) =>
+    name.startsWith('on') ? () => () => undefined : name === 'cloudStatus' ? async () => ({ error: '연결 안 됨' }) : async () => null,
+}) as DesktopApi;
 const login = (role: Role) => {
   window.desktop = fakeDesktop;
   setCurrentUser({ email: 'a@b.c', role });
