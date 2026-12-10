@@ -157,6 +157,20 @@ describe('예전 구글 계정', () => {
     expect((await s.log())[0]).toMatchObject({ text: '로그인' }); // 예전 기록도 이어짐
   });
 
+  it('비밀번호가 없는 예전 기본 관리자도 다른 관리자가 비밀번호를 만든 뒤에는 초기화 코드를 받아야 만든다', async () => {
+    const d = dir();
+    const old = (email: string, sub: string) => ({ sub, email, role: 'admin', addedAt: '2026-01-01T00:00:00.000Z', disabled: false, pin: null });
+    writeFileSync(join(d, 'users.json'), JSON.stringify({ version: 1, users: [old(ADMIN, 'g-admin'), old(B, 'g-b')] }));
+    const s = open(d);
+    await s.createPassword({ email: B, password: PW }); // 아직 아무 관리자도 비밀번호가 없어 코드 없이
+    expect(await s.lookup(ADMIN)).toMatchObject({ state: 'noPassword', isDefaultAdmin: true, resetCode: true });
+    await expect(s.createPassword({ email: ADMIN, password: PW })).rejects.toThrow('초기화 코드가 없습니다');
+    const { code } = await s.resetPassword(ADMIN, B);
+    const { recoveryCode } = await s.createPassword({ email: ADMIN, password: PW, code });
+    expect(recoveryCode).toBeTruthy(); // 기본 관리자는 비밀번호를 만들면 복구 코드를 받음
+    await expect(s.resetPassword(ADMIN, B)).rejects.toThrow('기본 관리자의 비밀번호'); // 비밀번호가 생긴 뒤에는 초기화 안 됨
+  });
+
   it('비밀번호가 있는 관리자가 생긴 뒤에는 남은 예전 계정도 초기화 코드가 있어야 만든다', async () => {
     const d = dir();
     const old = (email: string, role: Role, sub: string) => ({ sub, email, role, addedAt: '2026-01-01T00:00:00.000Z', disabled: false, pin: null });

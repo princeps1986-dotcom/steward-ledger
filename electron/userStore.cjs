@@ -171,9 +171,9 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
   const mailOf = (email) => String(email ?? '').trim().toLowerCase();
   const need = (users, email) => find(users, mailOf(email)) ?? fail('등록되지 않은 이메일입니다.');
   const isDefault = (u) => !!defaultMail && u.email === defaultMail;
-  // 비밀번호 만들기에 초기화 코드가 필요한 계정: 관리자가 초기화한 계정, 또는 코드를 줄 수 있는 관리자(비밀번호 있음)가 이미 있는데 비밀번호가 없는 예전 계정.
-  // 기본 관리자(복구 코드를 씀)와, 아직 아무 관리자도 비밀번호를 만들지 않은 예전 목록의 계정은 코드 없이 만듭니다(코드를 줄 사람이 없음).
-  const needsResetCode = (users, u) => !isDefault(u) && (!!u.resetCode || users.some((x) => isActiveAdmin(x) && !!x.pw));
+  // 비밀번호 만들기에 초기화 코드가 필요한 계정: 관리자가 초기화한 계정, 또는 코드를 줄 수 있는 다른 관리자(비밀번호 있음)가 이미 있는데 비밀번호가 없는 예전 계정
+  // (기본 관리자도 같음: 이메일만 알면 관리자가 되고 복구 코드까지 받으므로). 아직 아무 관리자도 비밀번호를 만들지 않은 예전 목록은 코드 없이 만듭니다(코드를 줄 사람이 없음).
+  const needsResetCode = (users, u) => !!u.resetCode || users.some((x) => x !== u && isActiveAdmin(x) && !!x.pw);
   const waitLeft = (u) => Math.max(0, Math.ceil((Date.parse(u.waitUntil ?? '') - now()) / 1000)) || 0;
   const waitError = (u) => {
     const s = waitLeft(u);
@@ -439,7 +439,8 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         const users = await read();
         const u = need(users, email);
         if (u.email === mailOf(actorEmail)) fail('자기 비밀번호는 [비밀번호 바꾸기]에서 바꾸세요.');
-        if (isDefault(u)) fail('기본 관리자의 비밀번호는 초기화할 수 없습니다(기본 관리자는 복구 코드로 재설정).');
+        // 비밀번호가 없는 기본 관리자(예전 목록)는 다른 관리자가 초기화 코드를 줄 수 있어야 들어옵니다(이미 있는 비밀번호는 못 지움).
+        if (isDefault(u) && u.pw) fail('기본 관리자의 비밀번호는 초기화할 수 없습니다(기본 관리자는 복구 코드로 재설정).');
         if (u.pending) fail('가입 신청은 먼저 승인하세요.');
         u.pw = null;
         u.pin = null; // 초기화한 계정은 예전 PIN으로도 풀 수 없게(비밀번호를 새로 만든 뒤 PIN도 다시 만듦)

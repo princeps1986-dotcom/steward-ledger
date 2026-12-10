@@ -126,7 +126,7 @@ export function AdminPage() {
           <tbody>
             {a.users.map((u) => {
               const self = u.email === a.me;
-              const locked = u.isDefaultAdmin; // 기본 관리자: 중지·초기화·삭제 불가, 역할은 관리로 올리기만 됨(내리기는 main이 거절)
+              const locked = u.isDefaultAdmin; // 기본 관리자: 중지·삭제 불가, 초기화는 비밀번호를 만들기 전에만(코드 주기), 역할은 관리로 올리기만 됨(내리기는 main이 거절)
               return (
                 <tr key={u.email}>
                   <td className="td">
@@ -168,6 +168,11 @@ export function AdminPage() {
                           삭제
                         </button>
                       </span>
+                    ) : !self && locked && !u.hasPassword ? (
+                      // 비밀번호를 아직 만들지 않은 기본 관리자(예전 목록): 초기화 코드를 줘야 들어옴
+                      <button type="button" className="btn" disabled={a.busy} onClick={() => setAsk({ kind: 'reset', email: u.email })}>
+                        비밀번호 초기화
+                      </button>
                     ) : null}
                   </td>
                 </tr>
