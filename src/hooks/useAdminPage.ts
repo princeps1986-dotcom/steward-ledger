@@ -5,7 +5,7 @@ import { desktop, type UserEntry } from '../services/desktopBridge';
 import { messageOf } from '../services/errorMessage';
 
 /**
- * 관리자 탭: 가입 신청 승인·거절, 계정·역할 관리, 비밀번호 초기화, 기본 관리자의 복구 코드 새로 만들기.
+ * 관리자 탭: 가입 신청 승인·거절, 계정·역할 관리, 비밀번호 초기화(일회용 초기화 코드를 받음), 기본 관리자의 복구 코드 새로 만들기.
  * 실제 규칙(관리자 1~3명, 최대 10명, 기본 관리자 보호 등)은 main의 userStore가 지키고, 여기서는 오류 문구만 보여 줍니다. 기록은 [계정 기록] 메뉴.
  */
 export function useAdminPage() {
@@ -61,6 +61,21 @@ export function useAdminPage() {
     [api],
   );
 
+  /** 비밀번호 초기화. 성공하면 그 사람에게 전해 줄 초기화 코드(한 번만 받음), 실패하면 null(오류는 error에) */
+  const resetPassword = useCallback(
+    async (email: string): Promise<string | null> => {
+      let code: string | null = null;
+      const ok = await change(() =>
+        api?.usersResetPassword(email).then((r) => {
+          if ('code' in r) code = r.code;
+          return r;
+        }),
+      );
+      return ok ? code : null;
+    },
+    [api, change],
+  );
+
   return {
     users: users.filter((u) => !u.pending),
     requests: users.filter((u) => u.pending),
@@ -70,7 +85,7 @@ export function useAdminPage() {
     me: currentUser()?.email ?? null,
     approve: (email: string, role: Role) => change(() => api?.usersApprove(email, role)),
     remove: (email: string) => change(() => api?.usersRemove(email)),
-    resetPassword: (email: string) => change(() => api?.usersResetPassword(email)),
+    resetPassword,
     setRole: (email: string, role: Role) => change(() => api?.usersSetRole(email, role)),
     setDisabled: (email: string, disabled: boolean) => change(() => api?.usersSetDisabled(email, disabled)),
     ackRebuilt: () => change(() => api?.usersAckRebuilt()),

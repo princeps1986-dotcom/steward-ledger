@@ -172,6 +172,23 @@ describe('AuthGate', () => {
     await waitFor(() => expect(api.authCreatePassword).toHaveBeenCalledWith({ email: 'a@b.c', password: PW, code: 'K7QM-4RTX-9HWP-C2ND' }));
   });
 
+  it('관리자가 초기화한 계정은 받은 초기화 코드도 넣어야 비밀번호를 만든다', async () => {
+    const api = setDesktop({ lookup: { state: 'noPassword', isDefaultAdmin: false, resetCode: true } as Lookup });
+    render(app);
+    await screen.findByLabelText('이메일');
+    await enterEmail();
+    await screen.findByLabelText('초기화 코드');
+    expect(screen.queryByLabelText('복구 코드')).toBeNull();
+    type('새 비밀번호', PW);
+    type('새 비밀번호 확인', PW);
+    const btn = screen.getByRole('button', { name: '비밀번호 만들기' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    type('초기화 코드', 'k7qm4rtx9hwpc2nd');
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+    await waitFor(() => expect(api.authCreatePassword).toHaveBeenCalledWith({ email: 'a@b.c', password: PW, code: 'K7QM-4RTX-9HWP-C2ND' }));
+  });
+
   it('복구 코드를 5번 틀려 막혔다가 [다시 시도]하면 막힌 그 화면(복구 코드 칸)으로 돌아간다', async () => {
     const api = setDesktop({ lookup: { state: 'noPassword', isDefaultAdmin: true, needsCode: true } as Lookup });
     api.authCreatePassword.mockResolvedValue({ error: '5분 뒤에 다시 시도하세요.', waitSeconds: 0.001 } as never);

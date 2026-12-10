@@ -724,7 +724,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   handle('users:ack-rebuilt', adminOnly(async (me) => (await users.ackRebuilt(me.email), { ok: true })));
   handle('users:approve', adminOnly(async (me, email, role) => (await users.approve(str(email), role, me.email), { ok: true })));
   handle('users:remove', adminOnly(async (me, email) => (await users.remove(str(email), me.email), { ok: true })));
-  handle('users:reset-password', adminOnly(async (me, email) => (await users.resetPassword(str(email), me.email), { ok: true })));
+  handle('users:reset-password', adminOnly(async (me, email) => ({ ok: true, ...(await users.resetPassword(str(email), me.email)) })));
   handle('users:set-role', adminOnly(async (me, email, role) => (await users.setRole(email, role, me.email), { ok: true })));
   handle('users:set-disabled', adminOnly(async (me, email, disabled) => (await users.setDisabled(email, !!disabled, me.email), { ok: true })));
   handle('auth:logout', () => auth.logout());

@@ -1,6 +1,7 @@
 // 계정·역할 목록(%APPDATA%\StewardLedger\users.bin, IndexedDB 밖·백업 제외)과 이메일 + 비밀번호 로그인, 자동 잠금 해제용 PIN.
 // 규칙(docs/plans/자체-로그인-계획.md): 아이디는 이메일, 비밀번호는 scrypt 해시만 저장. 새 사람은 [가입하기] → 관리자가 승인하며 역할을 줌.
-// 비밀번호가 없는 계정(예전 구글 계정·관리자가 초기화한 계정)은 이메일만 넣고 비밀번호를 만든 뒤 다시 로그인합니다.
+// 비밀번호가 없는 계정(예전 구글 계정·관리자가 초기화한 계정)은 관리자에게 받은 초기화 코드와 함께 비밀번호를 만든 뒤 다시 로그인합니다
+// (코드가 없으면 이메일만 아는 다른 사람이 먼저 만들어 그 역할로 들어올 수 있으므로). 기본 관리자는 복구 코드를 씁니다.
 // 승인된 계정이 하나도 없으면 기본 관리자(defaultAdmin, electron/authConfig.cjs)만 비밀번호를 만들어 관리자가 되고 복구 코드를 받습니다.
 // 최대 10명(승인된 계정), 관리자 1~3명(마지막 관리자는 내리거나 중지할 수 없음), 기본 관리자는 다른 관리자가 바꾸거나 지울 수 없음.
 // 목록은 Windows 보안 저장소(DPAPI)로 잠가 두므로 메모장으로 고치면 풀리지 않아 거절됩니다. 지우면 데이터 열쇠 파일에 적어 둔
@@ -170,6 +171,9 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
   const mailOf = (email) => String(email ?? '').trim().toLowerCase();
   const need = (users, email) => find(users, mailOf(email)) ?? fail('등록되지 않은 이메일입니다.');
   const isDefault = (u) => !!defaultMail && u.email === defaultMail;
+  // 비밀번호 만들기에 초기화 코드가 필요한 계정: 관리자가 초기화한 계정, 또는 코드를 줄 수 있는 관리자(비밀번호 있음)가 이미 있는데 비밀번호가 없는 예전 계정.
+  // 기본 관리자(복구 코드를 씀)와, 아직 아무 관리자도 비밀번호를 만들지 않은 예전 목록의 계정은 코드 없이 만듭니다(코드를 줄 사람이 없음).
+  const needsResetCode = (users, u) => !isDefault(u) && (!!u.resetCode || users.some((x) => isActiveAdmin(x) && !!x.pw));
   const waitLeft = (u) => Math.max(0, Math.ceil((Date.parse(u.waitUntil ?? '') - now()) / 1000)) || 0;
   const waitError = (u) => {
     const s = waitLeft(u);
@@ -230,7 +234,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         if (!u) return { state: 'unknown', isDefaultAdmin };
         if (u.pending) return { state: 'pending', isDefaultAdmin };
         if (u.disabled) return { state: 'disabled', isDefaultAdmin };
-        if (!u.pw) return { state: 'noPassword', isDefaultAdmin };
+        if (!u.pw) return { state: 'noPassword', isDefaultAdmin, ...(needsResetCode(users, u) ? { resetCode: true } : {}) };
         return { state: 'active', isDefaultAdmin, waitSeconds: waitLeft(u) };
       }),
 
@@ -255,6 +259,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
 
     /**
      * 비밀번호가 없는 계정의 비밀번호 만들기(예전 구글 계정·초기화된 계정, 승인 없이 바로 쓸 수 있음). 만들어도 로그인되지는 않습니다.
+     * 기본 관리자가 아니면 관리자가 [비밀번호 초기화]로 준 초기화 코드(code)가 맞아야 합니다(한 번 쓰면 없어짐).
      * 승인된 계정이 없으면 기본 관리자(또는 앵커의 관리자)를 관리자로 만듭니다. 기본 관리자면 { recoveryCode }(한 번만 보여 줌)를 돌려줍니다.
      */
     createPassword: ({ email, password, code }) =>
@@ -288,6 +293,11 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
           if (u.pending) fail('관리자 승인을 기다리는 중입니다.');
           if (u.disabled) fail('사용이 중지된 계정입니다. 관리자에게 문의하세요.');
           if (u.pw) fail('이미 비밀번호가 있습니다. 로그인하세요.');
+          if (needsResetCode(users, u)) {
+            if (!u.resetCode) fail('초기화 코드가 없습니다. 관리자에게 [비밀번호 초기화]를 요청해 코드를 받으세요.');
+            await check(users, u, codeOf(code), u.resetCode, '초기화 코드');
+            u.resetCode = null;
+          }
           u.sub ??= crypto.randomUUID(); // 한 번도 로그인하지 않은 예전 사전 등록 계정
         }
         u.pw = await hashSecret(password);
@@ -420,7 +430,10 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         await write(users, [actorEmail, `${u.email} ${u.pending ? '가입 거절' : '계정 삭제'}`, 'signup']);
       }),
 
-    /** 관리자가 다른 사람의 비밀번호를 지웁니다(그 사람은 이메일만 넣고 새로 만듦). 자기 자신·기본 관리자는 안 됨. */
+    /**
+     * 관리자가 다른 사람의 비밀번호를 지우고 일회용 초기화 코드를 만들어 { code }로 돌려줍니다(해시만 저장, 다시 볼 수 없음).
+     * 그 사람은 이 코드와 새 비밀번호를 넣어 다시 만듭니다. 다시 초기화하면 예전 코드는 못 씁니다. 자기 자신·기본 관리자는 안 됨.
+     */
     resetPassword: (email, actorEmail) =>
       exclusive(async () => {
         const users = await read();
@@ -433,7 +446,10 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         u.fails = 0;
         u.waitUntil = null;
         if (u.sub) pinFails.delete(u.sub);
-        await write(users, [actorEmail, `${u.email} 비밀번호 초기화`, 'password']);
+        const code = newCode();
+        u.resetCode = await hashSecret(codeOf(code));
+        await write(users, [actorEmail, `${u.email} 비밀번호 초기화(초기화 코드 만듦)`, 'password']);
+        return { code };
       }),
 
     setRole: (email, role, actorEmail) =>

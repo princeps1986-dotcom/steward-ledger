@@ -16,7 +16,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Step =
   | { kind: 'email' }
   | { kind: 'password'; email: string; isDefaultAdmin: boolean }
-  | { kind: 'create'; email: string; mode: 'set' | 'signup'; isDefaultAdmin: boolean; needsCode?: boolean }
+  | { kind: 'create'; email: string; mode: 'set' | 'signup'; isDefaultAdmin: boolean; needsCode?: boolean; resetCode?: boolean }
   | { kind: 'done'; email: string; result: 'created' | 'signedUp'; isDefaultAdmin: boolean }
   | { kind: 'status'; email: string; status: 'pending' | 'disabled' | 'wait'; until?: number; isDefaultAdmin: boolean; back?: Step }
   | { kind: 'recover'; email: string }
@@ -67,7 +67,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
       setEmail(e);
       const d = r.isDefaultAdmin;
       if (r.state === 'active') go(r.waitSeconds ? { kind: 'status', email: e, status: 'wait', until: Date.now() + r.waitSeconds * 1000, isDefaultAdmin: d } : { kind: 'password', email: e, isDefaultAdmin: d });
-      else if (r.state === 'noPassword') go({ kind: 'create', email: e, mode: 'set', isDefaultAdmin: d, needsCode: !!r.needsCode });
+      else if (r.state === 'noPassword') go({ kind: 'create', email: e, mode: 'set', isDefaultAdmin: d, needsCode: !!r.needsCode, resetCode: !!r.resetCode });
       else if (r.state === 'unknown') go({ kind: 'create', email: e, mode: 'signup', isDefaultAdmin: d });
       else go({ kind: 'status', email: e, status: r.state, isDefaultAdmin: d });
     });
@@ -133,7 +133,9 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
 
   if (step.kind === 'create') {
     const signup = step.mode === 'signup';
-    const ready = passwordOk(pw) && pw === again && (!step.needsCode || formatRecoveryCode(code).length === 19);
+    // 넣어야 할 코드: 계정 목록을 다시 만드는 기본 관리자는 복구 코드, 관리자가 초기화한 계정은 초기화 코드
+    const codeLabel = step.needsCode ? '복구 코드' : step.resetCode ? '초기화 코드' : null;
+    const ready = passwordOk(pw) && pw === again && (!codeLabel || formatRecoveryCode(code).length === 19);
     const submit = (ev: FormEvent) => {
       ev.preventDefault();
       if (!ready) return;
@@ -144,7 +146,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
           if ('error' in r) return setError(r.error);
           return go({ kind: 'done', email: step.email, result: 'signedUp', isDefaultAdmin: step.isDefaultAdmin });
         }
-        const r = await call(api?.authCreatePassword(step.needsCode ? { ...form, code } : form));
+        const r = await call(api?.authCreatePassword(codeLabel ? { ...form, code } : form));
         if ('error' in r) return showError(r, step);
         go(r.recoveryCode ? { kind: 'code', email: step.email, code: r.recoveryCode } : { kind: 'done', email: step.email, result: 'created', isDefaultAdmin: step.isDefaultAdmin });
       });
@@ -164,23 +166,25 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
               <p className="mt-1">
                 {step.needsCode
                   ? '이 PC의 계정 목록이 없어져 다시 만듭니다. 기본 관리자임을 확인하도록 보관해 둔 복구 코드와 새 비밀번호를 넣으세요.'
-                  : '이 계정에서 쓸 비밀번호를 새로 만드세요.'}
+                  : step.resetCode
+                    ? '관리자에게 받은 초기화 코드와 새 비밀번호를 넣으세요. 코드가 없으면 관리자에게 [비밀번호 초기화]를 요청하세요.'
+                    : '이 계정에서 쓸 비밀번호를 새로 만드세요.'}
               </p>
             </>
           )
         }
       >
         <form onSubmit={submit} className="space-y-4">
-          {step.needsCode ? (
+          {codeLabel ? (
             <div>
               <label htmlFor="create-code" className={LABEL}>
-                복구 코드
+                {codeLabel}
               </label>
               <input id="create-code" className={`${FIELD} font-mono tracking-[0.08em]`} autoFocus autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(formatRecoveryCode(e.target.value))} placeholder="XXXX-XXXX-XXXX-XXXX" />
             </div>
           ) : null}
           <div>
-            <PasswordField label="새 비밀번호" value={pw} onChange={setPw} autoFocus={!step.needsCode} autoComplete="new-password" />
+            <PasswordField label="새 비밀번호" value={pw} onChange={setPw} autoFocus={!codeLabel} autoComplete="new-password" />
             <PasswordRules pw={pw} />
           </div>
           <PasswordField label="새 비밀번호 확인" value={again} onChange={setAgain} autoComplete="new-password" />

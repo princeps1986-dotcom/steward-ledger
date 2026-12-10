@@ -117,7 +117,7 @@ export interface DesktopApi {
   authLookup(email: string): Promise<AccountLookup | AuthError>;
   /** [가입하기]: 승인 대기 계정을 만듭니다(관리자가 승인해야 로그인). */
   authSignUp(form: { email: string; password: string }): Promise<{ ok: true } | AuthError>;
-  /** 비밀번호가 없는 계정의 비밀번호 만들기(로그인되지는 않음). 기본 관리자면 recoveryCode를 한 번만 돌려줍니다. 목록을 다시 만들 때(needsCode)는 code에 복구 코드. */
+  /** 비밀번호가 없는 계정의 비밀번호 만들기(로그인되지는 않음). 기본 관리자면 recoveryCode를 한 번만 돌려줍니다. 목록을 다시 만들 때(needsCode)는 code에 복구 코드, 초기화된 계정(resetCode)은 초기화 코드. */
   authCreatePassword(form: { email: string; password: string; code?: string }): Promise<{ ok: true; recoveryCode?: string } | AuthError>;
   /** 이메일 + 비밀번호 로그인(인터넷 필요 없음). 비밀번호는 main이 확인하고 화면에는 계정만 돌려줍니다. */
   authLogin(form: { email: string; password: string }): Promise<{ email: string; role: Role } | AuthError>;
@@ -142,7 +142,8 @@ export interface DesktopApi {
   /** 가입 신청이면 거절, 승인된 계정이면 삭제 */
   usersRemove(email: string): Promise<{ ok: true } | { error: string }>;
   /** 비밀번호를 지움(그 사람은 이메일만 넣고 새로 만듦) */
-  usersResetPassword(email: string): Promise<{ ok: true } | { error: string }>;
+  /** 비밀번호를 지우고 일회용 초기화 코드(code)를 한 번만 돌려줍니다. 그 사람은 이 코드로 새 비밀번호를 만듭니다. */
+  usersResetPassword(email: string): Promise<{ ok: true; code: string } | { error: string }>;
   usersSetRole(email: string, role: Role): Promise<{ ok: true } | { error: string }>;
   usersSetDisabled(email: string, disabled: boolean): Promise<{ ok: true } | { error: string }>;
   /** 저장 데이터 열쇠(base64, 로그인 뒤에만). 풀 수 없으면 code가 DATA_KEY_UNREADABLE(Windows 계정이 바뀌었거나 다시 설치됨). */
@@ -165,6 +166,8 @@ export interface AccountLookup {
   isDefaultAdmin: boolean;
   /** 계정 목록을 다시 만드는 중이라 기본 관리자가 복구 코드를 넣어야 함 */
   needsCode?: boolean;
+  /** noPassword인데 기본 관리자가 아니라 관리자에게 받은 초기화 코드를 넣어야 함 */
+  resetCode?: boolean;
   /** active인데 5번 틀려 막혀 있으면 남은 초 */
   waitSeconds?: number;
 }

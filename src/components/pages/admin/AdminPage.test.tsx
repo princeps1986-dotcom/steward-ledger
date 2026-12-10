@@ -36,7 +36,7 @@ function setDesktop({ me = 'me@b.c', rebuilt = { at: null as string | null }, ap
     usersAckRebuilt: vi.fn(async () => ((rebuilt.at = null), { ok: true as const })),
     usersApprove: vi.fn(approve),
     usersRemove: vi.fn(ok),
-    usersResetPassword: vi.fn(ok),
+    usersResetPassword: vi.fn(async () => ({ ok: true as const, code: 'K7QM-4RTX-9HWP-C2ND' })),
     usersSetRole: vi.fn(ok),
     usersSetDisabled: vi.fn(ok),
     cloudStatus: vi.fn(async () => ({ configured: true, endpoint: 'https://r.example.workers.dev', clientId: 'id.access' })),
@@ -95,7 +95,7 @@ describe('관리자 탭', () => {
     expect(within(rowOf('off@b.c')).getByRole('button', { name: '다시 사용' })).toBeTruthy();
   });
 
-  it('비밀번호 초기화와 삭제는 확인 창을 거쳐 main에 요청한다', async () => {
+  it('비밀번호 초기화와 삭제는 확인 창을 거쳐 main에 요청하고, 초기화하면 초기화 코드를 보여 준다', async () => {
     const api = setDesktop();
     render(<AdminPage />);
     await screen.findByText('fin@b.c');
@@ -103,6 +103,10 @@ describe('관리자 탭', () => {
     let dialog = await screen.findByRole('dialog', { name: 'fin@b.c의 비밀번호를 초기화할까요?' });
     fireEvent.click(within(dialog).getByRole('button', { name: '초기화' }));
     await waitFor(() => expect(api.usersResetPassword).toHaveBeenCalledWith('fin@b.c'));
+    const issued = await screen.findByRole('dialog', { name: '초기화 코드' }); // 본인에게 전할 코드를 한 번 보여 줌
+    expect(within(issued).getByText('K7QM-4RTX-9HWP-C2ND')).toBeTruthy();
+    fireEvent.click(within(issued).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '초기화 코드' })).toBeNull());
     fireEvent.click(within(rowOf('fin@b.c')).getByRole('button', { name: '삭제' }));
     dialog = await screen.findByRole('dialog', { name: 'fin@b.c 계정을 지울까요?' });
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));

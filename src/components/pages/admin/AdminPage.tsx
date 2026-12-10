@@ -16,7 +16,7 @@ type Ask = { kind: 'reset' | 'remove' | 'reject'; email: string } | null;
 const ASK_TEXT = {
   reset: {
     title: (e: string) => `${e}의 비밀번호를 초기화할까요?`,
-    body: '그 사람은 다음 로그인 때 이메일만 넣고 새 비밀번호를 만듭니다. 만들기 전까지는 이 PC 앞에서 이메일을 아는 사람이 먼저 만들 수 있으니, 바로 본인이 만들게 하세요.',
+    body: '초기화하면 일회용 초기화 코드가 나옵니다. 그 코드를 본인에게 직접 전해 주면, 로그인 화면에서 이메일을 넣고 코드와 새 비밀번호를 넣어 다시 만듭니다. 지금 비밀번호와 PIN은 바로 쓸 수 없게 됩니다.',
     confirm: '초기화',
   },
   remove: { title: (e: string) => `${e} 계정을 지울까요?`, body: '지운 계정은 되돌릴 수 없고, 다시 쓰려면 [가입하기]부터 해야 합니다. 그동안 입력한 헌금과 이력은 그대로 남습니다.', confirm: '삭제' },
@@ -29,13 +29,16 @@ export function AdminPage() {
   const [myNewRole, setMyNewRole] = useState<Role | null>(null); // 본인 역할을 낮추기 전 확인(바꾸면 [관리] 탭이 바로 사라짐)
   const [ask, setAsk] = useState<Ask>(null);
   const [grant, setGrant] = useState<Record<string, Role>>({}); // 가입 신청마다 줄 역할(기본 열람)
+  const [issued, setIssued] = useState<{ email: string; code: string } | null>(null); // 방금 만든 초기화 코드(창을 닫으면 다시 볼 수 없음)
   const meEntry = a.users.find((u) => u.email === a.me);
 
   const status = (u: UserEntry) => (u.disabled ? '사용 중지' : !u.hasPassword ? '비밀번호 만들기 전' : '사용 중');
   const confirmAsk = async () => {
     if (!ask) return;
-    if (ask.kind === 'reset') await a.resetPassword(ask.email);
-    else await a.remove(ask.email);
+    if (ask.kind === 'reset') {
+      const code = await a.resetPassword(ask.email);
+      if (code) setIssued({ email: ask.email, code });
+    } else await a.remove(ask.email);
     setAsk(null);
   };
 
@@ -182,6 +185,24 @@ export function AdminPage() {
         footer={<ConfirmFooter onCancel={() => setAsk(null)} onConfirm={confirmAsk} confirmLabel={ask ? ASK_TEXT[ask.kind].confirm : ''} tone={ask?.kind === 'reset' ? 'primary' : 'danger'} busy={a.busy} />}
       >
         <p className="text-sm leading-relaxed text-gray-700">{ask ? ASK_TEXT[ask.kind].body : ''}</p>
+      </Modal>
+
+      <Modal
+        open={issued !== null}
+        onClose={() => setIssued(null)}
+        title="초기화 코드"
+        widthClass="max-w-md"
+        footer={
+          <button type="button" className="btn-primary" onClick={() => setIssued(null)}>
+            닫기
+          </button>
+        }
+      >
+        <div className="space-y-3 text-sm leading-relaxed text-gray-700">
+          <p>{issued?.email}에게 이 코드를 직접 전해 주세요(종이·문자). 로그인 화면에서 이메일을 넣으면 코드와 새 비밀번호를 넣는 칸이 나옵니다.</p>
+          <p className="rounded-xl border-2 border-dashed border-blue-600 bg-blue-50 px-4 py-4 text-center font-mono text-2xl font-semibold tracking-[0.12em] text-gray-900">{issued?.code}</p>
+          <p className="text-amber-800">이 창을 닫으면 코드를 다시 볼 수 없습니다. 잃어버리면 [비밀번호 초기화]를 다시 누르세요(예전 코드는 못 쓰게 됨).</p>
+        </div>
       </Modal>
 
       <Modal

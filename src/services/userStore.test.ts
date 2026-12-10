@@ -11,7 +11,7 @@ interface Form {
   password: string;
 }
 interface Store {
-  lookup(email: string): Promise<{ state: string; isDefaultAdmin: boolean; waitSeconds?: number; needsCode?: boolean }>;
+  lookup(email: string): Promise<{ state: string; isDefaultAdmin: boolean; waitSeconds?: number; needsCode?: boolean; resetCode?: boolean }>;
   signUp(f: Form): Promise<void>;
   createPassword(f: Form & { code?: string }): Promise<{ recoveryCode?: string }>;
   login(f: Form): Promise<{ sub: string; email: string; role: Role }>;
@@ -22,7 +22,7 @@ interface Store {
   list(): Promise<{ email: string; role: Role; disabled: boolean; pending: boolean; hasPassword: boolean; hasPin: boolean; isDefaultAdmin: boolean }[]>;
   approve(email: string, role: string, actor: string): Promise<void>;
   remove(email: string, actor: string): Promise<void>;
-  resetPassword(email: string, actor: string): Promise<void>;
+  resetPassword(email: string, actor: string): Promise<{ code: string }>;
   setRole(email: string, role: string, actor: string): Promise<void>;
   setDisabled(email: string, disabled: boolean, actor: string): Promise<void>;
   log(): Promise<{ at: string; who: string; text: string; kind: string }[]>;
@@ -156,6 +156,19 @@ describe('예전 구글 계정', () => {
     expect((await s.createPassword({ email: ADMIN, password: PW })).recoveryCode).toBeTruthy();
     expect((await s.log())[0]).toMatchObject({ text: '로그인' }); // 예전 기록도 이어짐
   });
+
+  it('비밀번호가 있는 관리자가 생긴 뒤에는 남은 예전 계정도 초기화 코드가 있어야 만든다', async () => {
+    const d = dir();
+    const old = (email: string, role: Role, sub: string) => ({ sub, email, role, addedAt: '2026-01-01T00:00:00.000Z', disabled: false, pin: null });
+    writeFileSync(join(d, 'users.json'), JSON.stringify({ version: 1, users: [old(ADMIN, 'admin', 'g-admin'), old(B, 'finance', 'g-fin')] }));
+    const s = open(d);
+    await s.createPassword({ email: ADMIN, password: PW }); // 기본 관리자는 코드 없이(복구 코드를 받음)
+    expect(await s.lookup(B)).toMatchObject({ state: 'noPassword', resetCode: true });
+    await expect(s.createPassword({ email: B, password: PW })).rejects.toThrow('초기화 코드가 없습니다');
+    const { code } = await s.resetPassword(B, ADMIN);
+    await s.createPassword({ email: B, password: PW, code });
+    expect(await s.login({ email: B, password: PW })).toEqual({ sub: 'g-fin', email: B, role: 'finance' });
+  });
 });
 
 describe('가입 신청과 승인', () => {
@@ -276,18 +289,47 @@ describe('관리자 규칙', () => {
     await expect(s.resetPassword(ADMIN, B)).rejects.toThrow('기본 관리자의 비밀번호');
   });
 
-  it('관리자끼리 비밀번호를 초기화하면 그 사람은 이메일만 넣고 새로 만든다(자기 자신은 안 됨)', async () => {
+  it('관리자끼리 비밀번호를 초기화하면 그 사람은 초기화 코드와 함께 새로 만든다(자기 자신은 안 됨)', async () => {
     const { s } = await withAdmin();
     await addUser(s, B, 'admin');
     const c = await addUser(s, C, 'admin');
     await s.setPin(c.sub, '123456');
     await expect(s.resetPassword(B, B)).rejects.toThrow('[비밀번호 바꾸기]');
-    await s.resetPassword(C, B);
+    const { code } = await s.resetPassword(C, B);
+    expect(code).toMatch(/^[A-HJKMNP-Z2-9]{4}(-[A-HJKMNP-Z2-9]{4}){3}$/);
     expect(await s.verifyPin(c.sub, '123456')).toEqual({ ok: false, noPin: true }); // 초기화하면 PIN도 지움
-    expect(await s.lookup(C)).toMatchObject({ state: 'noPassword' });
+    expect(await s.lookup(C)).toEqual({ state: 'noPassword', isDefaultAdmin: false, resetCode: true });
     await expect(s.login({ email: C, password: PW })).rejects.toThrow('먼저 비밀번호를 만드세요');
-    await s.createPassword({ email: C, password: PW2 });
+    await s.createPassword({ email: C, password: PW2, code: code.toLowerCase().replace(/-/g, '') });
     expect(await s.login({ email: C, password: PW2 })).toMatchObject({ role: 'admin' });
+  });
+
+  it('초기화한 계정은 이메일만 아는 사람이 코드 없이 비밀번호를 만들 수 없고, 다시 초기화하면 예전 코드는 못 쓴다', async () => {
+    const { s } = await withAdmin();
+    await addUser(s, B);
+    const first = await s.resetPassword(B, ADMIN);
+    await expect(s.createPassword({ email: B, password: PW2 })).rejects.toThrow('초기화 코드가 맞지 않습니다. (남은 시도 4회)');
+    const { code } = await s.resetPassword(B, ADMIN);
+    await expect(s.createPassword({ email: B, password: PW2, code: first.code })).rejects.toThrow('초기화 코드가 맞지 않습니다');
+    await s.createPassword({ email: B, password: PW2, code });
+    await expect(s.createPassword({ email: B, password: PW, code })).rejects.toThrow('이미 비밀번호가 있습니다');
+    expect(await s.lookup(B)).toMatchObject({ state: 'active' });
+  });
+
+  it('초기화 코드를 5번 틀리면 5분 동안 막는다', async () => {
+    const { s } = await withAdmin();
+    await addUser(s, B);
+    const { code } = await s.resetPassword(B, ADMIN);
+    for (let i = 0; i < 4; i++) await expect(s.createPassword({ email: B, password: PW2, code: 'AAAA-BBBB-CCCC-DDDD' })).rejects.toThrow('남은 시도');
+    await expect(s.createPassword({ email: B, password: PW2, code: 'AAAA-BBBB-CCCC-DDDD' })).rejects.toMatchObject({ waitSeconds: 300 });
+    await expect(s.createPassword({ email: B, password: PW2, code })).rejects.toThrow('5분 뒤에');
+    clock.t += 5 * 60 * 1000;
+    try {
+      await s.createPassword({ email: B, password: PW2, code });
+      expect(await s.login({ email: B, password: PW2 })).toMatchObject({ email: B });
+    } finally {
+      clock.t -= 5 * 60 * 1000;
+    }
   });
 
   it('마지막 활성 관리자는 내리거나 중지·삭제할 수 없고, 자기 자신은 중지·삭제할 수 없다', async () => {
@@ -411,7 +453,7 @@ describe('계정 기록', () => {
       ['signup', B, '가입 신청'],
       ['signup', ADMIN, `${B} 가입 승인(재정담당)`],
       ['login', B, '로그인'],
-      ['password', ADMIN, `${B} 비밀번호 초기화`],
+      ['password', ADMIN, `${B} 비밀번호 초기화(초기화 코드 만듦)`],
       ['role', ADMIN, `${B} 역할 변경(재정담당 → 열람)`],
     ]);
     expect(JSON.stringify(log)).not.toContain(PW);
