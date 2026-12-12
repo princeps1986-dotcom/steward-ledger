@@ -141,7 +141,6 @@ export interface DesktopApi {
   usersApprove(email: string, role: Role): Promise<{ ok: true } | { error: string }>;
   /** 가입 신청이면 거절, 승인된 계정이면 삭제 */
   usersRemove(email: string): Promise<{ ok: true } | { error: string }>;
-  /** 비밀번호를 지움(그 사람은 이메일만 넣고 새로 만듦) */
   /** 비밀번호를 지우고 일회용 초기화 코드(code)를 한 번만 돌려줍니다. 그 사람은 이 코드로 새 비밀번호를 만듭니다. */
   usersResetPassword(email: string): Promise<{ ok: true; code: string } | { error: string }>;
   usersSetRole(email: string, role: Role): Promise<{ ok: true } | { error: string }>;

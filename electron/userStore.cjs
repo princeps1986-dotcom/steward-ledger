@@ -303,7 +303,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         u.pw = await hashSecret(password);
         u.fails = 0;
         u.waitUntil = null;
-        // 기본 관리자는 다른 관리자가 초기화할 수 없으므로 여기 오는 것은 처음 시작·구글에서 넘어올 때뿐입니다. 그때마다 새 복구 코드를 줍니다.
+        // 기본 관리자가 여기 오는 것은 처음 시작·구글에서 넘어올 때, 그리고 비밀번호가 없던 기본 관리자가 다른 관리자에게 받은 초기화 코드로 만들 때뿐입니다(비밀번호가 있으면 초기화 불가). 그때마다 새 복구 코드를 줍니다.
         let recoveryCode;
         if (isDefault(u)) {
           recoveryCode = newCode();
