@@ -68,7 +68,7 @@ export function usePersonalReport(f: ReportFilters) {
     };
     void load()
       .then((list) => {
-        if (!stop) setFound({ key: queryKey, memberId: who.id, list: list.sort((a, b) => compareFixed(a.date, b.date) || compareFixed(a.createdAt, b.createdAt)) });
+        if (!stop) setFound({ key: queryKey, memberId: who.id, list: list.sort((a, b) => compareFixed(b.date, a.date) || compareFixed(b.createdAt, a.createdAt)) }); // 최신순([전체 입력 내역]과 같음)
       })
       .catch(() => {
         if (!stop) setFailedKey(`${queryKey}#${versionKey}`); // 읽기 실패: '불러오는 중'을 끝내고 알립니다(선택·데이터가 바뀌면 다시 시도).

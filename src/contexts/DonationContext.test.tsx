@@ -131,6 +131,21 @@ describe('DonationContext', () => {
     expect((await getItem<AuditLog[]>('audit_logs_2025'))?.map((l) => l.action)).toEqual(['UPDATE', 'DELETE']);
   });
 
+  it('이력을 내리면 메모리에서 빠지고, 다시 부르면 저장된 최신 이력을 읽는다', async () => {
+    const a = don('a', '2025-03-02');
+    await seed({ '2025-03': [a] });
+    const { result } = setup();
+    await act(() => result.current.actions.ensureMonths(['2025-03']));
+    await act(() => result.current.actions.ensureAuditYear('2025'));
+    act(() => result.current.actions.releaseAudits());
+    expect(result.current.audits).toEqual({});
+    // 내린 동안의 수정 이력은 화면 상태에 덧붙지 않고, 다시 읽을 때 저장소에서 가져옵니다.
+    await act(() => result.current.actions.updateDonation(a, { ...a, amount: 2000 }, '금액 오기입'));
+    expect(result.current.audits['2025']).toBeUndefined();
+    await act(() => result.current.actions.ensureAuditYear('2025'));
+    expect(result.current.audits['2025']?.map((l) => l.action)).toEqual(['UPDATE']);
+  });
+
   it('수정으로 같은 날짜·성도·종류의 다른 내역과 겹치게 되면 거절하고 아무것도 바꾸지 않는다', async () => {
     const a = don('a', '2025-03-02', 'm1', 't1');
     const b = don('b', '2025-03-02', 'm1', 't2');
