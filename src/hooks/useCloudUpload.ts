@@ -6,8 +6,8 @@ import { APP_VERSION } from '../contexts/types';
 import { allowed } from '../services/auth/access';
 import { reportDigest, reportKey, reportPayload, type CloudReport } from '../services/domain/cloudReport';
 import { desktop } from '../services/desktopBridge';
-import { buildWeeklyMatrix } from '../services/domain/weekly';
-import { useMemberOrderKey, useNameTag } from './useNameTag';
+import { useNameTag } from './useNameTag';
+import { weeklyMatrixOf } from './useSummaryReport';
 import type { ReportFilters } from './useReportFilters';
 
 export type CloudMark = 'none' | 'uploaded' | 'changed';
@@ -17,9 +17,8 @@ export type CloudMark = 'none' | 'uploaded' | 'changed';
  * 화면에서 숨긴 헌금 종류·[비활성 성도 포함] 해제와 상관없이 그 기간의 전체 표를 올립니다(같은 기간을 일부만 든 표로 덮어쓰지 않게).
  * 올린 내용의 지문을 설정에 두고, 지금 표와 다르면 "올린 뒤 바뀜"을 알립니다(입력·수정·삭제·복원 모두 잡힘).
  */
-export function useCloudUpload(f: ReportFilters) {
+export function useCloudUpload(f: ReportFilters, active = true) {
   const types = useOfferingTypes();
-  const orderKey = useMemberOrderKey();
   const tagOf = useNameTag();
   const memberById = useMemberById();
   const settings = useSettings();
@@ -27,14 +26,16 @@ export function useCloudUpload(f: ReportFilters) {
   const kind = f.personKind === 'WEEK' ? 'weekly' : f.personKind === 'MONTH' ? 'monthly' : null;
   const visible = !!desktop() && allowed('report:cloud') && !!kind;
 
+  // active: 단추가 있는 [종합 보고서] 탭일 때만 표를 만듭니다(다른 탭에서는 계산하지 않음).
   const report = useMemo<CloudReport | null>(() => {
     const range = f.personRange;
-    if (!visible || !kind || !range) return null;
-    const matrix = buildWeeklyMatrix(f.donations, types, range, orderKey, (id) => memberById.get(id)?.name);
+    if (!visible || !active || !kind || !range) return null;
+    // 화면 표와 입력이 같으면(숨긴 종류 없음·비활성 포함) 화면이 만든 표를 그대로 씁니다.
+    const matrix = weeklyMatrixOf(f.donations, types, range, memberById);
     // 헌금이 없는 기간은 올리지 않습니다. 다만 전에 올린 기간이 0건이 되면 0건 보고서로 덮어쓸 수 있게 둡니다(안 그러면 웹에 지운 헌금이 남음).
     const uploadedBefore = !!settings.cloudUploads?.[reportKey({ kind, period: range })];
     return matrix.count > 0 || uploadedBefore ? reportPayload(kind, matrix, range, APP_VERSION, undefined, tagOf) : null;
-  }, [visible, kind, f.personRange, f.donations, types, orderKey, memberById, tagOf, settings.cloudUploads]);
+  }, [visible, active, kind, f.personRange, f.donations, types, memberById, tagOf, settings.cloudUploads]);
   const key = report ? reportKey(report) : null;
 
   const [digest, setDigest] = useState<string | null>(null);

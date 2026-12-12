@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useDonationEpoch, useDonationMonths, useDonationYears, useMonthReader, useMonthsLoadFailed, useMonthVersions } from '../contexts/DonationContext';
+import { useDonationEpoch, useDonationMonths, useDonationYears, useMonthReader, useMonthsLoadFailed, useMonthsLoading, useMonthVersions } from '../contexts/DonationContext';
 import { AUDIT_KEY_RE, listAuditKeys } from '../services/storage/storageService';
 import { sumMonth, type MonthSums } from '../services/domain/periodSummary';
 import { monthRangeOf, shiftDay, shiftWeek, weekRangeOf } from '../services/domain/calendar';
@@ -120,6 +120,8 @@ export function useReportFilters(loadData = true) {
   const sourceMonths = loadData && !summaryMode ? neededMonths : NO_MONTHS;
   const source = useDonationMonths(sourceMonths);
   const sourceFailed = useMonthsLoadFailed(sourceMonths);
+  // 달을 처음 읽거나 메모리에서 내려가 다시 읽는 동안은 보고서가 비어 보이므로 "불러오는 중"으로 칩니다.
+  const sourceLoading = useMonthsLoading(sourceMonths);
   const monthSums = useMonthSums(summaryMode ? neededMonths : NO_MONTHS);
   const listMonths = useMemo(() => [...neededMonths].sort().reverse(), [neededMonths]); // 전체 입력 내역 탭이 직접 읽는 달(최신 달부터)
 
@@ -176,7 +178,7 @@ export function useReportFilters(loadData = true) {
     periodValue,
     // 선택 칸에 보이는 값과 변경 함수(적용은 잠시 뒤). pending이면 아직 이전 선택의 보고서가 보이는 중입니다.
     sel: { year: selYear, periodType: selPeriodType, periodValue: selPeriodValue, isWeek: selPeriodType === 'WEEK', isDay: selPeriodType === 'DAY', isRange: selPeriodType === 'WEEK' || selPeriodType === 'DAY' },
-    pending: pending || monthSums.loading,
+    pending: pending || monthSums.loading || sourceLoading,
     /** 기간의 내역이나 분기·연도 합계를 읽지 못함(보고서 숫자를 믿을 수 없음) */
     loadFailed: monthSums.failed || sourceFailed,
     setYear,

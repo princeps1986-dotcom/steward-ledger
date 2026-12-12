@@ -14,7 +14,7 @@ const PAGE_SIZE = 100;
 
 /** 종합 보고서 · 기간 '주별': 가로 = 헌금 종류, 세로 = 성도명 */
 export function WeeklySummary({ f, hidden, includeInactive }: { f: ReportFilters; hidden: ReadonlySet<string>; includeInactive: boolean }) {
-  const { matrix: m, rangeLabel, hasData } = useWeeklyMatrix(f, hidden, includeInactive);
+  const { matrix: m, rangeLabel, hasData, filteredOut } = useWeeklyMatrix(f, hidden, includeInactive);
   const tagOf = useNameTag();
   const isMonth = f.personKind === 'MONTH';
   const isDay = f.personKind === 'DAY';
@@ -109,6 +109,8 @@ export function WeeklySummary({ f, hidden, includeInactive }: { f: ReportFilters
           <Pager paging={paging} unit="명" />
         </div>
         </>
+      ) : f.pending ? null : filteredOut ? (
+        <p className="py-6 text-center text-sm text-gray-500">고른 헌금 종류·성도의 내역이 없습니다. 위의 [표시할 헌금 종류]나 [비활성 성도 포함]을 확인하세요.</p>
       ) : (
         <p className="py-6 text-center text-sm text-gray-500">{isMonth ? '이 달에' : isDay ? '이 날에' : '이 주에'} 저장된 헌금 내역이 없습니다.</p>
       )}

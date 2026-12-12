@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useHasExportableData, useTypeToggleOptions } from '../../../hooks/useSummaryReport';
 import { useReportExport } from '../../../hooks/useReportExport';
 import { useCloudUpload } from '../../../hooks/useCloudUpload';
@@ -26,6 +26,40 @@ const ALL_TABS: { key: ReportTab; label: string }[] = [
 /** 탭마다 필요한 권한(roles.ts). 열람자는 종합 보고서 탭만 봅니다. */
 const TAB_ACTION: Record<ReportTab, Action> = { SUMMARY: 'report:summary', LIST: 'report:list', PERSONAL: 'report:personal', AUDIT: 'report:audit' };
 
+/**
+ * 탭 줄. 새 탭의 큰 표를 그리는 동안 화면이 멈춰 밑줄도 늦게 바뀌던 문제를 막으려고,
+ * 누른 탭 표시와 '불러오는 중'은 이 컴포넌트에서 바로 바꾸고, 본문 전환은 뒤에서(transition) 그립니다.
+ */
+function TabBar({ tabs, tab, onChange, busy }: { tabs: typeof ALL_TABS; tab: ReportTab; onChange(t: ReportTab): void; busy: boolean }) {
+  const [switching, startTransition] = useTransition();
+  const [pressed, setPressed] = useState(tab);
+  const shown = switching ? pressed : tab;
+  const loading = busy || switching;
+  return (
+    <>
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          role="tab"
+          aria-selected={shown === t.key}
+          className={`-mb-px border-b-2 px-4 py-2 text-sm ${shown === t.key ? 'border-blue-600 font-semibold text-blue-700' : 'border-transparent text-gray-600'}`}
+          onClick={() => {
+            setPressed(t.key);
+            startTransition(() => onChange(t.key));
+          }}
+        >
+          {t.label}
+        </button>
+      ))}
+      {/* 선택·탭이 바뀐 뒤 보고서가 새로 그려지기 전까지 표시합니다. 자리를 유지해 화면이 흔들리지 않게 합니다. */}
+      <span className={`ml-auto flex items-center gap-1.5 self-center pr-1 text-xs text-gray-500 ${loading ? '' : 'invisible'}`} role="status" aria-live="polite">
+        <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" aria-hidden="true" />
+        {loading ? '보고서를 불러오는 중…' : ''}
+      </span>
+    </>
+  );
+}
+
 export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void } = {}) {
   const tabs = ALL_TABS.filter((t) => allowed(TAB_ACTION[t.key]));
   const [tab, setTab] = useState<ReportTab>('SUMMARY');
@@ -46,7 +80,7 @@ export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void }
   // 비활성 성도 포함(종합 보고서의 성도 행 표 전용). 처음엔 포함이고, 보고서·탭이 바뀌면 다시 포함으로 돌아갑니다.
   const [includeInactive, setIncludeInactive] = useState(true);
   const ex = useReportExport(f);
-  const cloud = useCloudUpload(f);
+  const cloud = useCloudUpload(f, tab === 'SUMMARY');
   // 노출할 내역이 없으면(모든 종류를 숨겼거나 기간에 내역이 없음) 인쇄·PDF 저장을 막습니다.
   const hasData = useHasExportableData(f, hidden, includeInactive);
   const exportDisabled = f.pending || f.loadFailed || !hasData;
@@ -152,22 +186,7 @@ export function ReportsPage({ onNavigate }: { onNavigate?(page: PageKey): void }
       {showPrintTitle ? <PrintHeader title={`${f.label} 헌금 결산 보고서`} /> : null}
 
       <nav className="no-print flex gap-1 border-b border-gray-200" role="tablist" aria-label="보고서 종류">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            aria-selected={tab === t.key}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === t.key ? 'border-blue-600 font-semibold text-blue-700' : 'border-transparent text-gray-600'}`}
-            onClick={() => changeTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-        {/* 선택이 바뀐 뒤 보고서가 새로 계산되기 전까지 표시합니다. 자리를 유지해 화면이 흔들리지 않게 합니다. */}
-        <span className={`ml-auto flex items-center gap-1.5 self-center pr-1 text-xs text-gray-500 ${slowPending ? '' : 'invisible'}`} role="status" aria-live="polite">
-          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" aria-hidden="true" />
-          {slowPending ? '보고서를 불러오는 중…' : ''}
-        </span>
+        <TabBar tabs={tabs} tab={tab} onChange={changeTab} busy={slowPending} />
         {f.loadFailed ? (
           <span role="alert" className="self-center pr-1 text-xs text-red-600">
             보고서를 불러오지 못했습니다. 다시 선택해 주세요.

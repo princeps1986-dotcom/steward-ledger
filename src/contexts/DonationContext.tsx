@@ -56,6 +56,8 @@ interface DonationActions {
   pinMonths(yms: readonly string[]): () => void;
   ensureYear(year: string): Promise<void>;
   ensureAuditYear(year: string): Promise<void>;
+  /** 메모리에 올린 수정·삭제 이력을 모두 내립니다(이력 탭을 떠날 때). 다시 필요하면 ensureAuditYear로 읽습니다. */
+  releaseAudits(): void;
   /** 각 초안별 중복(동일 날짜+성도+종류) 기존 내역. 저장소 최신값 기준 */
   findDuplicates(drafts: DonationDraft[]): Promise<(Donation | undefined)[]>;
   /** label: 복구하기·입력 이력에 보일 묶음 이름(없으면 첫 줄의 성도 이름). 여러 명을 한 묶음으로 저장할 때 씀 */
@@ -115,6 +117,8 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
   // 이력을 읽는 중인 연도 / 읽는 사이 이력이 바뀌어 다시 읽어야 하는 연도
   const loadingAuditYears = useRef(new Set<string>());
   const staleAuditYears = useRef(new Set<string>());
+  // 이력을 내릴 때마다 올립니다. 내리기 전에 시작한 읽기 결과는 버립니다.
+  const auditGen = useRef(0);
   // 연도별 '사용 중' 개수(화면이 쓰는 연도)와 마지막 사용 시각: 오래 쓰지 않은 연도부터 메모리에서 내립니다.
   const pins = useRef(new Map<string, number>());
   const lastUsed = useRef(new Map<string, number>());
@@ -300,6 +304,7 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
     loadedAuditYears.current.add(year);
     loadingAuditYears.current.add(year);
     const gen = generation.current;
+    const ag = auditGen.current;
     let list: AuditLog[];
     try {
       // 읽는 사이 이력이 저장됐다면(staleAuditYears) 빠졌을 수 있으므로 다시 읽습니다.
@@ -313,8 +318,14 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
     } finally {
       loadingAuditYears.current.delete(year);
     }
-    if (gen !== generation.current) return; // 읽는 동안 복원·초기화(reloadAll)가 일어났으면 버립니다.
+    if (gen !== generation.current || ag !== auditGen.current) return; // 읽는 동안 복원·초기화(reloadAll)나 이력 내리기가 있었으면 버립니다.
     setAudits((prev) => (prev[year] ? prev : { ...prev, [year]: list }));
+  }, []);
+
+  const releaseAudits = useCallback(() => {
+    auditGen.current++;
+    loadedAuditYears.current.clear();
+    setAudits((prev) => (Object.keys(prev).length ? {} : prev));
   }, []);
 
   const reloadAll = useCallback(async () => {
@@ -564,8 +575,8 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
   const readMonthCached = useCallback(async (ym: string) => monthsRef.current[ym] ?? readMonth(ym), []);
 
   const actions = useMemo(
-    () => ({ ensureMonths, pinMonths, ensureYear, ensureAuditYear, findDuplicates, saveBatch, updateDonation, deleteDonation, deletePeriod, undoLast, reloadAll, readMonthCached }),
-    [ensureMonths, pinMonths, ensureYear, ensureAuditYear, findDuplicates, saveBatch, updateDonation, deleteDonation, deletePeriod, undoLast, reloadAll, readMonthCached],
+    () => ({ ensureMonths, pinMonths, ensureYear, ensureAuditYear, releaseAudits, findDuplicates, saveBatch, updateDonation, deleteDonation, deletePeriod, undoLast, reloadAll, readMonthCached }),
+    [ensureMonths, pinMonths, ensureYear, ensureAuditYear, releaseAudits, findDuplicates, saveBatch, updateDonation, deleteDonation, deletePeriod, undoLast, reloadAll, readMonthCached],
   );
   const value = useMemo(() => ({ months, epoch, monthVersions, audits, years, history, failedMonths, actions }), [months, epoch, monthVersions, audits, years, history, failedMonths, actions]);
   return <DonationCtx.Provider value={value}>{children}</DonationCtx.Provider>;
@@ -610,6 +621,8 @@ export function useDonationMonths(yms: readonly string[]): Donation[] {
 }
 /** 지정한 달 중 하나라도 읽기에 실패했는지(다시 읽으려면 actions.ensureMonths) */
 export const useMonthsLoadFailed = (yms: readonly string[]): boolean => useDonationSelector((s) => yms.some((ym) => s.failedMonths[ym]));
+/** 요청한 달 중 아직 메모리에 없는 달이 있는지(읽는 중이거나 내려간 뒤 다시 읽는 중). 읽기에 실패한 달은 빼고 봅니다. */
+export const useMonthsLoading = (yms: readonly string[]): boolean => useDonationSelector((s) => yms.some((ym) => !(ym in s.months) && !s.failedMonths[ym]));
 export const useAllAudits =(): Record<string, AuditLog[]> => useDonationSelector((s) => s.audits);
 export const useDonationYears = () => useDonationSelector((s) => s.years);
 export const useMonthVersions = () => useDonationSelector((s) => s.monthVersions);

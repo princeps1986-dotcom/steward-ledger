@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useMemberById, useMembers } from '../contexts/MemberContext';
-import { useMemberOrderKey } from './useNameTag';
+import { memberOrderKey } from '../services/domain/memberName';
 import { useOfferingTypes } from '../contexts/OfferingTypeContext';
 import type { Donation } from '../contexts/types';
 import { monthOf, withWeekday } from '../services/domain/dates';
@@ -80,19 +80,33 @@ function useDonationsForSummary(donations: readonly Donation[], includeInactive:
   return useMemo(() => (includeInactive ? donations : withoutInactiveMembers(donations, members)), [donations, members, includeInactive]);
 }
 
+type MemberById = ReturnType<typeof useMemberById>;
+// shortcut: 직전 한 번의 결과만 기억합니다. 화면 표와 클라우드 저장용 표(useCloudUpload)가 같은 입력이면 한 번만 계산하게 함. 표를 여러 개 동시에 띄우게 되면 입력별 캐시로 바꾸세요.
+let lastMatrix: { key: readonly unknown[]; value: ReturnType<typeof buildWeeklyMatrix> } | null = null;
+
+/** 주별·월별 교차표(성도 × 헌금 종류). 동명이인 순서는 연락처 뒷4자리 → 직분 → id, 이름은 성도의 지금 이름. */
+export function weeklyMatrixOf(donations: readonly Donation[], types: Parameters<typeof buildWeeklyMatrix>[1], range: { start: string; end: string }, memberById: MemberById) {
+  const key = [donations, types, range, memberById];
+  if (lastMatrix && key.every((k, i) => k === lastMatrix!.key[i])) return lastMatrix.value;
+  const value = buildWeeklyMatrix(donations, types, range, (id) => memberOrderKey(memberById.get(id)), (id) => memberById.get(id)?.name);
+  lastMatrix = { key, value };
+  return value;
+}
+
 /** 주별 보고서(종합 보고서의 기간 '주별'): 선택 주(일~토)를 헌금 종류 × 성도명 교차표로 집계 */
 export function useWeeklyMatrix(f: ReportFilters, hidden: ReadonlySet<string> = NO_HIDDEN, includeInactive = true) {
   const types = useOfferingTypes();
-  const orderKey = useMemberOrderKey();
   const range = f.personRange!;
   const donations = useDonationsForSummary(f.donations, includeInactive);
   const memberById = useMemberById();
   return useMemo(() => {
-    const matrix = buildWeeklyMatrix(withoutTypes(donations, hidden), typesWithout(types, hidden), range, orderKey, (id) => memberById.get(id)?.name);
+    const matrix = weeklyMatrixOf(withoutTypes(donations, hidden), typesWithout(types, hidden), range, memberById);
     // 주별은 "시작 ~ 종료", 월별은 "YYYY-MM"으로 표시
     const rangeLabel = f.personKind === 'MONTH' ? range.start.slice(0, 7) : f.personKind === 'DAY' ? withWeekday(range.start) : `${withWeekday(range.start)} ~ ${withWeekday(range.end)}`;
-    return { matrix, rangeLabel, hasData: matrix.count > 0 };
-  }, [donations, types, range, orderKey, hidden, f.personKind, memberById]);
+    // 고른 종류·성도 때문에 비었는지(내역 자체는 있음) 구별해 빈 화면 문구를 다르게 보여 줍니다.
+    const filteredOut = matrix.count === 0 && f.donations.some((d) => d.date >= range.start && d.date <= range.end);
+    return { matrix, rangeLabel, hasData: matrix.count > 0, filteredOut };
+  }, [donations, types, range, hidden, f.personKind, f.donations, memberById]);
 }
 
 /** 종합 보고서에 노출할 내역(숨김 종류 제외)이 하나라도 있는지. 인쇄·PDF 저장 버튼의 활성 조건으로 씁니다. */

@@ -26,7 +26,9 @@ export interface AuditDonationView {
  * 연도를 옮긴 수정은 새 연도의 이력 장부에 기록되므로 모든 연도의 이력을 불러와 날짜로 거릅니다.
  */
 export function useAuditLogTab(f: ReportFilters) {
-  const { ensureAuditYear } = useDonationActions();
+  const { ensureAuditYear, releaseAudits } = useDonationActions();
+  // 모든 연도의 이력을 올리므로, 이 탭을 떠나면 메모리에서 내립니다.
+  useEffect(() => releaseAudits, [releaseAudits]);
   const years = useDonationYears();
   const audits = useAllAudits();
   const typeById = useOfferingTypeById();

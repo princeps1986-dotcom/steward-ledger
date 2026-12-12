@@ -91,7 +91,10 @@ export function ListTab({ f }: { f: ReportFilters }) {
             </div>
           );
         })}
-        {r.count === 0 ? <p className="px-3 py-4 text-center text-sm text-gray-500">이 기간에 저장된 헌금 내역이 없습니다.</p> : null}
+        {/* 읽는 중에는 '없음'을 띄우지 않고, 이름으로 걸러 비었으면 그렇다고 알립니다. */}
+        {r.count === 0 && !r.loading ? (
+          <p className="px-3 py-4 text-center text-sm text-gray-500">{r.query.trim() ? `'${r.query.trim()}'(으)로 찾은 내역이 없습니다.` : '이 기간에 저장된 헌금 내역이 없습니다.'}</p>
+        ) : null}
       </div>
       <Pager paging={paging} />
       <DonationEditModal editor={editor} />
