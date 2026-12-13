@@ -74,6 +74,11 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('update:progress', listener);
     return () => ipcRenderer.removeListener('update:progress', listener);
   },
+  onSystemLock: (handler) => {
+    const listener = () => handler();
+    ipcRenderer.on('system:lock', listener);
+    return () => ipcRenderer.removeListener('system:lock', listener);
+  },
   onBackupCancelled: (handler) => {
     const listener = () => handler();
     ipcRenderer.on('backup:cancelled', listener);

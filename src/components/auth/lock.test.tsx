@@ -25,6 +25,11 @@ function setDesktop(o: { hasPin?: boolean; verify?: Verify; unlock?: Unlock; loc
     authSetPin: vi.fn(async () => ({ ok: true as const })),
     authLogout: vi.fn(async () => undefined),
     onBackupRequest: vi.fn(() => () => undefined),
+    systemLock: () => undefined as void,
+    onSystemLock: vi.fn((handler: () => void) => {
+      api.systemLock = handler;
+      return () => undefined;
+    }),
   };
   window.desktop = api as unknown as DesktopApi;
   return api;
@@ -89,6 +94,15 @@ describe('자동 잠금', () => {
     await lockIt();
     expect(screen.getByText('앱 내용')).toBeTruthy(); // 가려졌을 뿐 그대로 있음
     expect(document.querySelector('[inert]')).not.toBeNull();
+  });
+
+  it('Windows를 잠그거나 절전에 들어가면(main의 알림) 15분을 기다리지 않고 바로 잠근다', async () => {
+    const api = setDesktop();
+    render(gate);
+    await screen.findByText('앱 내용');
+    act(() => api.systemLock());
+    expect(await screen.findByRole('dialog', { name: '잠금' })).toBeTruthy();
+    expect(screen.getByText('앱 내용')).toBeTruthy(); // 입력 내용은 남음
   });
 
   it('PIN이 맞으면 풀린다', async () => {

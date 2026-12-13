@@ -23,6 +23,7 @@ function setDesktop(o: { email?: string | null; login?: () => Promise<Login>; lo
     authRecover: vi.fn(async (): Promise<{ ok: true } | { error: string }> => ({ ok: true })),
     authVerifyEmail: vi.fn(async (): Promise<{ ok: true } | { error: string }> => ({ ok: true })),
     onBackupRequest: vi.fn((_handler: () => Promise<unknown>) => () => undefined),
+    onSystemLock: vi.fn(() => () => undefined),
   };
   window.desktop = api as unknown as DesktopApi;
   return api;

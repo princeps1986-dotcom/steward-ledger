@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { CurrentUser } from '../services/auth/currentUser';
 import type { DesktopApi } from '../services/desktopBridge';
 import { messageOf } from '../services/errorMessage';
@@ -19,6 +19,7 @@ interface Deps {
 export function useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin }: Deps) {
   const lock = useCallback(() => setPhase((p) => (p === 'ready' ? 'locked' : p)), [setPhase]);
   useIdleLock(!!api && phase === 'ready', lock); // 로그인이 없는 브라우저(시연) 모드는 잠그지 않습니다(풀 방법이 없음).
+  useEffect(() => api?.onSystemLock(lock), [api, lock]); // Windows 잠금·절전이면 바로 잠금(로그인 전 화면은 lock이 그대로 둠)
 
   // 풀기 직전에 main의 최신 계정 상태를 확인합니다: 그 사이 사용 중지됐거나 역할이 바뀌었으면 풀지 않고 다시 로그인하게 합니다.
   const resume = useCallback(async (): Promise<string | null> => {

@@ -4,7 +4,7 @@
 // - 종료 시 자동 백업 (렌더러에 백업 내용 요청 → 파일 기록 → 최근 10개+달마다 1개 보관)
 // - 외부 탐색·새 창은 모두 차단(메일·웹 링크도 열지 않음)
 process.env.TZ = 'Asia/Seoul'; // 날짜·시각은 PC 설정과 상관없이 서울 기준(화면 프로세스도 상속)
-const { app, BrowserWindow, Menu, protocol, net, ipcMain, dialog, shell, session, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, protocol, net, ipcMain, dialog, shell, session, safeStorage, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
@@ -879,6 +879,12 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     });
     Menu.setApplicationMenu(null); // 기본 메뉴의 다시 불러오기(Ctrl+R)·확대 같은 단축키를 없앱니다(다시 불러오면 잠금 화면이 사라지므로)
     mainWindow = createWindow();
+    // Windows를 잠그거나(Win+L) 절전에 들어가면 화면도 바로 잠급니다(15분 자동 잠금을 기다리지 않음). 함께 쓰는 사무실 PC에서 자리를 비울 때.
+    const lockScreen = () => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('system:lock');
+    };
+    powerMonitor.on('lock-screen', lockScreen);
+    powerMonitor.on('suspend', lockScreen);
   });
 
   app.on('window-all-closed', () => app.quit());
