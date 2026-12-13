@@ -3,7 +3,7 @@ import { withWeekday } from './dates';
 import type { buildWeeklyMatrix } from './weekly';
 
 /** 클라우드에 올리는 보고서(주별·월별 집계 표). 열람 웹사이트(report-viewer)가 같은 모양을 읽습니다. */
-export type CloudReportKind = 'weekly' | 'monthly';
+type CloudReportKind = 'weekly' | 'monthly';
 type Matrix = ReturnType<typeof buildWeeklyMatrix>;
 
 export interface CloudReport {

@@ -29,7 +29,7 @@ interface BackupFileInfo {
 }
 
 /** 복원 기록(main이 오류 로그에 남김). 개인정보 없이 파일 이름·연도·건수만 */
-export interface RestoreLogEntry {
+interface RestoreLogEntry {
   stage: 'start' | 'done' | 'fail';
   file: string;
   years: string[];
@@ -47,7 +47,7 @@ export interface SavedFileInfo {
   name: string;
 }
 
-export interface ReceiptBaseInfo {
+interface ReceiptBaseInfo {
   /** 안내용 폴더 경로 */
   label: string;
   onOneDrive: boolean;
@@ -101,6 +101,10 @@ export interface DesktopApi {
   downloadUpdate(): Promise<{ ready?: true; error?: string }>;
   /** 보고서 클라우드 연결 상태(관리자·재정담당). 토큰 비밀값은 오지 않습니다. */
   cloudStatus(): Promise<CloudStatus | { error: string }>;
+  /** 이메일 본인 확인 목록 자동 관리(관리자): ready=이 앱에 목록 설정이 있음, configured=API 토큰을 넣었음 */
+  verifyListStatus(): Promise<{ ready: boolean; configured: boolean } | { error: string }>;
+  /** API 토큰 저장(목록을 실제로 읽어 본 뒤). 기본 관리자·승인된 계정 중 목록에 없던 added명을 함께 넣음. 토큰 값은 다시 돌려받을 수 없음 */
+  verifyListSaveToken(token: string): Promise<{ ok: true; added: number } | { error: string }>;
   /** 클라우드 연결 정보 저장(관리자). clientSecret을 비우면 저장된 값을 그대로 씁니다. */
   cloudSaveConfig(form: { endpoint: string; clientId: string; clientSecret: string }): Promise<{ ok: true } | { error: string }>;
   /** [연결 확인](관리자): 서비스 토큰을 붙여 열람 웹사이트의 /api/health */
@@ -111,21 +115,21 @@ export interface DesktopApi {
   onUpdateProgress(handler: (percent: number) => void): () => void;
   /** 복원 기록을 main의 오류 로그에 남깁니다. */
   logRestore?(entry: RestoreLogEntry): void;
-  /** 로그인 상태: email=지금 로그인한 계정(없으면 null), isDefaultAdmin=기본 관리자(복구 코드를 다룸) */
+  /** 로그인 상태: email=지금 로그인한 계정(없으면 null), isDefaultAdmin=기본 관리자 */
   authStatus(): Promise<AuthStatus>;
   /** 로그인 화면에서 이메일을 넣었을 때의 상태(등록 안 됨·승인 대기·비밀번호 없음·사용 중·사용 중지) */
   authLookup(email: string): Promise<AccountLookup | AuthError>;
   /** [가입하기]: 승인 대기 계정을 만듭니다(관리자가 승인해야 로그인). */
   authSignUp(form: { email: string; password: string }): Promise<{ ok: true } | AuthError>;
-  /** 비밀번호가 없는 계정의 비밀번호 만들기(로그인되지는 않음). 기본 관리자면 recoveryCode를 한 번만 돌려줍니다. 목록을 다시 만들 때(needsCode)는 code에 복구 코드. */
-  authCreatePassword(form: { email: string; password: string; code?: string }): Promise<{ ok: true; recoveryCode?: string } | AuthError>;
+  /** 비밀번호가 없는 계정의 비밀번호 만들기(로그인되지는 않음). 본인 확인이 필요한 계정(emailCheck)은 먼저 authVerifyEmail. */
+  authCreatePassword(form: { email: string; password: string }): Promise<{ ok: true } | AuthError>;
   /** 이메일 + 비밀번호 로그인(인터넷 필요 없음). 비밀번호는 main이 확인하고 화면에는 계정만 돌려줍니다. */
   authLogin(form: { email: string; password: string }): Promise<{ email: string; role: Role } | AuthError>;
-  /** 기본 관리자의 복구 코드로 비밀번호 재설정. 새 복구 코드를 돌려줍니다(예전 코드는 못 씀). */
-  authRecover(form: { email: string; code: string; password: string }): Promise<{ recoveryCode: string } | AuthError>;
+  /** 비밀번호를 잊었을 때 재설정(누구나, authVerifyEmail을 먼저 마쳐야 함) */
+  authRecover(form: { email: string; password: string }): Promise<{ ok: true } | AuthError>;
+  /** 이메일 본인 확인: Cloudflare 확인 창(일회용 PIN)을 열고, 같은 이메일로 확인되면 5분 동안 비밀번호 만들기·재설정을 한 번 허용합니다. */
+  authVerifyEmail(email: string): Promise<{ ok: true } | AuthError>;
   authChangePassword(current: string, next: string): Promise<{ ok: true } | AuthError>;
-  /** 기본 관리자 본인이 복구 코드를 새로 만듭니다(현재 비밀번호 확인). */
-  authRenewRecovery(password: string): Promise<{ recoveryCode: string } | AuthError>;
   /** 잠금 풀기(비밀번호). 계정이 중지·삭제됐으면 main이 로그아웃시킵니다. */
   authUnlockPassword(password: string): Promise<{ ok: true } | AuthError>;
   /** 자동 잠금 해제용 PIN(숫자 6자리)을 만듭니다. 로그인한 계정의 것만 다룹니다. */
@@ -138,10 +142,11 @@ export interface DesktopApi {
   usersLog(): Promise<{ log: AccountLogEntry[]; rebuiltAt: string | null } | { error: string }>;
   usersAckRebuilt(): Promise<{ ok: true } | { error: string }>;
   /** 가입 신청 승인(역할을 줌) */
-  usersApprove(email: string, role: Role): Promise<{ ok: true } | { error: string }>;
+  /** warning: 계정은 바꿨지만 이메일 본인 확인 목록(Cloudflare)에 넣거나 빼지 못함 */
+  usersApprove(email: string, role: Role): Promise<{ ok: true; warning?: string } | { error: string }>;
   /** 가입 신청이면 거절, 승인된 계정이면 삭제 */
-  usersRemove(email: string): Promise<{ ok: true } | { error: string }>;
-  /** 비밀번호를 지움(그 사람은 이메일만 넣고 새로 만듦) */
+  usersRemove(email: string): Promise<{ ok: true; warning?: string } | { error: string }>;
+  /** 비밀번호를 지움(그 사람은 이메일 본인 확인 뒤 새로 만듦) */
   usersResetPassword(email: string): Promise<{ ok: true } | { error: string }>;
   usersSetRole(email: string, role: Role): Promise<{ ok: true } | { error: string }>;
   usersSetDisabled(email: string, disabled: boolean): Promise<{ ok: true } | { error: string }>;
@@ -152,19 +157,19 @@ export interface DesktopApi {
   authLogout(): Promise<void>;
 }
 
-/** 실패 문구. 비밀번호(복구 코드)를 5번 틀려 막혔으면 다시 시도할 수 있을 때까지 남은 초 */
+/** 실패 문구. 비밀번호를 5번 틀려 막혔으면 다시 시도할 수 있을 때까지 남은 초 */
 export interface AuthError {
   error: string;
   waitSeconds?: number;
 }
 
 /** unknown=등록 안 됨(가입하기) · pending=승인 대기 · noPassword=비밀번호 만들기 · active=비밀번호 입력 · disabled=사용 중지 */
-export type AccountState = 'unknown' | 'pending' | 'noPassword' | 'active' | 'disabled';
-export interface AccountLookup {
+type AccountState = 'unknown' | 'pending' | 'noPassword' | 'active' | 'disabled';
+interface AccountLookup {
   state: AccountState;
   isDefaultAdmin: boolean;
-  /** 계정 목록을 다시 만드는 중이라 기본 관리자가 복구 코드를 넣어야 함 */
-  needsCode?: boolean;
+  /** noPassword인데 비밀번호를 만들기 전에 이메일 본인 확인(authVerifyEmail)을 해야 함(초기화된 계정·계정 목록을 다시 만드는 기본 관리자) */
+  emailCheck?: boolean;
   /** active인데 5번 틀려 막혀 있으면 남은 초 */
   waitSeconds?: number;
 }
@@ -192,11 +197,11 @@ export interface AccountLogEntry {
   kind?: AccountLogKind;
 }
 
-export interface AuthStatus {
+interface AuthStatus {
   email: string | null;
   role: Role | null;
   hasPin: boolean;
-  /** 기본 관리자(복구 코드를 다루고, 다른 관리자가 내리거나 지울 수 없음) */
+  /** 기본 관리자(다른 관리자가 내리거나 지울 수 없음) */
   isDefaultAdmin?: boolean;
   /** 화면을 다시 불러와 잠김: PIN·비밀번호로 풀기 전에는 main이 데이터 열쇠를 주지 않음 */
   locked?: boolean;

@@ -18,7 +18,7 @@ afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force
 
 describe('authConfig 로컬 덮어쓰기', () => {
   it('로컬 파일이 없으면 커밋된 빈 값 그대로다', () => {
-    expect(load()).toEqual({ defaultAdmin: '' });
+    expect(load()).toEqual({ defaultAdmin: '', verifyUrl: '', accessTeam: '', verifyAud: '', cfAccountId: '', verifyListId: '' });
   });
   it('로컬 파일 값이 덮어쓴다', () => {
     expect(load("module.exports = { defaultAdmin: 'a@b.org' };").defaultAdmin).toBe('a@b.org');

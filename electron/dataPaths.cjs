@@ -75,4 +75,4 @@ function oldPcKeyFiles(names) {
   return names.filter((n) => /^backup-key\.bin\.\d{8}_\d{6}\.old$/.test(n)).sort().reverse();
 }
 
-module.exports = { resolveUserDataDir, backupsToPrune, latestFullBackup, oldPcKeyFiles, USER_DATA_NAME };
+module.exports = { resolveUserDataDir, backupsToPrune, latestFullBackup, oldPcKeyFiles };

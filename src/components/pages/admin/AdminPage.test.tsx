@@ -40,7 +40,8 @@ function setDesktop({ me = 'me@b.c', rebuilt = { at: null as string | null }, ap
     usersSetRole: vi.fn(ok),
     usersSetDisabled: vi.fn(ok),
     cloudStatus: vi.fn(async () => ({ configured: true, endpoint: 'https://r.example.workers.dev', clientId: 'id.access' })),
-    authRenewRecovery: vi.fn(async (pw: string) => (pw === 'Passw0rd!' ? { recoveryCode: 'K7QM-4RTX-9HWP-C2ND' } : { error: '비밀번호가 맞지 않습니다.' })),
+    verifyListStatus: vi.fn(async () => ({ ready: true, configured: false })),
+    verifyListSaveToken: vi.fn(async (t: string): Promise<{ ok: true; added: number } | { error: string }> => (t === 'good' ? { ok: true, added: 2 } : { error: '토큰으로 확인 목록을 읽지 못했습니다.' })),
   };
   window.desktop = api as unknown as DesktopApi;
   setCurrentUser({ email: me, role: 'admin' });
@@ -84,6 +85,35 @@ describe('관리자 탭', () => {
     await screen.findByText('wait@b.c');
     fireEvent.click(screen.getByRole('button', { name: '승인' }));
     expect(await screen.findByText('관리자는 최대 3명입니다.')).toBeTruthy();
+  });
+
+  it('[이메일 본인 확인 목록]에 토큰을 넣으면 저장하고, 틀리면 사유를 보여 준다', async () => {
+    const api = setDesktop();
+    render(<AdminPage />);
+    const box = await screen.findByLabelText('Cloudflare API 토큰');
+    const save = within(box.closest('section')!).getByRole('button', { name: '저장' });
+    fireEvent.change(box, { target: { value: 'bad' } });
+    fireEvent.click(save);
+    expect(await screen.findByText('토큰으로 확인 목록을 읽지 못했습니다.')).toBeTruthy();
+    // 토큰은 저장됐지만 기존 계정 넣기만 실패: 오류와 함께 표시는 '토큰 저장됨'
+    api.verifyListSaveToken.mockResolvedValueOnce({ error: '토큰은 저장했지만 기존 계정 1명을 확인 목록에 넣지 못했습니다(코드 500).' });
+    api.verifyListStatus.mockResolvedValueOnce({ ready: true, configured: true });
+    fireEvent.change(box, { target: { value: 'half' } });
+    fireEvent.click(save);
+    expect(await screen.findByText(/기존 계정 1명을 확인 목록에 넣지 못했습니다/)).toBeTruthy();
+    expect(await screen.findByText('토큰 저장됨')).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'good' } });
+    fireEvent.click(save);
+    expect(await screen.findByText(/기존 계정 2명을 확인 목록에 넣었습니다/)).toBeTruthy();
+    expect(api.verifyListSaveToken).toHaveBeenLastCalledWith('good');
+  });
+
+  it('승인은 됐지만 본인 확인 목록에 넣지 못했으면 경고를 보여 준다', async () => {
+    setDesktop({ approve: async () => ({ ok: true, warning: '계정은 바꿨지만 이메일 본인 확인 목록에 넣지 못했습니다' }) as never });
+    render(<AdminPage />);
+    await screen.findByText('wait@b.c');
+    fireEvent.click(screen.getByRole('button', { name: '승인' }));
+    expect(await screen.findByText(/본인 확인 목록에 넣지 못했습니다/)).toBeTruthy();
   });
 
   it('기본 관리자 줄과 내 줄에는 초기화·중지·삭제 단추가 없고, 기본 관리자의 역할은 잠겨 있다', async () => {
@@ -130,26 +160,6 @@ describe('관리자 탭', () => {
     fireEvent.change(screen.getByLabelText('me@b.c 역할'), { target: { value: 'viewer' } });
     fireEvent.click(await screen.findByRole('button', { name: '바꾸기' }));
     await waitFor(() => expect(api.usersSetRole).toHaveBeenCalledWith('me@b.c', 'viewer'));
-  });
-
-  it('[복구 코드 새로 만들기]는 기본 관리자 본인에게만 보이고, 비밀번호를 확인한 뒤 새 코드를 보여 준다', async () => {
-    setDesktop();
-    const { unmount } = render(<AdminPage />);
-    await screen.findByText('fin@b.c');
-    expect(screen.queryByRole('button', { name: '복구 코드 새로 만들기' })).toBeNull();
-    unmount();
-
-    const api = setDesktop({ me: 'boss@b.c' });
-    render(<AdminPage />);
-    fireEvent.click(await screen.findByRole('button', { name: '복구 코드 새로 만들기' }));
-    const dialog = await screen.findByRole('dialog', { name: '복구 코드 새로 만들기' });
-    fireEvent.change(within(dialog).getByLabelText('현재 비밀번호'), { target: { value: 'wrong' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '새로 만들기' }));
-    expect(await within(dialog).findByText('비밀번호가 맞지 않습니다.')).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText('현재 비밀번호'), { target: { value: 'Passw0rd!' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '새로 만들기' }));
-    expect((await screen.findAllByText('K7QM-4RTX-9HWP-C2ND')).length).toBeGreaterThan(0); // 화면과 인쇄용 종이에 같이 있음
-    expect(api.authRenewRecovery).toHaveBeenLastCalledWith('Passw0rd!');
   });
 
   it('계정 목록이 새로 만들어졌으면 경고를 보이고, [확인했습니다]를 누르면 사라진다', async () => {

@@ -19,8 +19,9 @@ function setDesktop(o: { email?: string | null; login?: () => Promise<Login>; lo
     authLookup: vi.fn(async () => o.lookup ?? { state: 'active' as const, isDefaultAdmin: false }),
     authLogin: vi.fn(o.login ?? (async () => ({ email: 'a@b.c', role: 'finance' as const }))),
     authSignUp: vi.fn(async () => ({ ok: true as const })),
-    authCreatePassword: vi.fn(async () => ({}) as { recoveryCode?: string }),
-    authRecover: vi.fn(async () => ({ recoveryCode: 'NEWC-ODE2-3456-789A' })),
+    authCreatePassword: vi.fn(async () => ({ ok: true as const })),
+    authRecover: vi.fn(async (): Promise<{ ok: true } | { error: string }> => ({ ok: true })),
+    authVerifyEmail: vi.fn(async (): Promise<{ ok: true } | { error: string }> => ({ ok: true })),
     onBackupRequest: vi.fn((_handler: () => Promise<unknown>) => () => undefined),
   };
   window.desktop = api as unknown as DesktopApi;
@@ -156,37 +157,23 @@ describe('AuthGate', () => {
     expect(await screen.findByRole('heading', { name: '비밀번호 입력' })).toBeTruthy();
   });
 
-  it('계정 목록을 다시 만들 때 기본 관리자는 복구 코드도 넣어야 비밀번호를 만든다', async () => {
-    const api = setDesktop({ lookup: { state: 'noPassword', isDefaultAdmin: true, needsCode: true } as Lookup });
+  it('본인 확인이 필요한 계정은 [이메일로 본인 확인]을 마쳐야 비밀번호 칸이 나오고, 실패하면 사유를 보여 준다', async () => {
+    const api = setDesktop({ lookup: { state: 'noPassword', isDefaultAdmin: false, emailCheck: true } as Lookup });
+    api.authVerifyEmail.mockResolvedValueOnce({ error: '본인 확인 창을 닫았습니다.' });
     render(app);
     await screen.findByLabelText('이메일');
     await enterEmail();
-    await screen.findByLabelText('복구 코드');
+    await screen.findByRole('heading', { name: '이메일 본인 확인' });
+    expect(screen.queryByLabelText('새 비밀번호')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '이메일로 본인 확인' }));
+    expect(await screen.findByText('본인 확인 창을 닫았습니다.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '이메일로 본인 확인' }));
+    await screen.findByRole('heading', { name: '비밀번호 만들기' });
+    expect(api.authVerifyEmail).toHaveBeenCalledWith('a@b.c');
     type('새 비밀번호', PW);
     type('새 비밀번호 확인', PW);
-    const btn = screen.getByRole('button', { name: '비밀번호 만들기' }) as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
-    type('복구 코드', 'k7qm4rtx9hwpc2nd');
-    expect(btn.disabled).toBe(false);
-    fireEvent.click(btn);
-    await waitFor(() => expect(api.authCreatePassword).toHaveBeenCalledWith({ email: 'a@b.c', password: PW, code: 'K7QM-4RTX-9HWP-C2ND' }));
-  });
-
-  it('복구 코드를 5번 틀려 막혔다가 [다시 시도]하면 막힌 그 화면(복구 코드 칸)으로 돌아간다', async () => {
-    const api = setDesktop({ lookup: { state: 'noPassword', isDefaultAdmin: true, needsCode: true } as Lookup });
-    api.authCreatePassword.mockResolvedValue({ error: '5분 뒤에 다시 시도하세요.', waitSeconds: 0.001 } as never);
-    render(app);
-    await screen.findByLabelText('이메일');
-    await enterEmail();
-    await screen.findByLabelText('복구 코드');
-    type('복구 코드', 'k7qm4rtx9hwpc2nd');
-    type('새 비밀번호', PW);
-    type('새 비밀번호 확인', PW);
-    fireEvent.click(await screen.findByRole('button', { name: '비밀번호 만들기' }));
-    const retry = (await screen.findByRole('button', { name: '다시 시도' })) as HTMLButtonElement;
-    await waitFor(() => expect(retry.disabled).toBe(false), { timeout: 2500 });
-    fireEvent.click(retry);
-    expect(await screen.findByLabelText('복구 코드')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호 만들기' }));
+    await waitFor(() => expect(api.authCreatePassword).toHaveBeenCalledWith({ email: 'a@b.c', password: PW }));
   });
 
   it('승인 대기 중인 이메일은 안내만 보여 준다', async () => {
@@ -198,19 +185,54 @@ describe('AuthGate', () => {
     expect(screen.queryByLabelText('비밀번호')).toBeNull();
   });
 
-  it('기본 관리자만 [복구 코드로 재설정]이 보이고, 재설정하면 새 복구 코드를 보여 준다', async () => {
-    const api = setDesktop({ lookup: { state: 'active', isDefaultAdmin: true } });
+  it('누구나 [비밀번호 재설정] → 이메일 본인 확인 뒤 새 비밀번호를 정하고, 다시 로그인한다', async () => {
+    for (const isDefaultAdmin of [false, true]) {
+      const api = setDesktop({ lookup: { state: 'active', isDefaultAdmin } });
+      render(app);
+      await screen.findByLabelText('이메일');
+      await enterEmail();
+      fireEvent.click(await screen.findByRole('button', { name: '비밀번호 재설정' }));
+      await screen.findByRole('heading', { name: '이메일 본인 확인' });
+      expect(screen.queryByLabelText('새 비밀번호')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '이메일로 본인 확인' }));
+      await screen.findByRole('heading', { name: '비밀번호 재설정' });
+      type('새 비밀번호', PW);
+      type('새 비밀번호 확인', PW);
+      fireEvent.click(screen.getByRole('button', { name: '재설정' }));
+      await screen.findByRole('heading', { name: '비밀번호를 만들었습니다' });
+      expect(api.authVerifyEmail).toHaveBeenCalledWith('a@b.c');
+      expect(api.authRecover).toHaveBeenCalledWith({ email: 'a@b.c', password: PW });
+      cleanup();
+    }
+  });
+
+  it('본인 확인이 지나 재설정이 거절되면 다시 확인하는 화면으로 돌아간다', async () => {
+    const api = setDesktop({ lookup: { state: 'active', isDefaultAdmin: false } });
+    api.authRecover.mockResolvedValueOnce({ error: '이메일 본인 확인을 먼저 하세요.' });
     render(app);
     await screen.findByLabelText('이메일');
     await enterEmail();
-    fireEvent.click(await screen.findByRole('button', { name: '복구 코드로 재설정' }));
-    await screen.findByRole('heading', { name: '복구 코드로 재설정' });
-    type('복구 코드', 'k7qm4rtx9hwpc2nd');
+    fireEvent.click(await screen.findByRole('button', { name: '비밀번호 재설정' }));
+    fireEvent.click(await screen.findByRole('button', { name: '이메일로 본인 확인' }));
+    await screen.findByRole('heading', { name: '비밀번호 재설정' });
     type('새 비밀번호', PW);
     type('새 비밀번호 확인', PW);
     fireEvent.click(screen.getByRole('button', { name: '재설정' }));
-    expect((await screen.findAllByText('NEWC-ODE2-3456-789A')).length).toBeGreaterThan(0);
-    expect(api.authRecover).toHaveBeenCalledWith({ email: 'a@b.c', code: 'K7QM-4RTX-9HWP-C2ND', password: PW });
+    await screen.findByRole('heading', { name: '이메일 본인 확인' });
+    expect(screen.getByText('이메일 본인 확인을 먼저 하세요.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '이메일로 본인 확인' }));
+    await screen.findByRole('heading', { name: '비밀번호 재설정' });
+    expect(api.authVerifyEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it('재설정 중 본인 확인 화면에서 [로그인으로 돌아가기]', async () => {
+    setDesktop({ lookup: { state: 'active', isDefaultAdmin: false } });
+    render(app);
+    await screen.findByLabelText('이메일');
+    await enterEmail();
+    fireEvent.click(await screen.findByRole('button', { name: '비밀번호 재설정' }));
+    fireEvent.click(await screen.findByRole('button', { name: '로그인으로 돌아가기' }));
+    expect(await screen.findByRole('heading', { name: '비밀번호 입력' })).toBeTruthy();
   });
 
   it('데이터 준비가 실패하면 사유와 [다시 시도]를 보여 주고, 다시 시도해 성공하면 앱을 연다', async () => {
