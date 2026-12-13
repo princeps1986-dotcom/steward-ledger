@@ -17,6 +17,7 @@ import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
 import { Pager } from '../../shared/Pager';
 import { usePaging } from '../../../hooks/usePaging';
+import { createExclusive } from '../../../hooks/exclusive';
 import { ReceiptSheet, type ReceiptData } from './ReceiptSheet';
 import { flip, MissingChurchModal, ReceiptNotices } from './ReceiptCommon';
 import { NameWithTag } from './NameWithTag';
@@ -82,6 +83,9 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
   const [result, setResult] = useState<Result | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
   const stopRef = useRef(false);
+  // 저장 위치를 확인하는 동안 단추가 아직 살아 있어, 두 번 누르면 저장이 둘 돌며 한 화면(영수증 한 장)을 함께 써 다른 성도의 영수증이 찍힐 수 있습니다.
+  const pdfBusy = useRef(false);
+  const exclusive = useMemo(() => createExclusive(pdfBusy), []);
   const busy = progress !== null;
   const loading = !loadFailed && loaded?.year !== year;
   const donations = loaded?.list ?? null;
@@ -202,7 +206,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
     if (first) void d.showInFolder(first);
   };
 
-  const startPdf = async () => {
+  const startPdf = () => exclusive(async () => {
     const d = desktop();
     // 브라우저는 파일을 폴더에 바로 쓸 수 없습니다. 단추는 같은 자리에 두고(헷갈리지 않게) 할 수 있는 방법을 알려 줍니다.
     if (!d) return setMessage({ kind: 'info', text: "성도별 PDF 저장은 PC 앱에서만 됩니다. 브라우저에서는 [인쇄]를 누른 뒤 인쇄 창의 대상(프린터)에서 'PDF로 저장'을 고르면 고른 성도 전원이 PDF 파일 하나로 저장됩니다." });
@@ -210,9 +214,9 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
     if ('error' in info) return setMessage({ kind: 'error', text: info.error });
     if (info.onOneDrive) return setOneDrive(info.label);
     await saveAll('documents');
-  };
+  });
 
-  const pickOther = async () => {
+  const pickOther = () => exclusive(async () => {
     const d = desktop();
     if (!d) return;
     const pick = await d.receiptPickBase().catch((err: Error) => ({ error: err.message }));
@@ -224,7 +228,7 @@ export function BulkReceiptModal({ f, onClose, onNavigate }: Props) {
     if (pick.onOneDrive) return setOneDrive(pick.label); // 고른 곳도 OneDrive: 다시 경고
     setOneDrive(null);
     await saveAll(pick.token);
-  };
+  });
 
   const run = (what: 'print' | 'pdf') => {
     setAskMissing(null);

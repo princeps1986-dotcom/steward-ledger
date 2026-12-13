@@ -84,6 +84,19 @@ describe('기부금영수증 일괄 발급 창', () => {
     expect(d.showInFolder).toHaveBeenCalledWith('D:\\김철수_1234\\기부금영수증_2026_1234_김철수.pdf');
   });
 
+  it('저장 위치를 확인하는 동안 두 번 눌러도 한 번만 저장한다(두 저장이 영수증 화면을 함께 쓰지 않게)', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((ok) => (release = ok));
+    const save = vi.fn(async () => ({ path: 'D:\\a.pdf' }));
+    setup({ receiptBaseInfo: async () => (await held, { label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });
+    await selectAll();
+    savePdf();
+    savePdf();
+    release();
+    expect(await screen.findByText('3건 저장')).toBeTruthy();
+    expect(save).toHaveBeenCalledTimes(3);
+  });
+
   it('체크를 푼 성도는 저장하지 않는다', async () => {
     const save = vi.fn(async () => ({ path: 'D:\\a.pdf' }));
     setup({ receiptBaseInfo: async () => ({ label: 'C:\\Docs', onOneDrive: false }), receiptSavePdfTo: save });
