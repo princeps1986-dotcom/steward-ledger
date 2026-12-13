@@ -1,11 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { desktop, type AuthError } from '../../services/desktopBridge';
 import { messageOf } from '../../services/errorMessage';
-import { formatRecoveryCode, passwordOk } from '../../services/auth/password';
+import { passwordOk } from '../../services/auth/password';
 import { AuthCard, FIELD, FieldError, LABEL, LINK_BUTTON, MAIN_BUTTON } from './AuthCard';
 import { PasswordField } from './PasswordField';
 import { PasswordRules } from './PasswordRules';
-import { RecoveryCode } from './RecoveryCode';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -16,33 +15,37 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Step =
   | { kind: 'email' }
   | { kind: 'password'; email: string; isDefaultAdmin: boolean }
-  | { kind: 'create'; email: string; mode: 'set' | 'signup'; isDefaultAdmin: boolean; needsCode?: boolean; resetCode?: boolean }
+  | { kind: 'create'; email: string; mode: 'set' | 'signup'; isDefaultAdmin: boolean; emailCheck?: boolean; verified?: boolean }
   | { kind: 'done'; email: string; result: 'created' | 'signedUp'; isDefaultAdmin: boolean }
   | { kind: 'status'; email: string; status: 'pending' | 'disabled' | 'wait'; until?: number; isDefaultAdmin: boolean; back?: Step }
-  | { kind: 'recover'; email: string }
-  | { kind: 'code'; email: string; code: string };
+  | { kind: 'recover'; email: string; isDefaultAdmin: boolean; verified?: boolean };
 
 const call = <T,>(p: Promise<T> | undefined): Promise<T | AuthError> => (p ?? Promise.resolve({ error: '이 PC 앱에서만 로그인할 수 있습니다.' } as AuthError)).catch((e: unknown) => ({ error: messageOf(e) }));
 
-/** 로그인·가입·비밀번호 만들기·복구 코드 화면(PC앱). login은 useAuthGate의 것(성공하면 앱을 엶). notice = 로그아웃된 사유 등 */
+/** 로그인·가입·비밀번호 만들기·재설정 화면(PC앱). login은 useAuthGate의 것(성공하면 앱을 엶). notice = 로그아웃된 사유 등 */
 export function LoginScreen({ login, notice }: { login(form: { email: string; password: string }): Promise<AuthError | null>; notice: string | null }) {
   const api = desktop();
   const [step, setStep] = useState<Step>({ kind: 'email' });
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [again, setAgain] = useState('');
-  const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const go = (next: Step) => {
     setPw('');
     setAgain('');
-    setCode('');
     setError(null);
     setStep(next);
   };
   const toStart = () => go({ kind: 'email' });
+  /** 이메일 본인 확인(Cloudflare 확인 창, 일회용 PIN). 확인되면 그 단계를 verified로 다시 그립니다. */
+  const verifyEmail = (s: Extract<Step, { kind: 'create' | 'recover' }>) =>
+    void run(async () => {
+      const r = await call(api?.authVerifyEmail(s.email));
+      if ('error' in r) return setError(r.error);
+      go({ ...s, verified: true });
+    });
   /** 5번 틀려 막혔으면 기다리는 안내로(기다린 뒤 [다시 시도]는 막힌 그 화면으로), 아니면 칸 아래에 오류 */
   const showError = (r: AuthError, back: Extract<Step, { email: string }>) => {
     if (r.waitSeconds) go({ kind: 'status', email: back.email, status: 'wait', until: Date.now() + r.waitSeconds * 1000, isDefaultAdmin: 'isDefaultAdmin' in back ? back.isDefaultAdmin : true, back });
@@ -67,7 +70,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
       setEmail(e);
       const d = r.isDefaultAdmin;
       if (r.state === 'active') go(r.waitSeconds ? { kind: 'status', email: e, status: 'wait', until: Date.now() + r.waitSeconds * 1000, isDefaultAdmin: d } : { kind: 'password', email: e, isDefaultAdmin: d });
-      else if (r.state === 'noPassword') go({ kind: 'create', email: e, mode: 'set', isDefaultAdmin: d, needsCode: !!r.needsCode, resetCode: !!r.resetCode });
+      else if (r.state === 'noPassword') go({ kind: 'create', email: e, mode: 'set', isDefaultAdmin: d, emailCheck: !!r.emailCheck });
       else if (r.state === 'unknown') go({ kind: 'create', email: e, mode: 'signup', isDefaultAdmin: d });
       else go({ kind: 'status', email: e, status: r.state, isDefaultAdmin: d });
     });
@@ -116,26 +119,42 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
           </button>
         </form>
         <p className="mt-5 text-sm text-gray-600">
-          {step.isDefaultAdmin ? (
-            <>
-              비밀번호를 잊으셨나요?{' '}
-              <button type="button" className={LINK_BUTTON} onClick={() => go({ kind: 'recover', email: step.email })}>
-                복구 코드로 재설정
-              </button>
-            </>
-          ) : (
-            '비밀번호를 잊으셨나요? 관리자에게 비밀번호 초기화를 요청하세요.'
-          )}
+          비밀번호를 잊으셨나요?{' '}
+          <button type="button" className={LINK_BUTTON} onClick={() => go({ kind: 'recover', email: step.email, isDefaultAdmin: step.isDefaultAdmin })}>
+            비밀번호 재설정
+          </button>
         </p>
+      </AuthCard>
+    );
+  }
+
+  if ((step.kind === 'create' && step.emailCheck && !step.verified) || (step.kind === 'recover' && !step.verified)) {
+    return (
+      <AuthCard
+        title="이메일 본인 확인"
+        lead={
+          <>
+            <EmailLine email={step.email} onChange={toStart} />
+            <p className="mt-1">{step.kind === 'recover' ? '비밀번호를 다시 정하기' : '비밀번호를 만들기'} 전에 이 이메일이 본인 것인지 확인합니다. [이메일로 본인 확인]을 누르면 확인 창이 열립니다. 그 창에 이 이메일을 넣고, 메일로 온 일회용 코드를 넣으세요(인터넷 필요).</p>
+          </>
+        }
+      >
+        <FieldError text={error} />
+        <button type="button" className={`${MAIN_BUTTON} mt-2`} autoFocus disabled={busy} onClick={() => verifyEmail(step)}>
+          {busy ? '확인 창에서 기다리는 중…' : '이메일로 본인 확인'}
+        </button>
+        {step.kind === 'recover' ? (
+          <button type="button" className={`${LINK_BUTTON} mt-5`} onClick={() => go({ kind: 'password', email: step.email, isDefaultAdmin: step.isDefaultAdmin })}>
+            로그인으로 돌아가기
+          </button>
+        ) : null}
       </AuthCard>
     );
   }
 
   if (step.kind === 'create') {
     const signup = step.mode === 'signup';
-    // 넣어야 할 코드: 계정 목록을 다시 만드는 기본 관리자는 복구 코드, 관리자가 초기화한 계정은 초기화 코드
-    const codeLabel = step.needsCode ? '복구 코드' : step.resetCode ? '초기화 코드' : null;
-    const ready = passwordOk(pw) && pw === again && (!codeLabel || formatRecoveryCode(code).length === 19);
+    const ready = passwordOk(pw) && pw === again;
     const submit = (ev: FormEvent) => {
       ev.preventDefault();
       if (!ready) return;
@@ -146,9 +165,9 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
           if ('error' in r) return setError(r.error);
           return go({ kind: 'done', email: step.email, result: 'signedUp', isDefaultAdmin: step.isDefaultAdmin });
         }
-        const r = await call(api?.authCreatePassword(codeLabel ? { ...form, code } : form));
+        const r = await call(api?.authCreatePassword(form));
         if ('error' in r) return showError(r, step);
-        go(r.recoveryCode ? { kind: 'code', email: step.email, code: r.recoveryCode } : { kind: 'done', email: step.email, result: 'created', isDefaultAdmin: step.isDefaultAdmin });
+        go({ kind: 'done', email: step.email, result: 'created', isDefaultAdmin: step.isDefaultAdmin });
       });
     };
     return (
@@ -164,27 +183,15 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
             <>
               <EmailLine email={step.email} onChange={toStart} />
               <p className="mt-1">
-                {step.needsCode
-                  ? '이 PC의 계정 목록이 없어져 다시 만듭니다. 기본 관리자임을 확인하도록 보관해 둔 복구 코드와 새 비밀번호를 넣으세요.'
-                  : step.resetCode
-                    ? '관리자에게 받은 초기화 코드와 새 비밀번호를 넣으세요. 코드가 없으면 관리자에게 [비밀번호 초기화]를 요청하세요.'
-                    : '이 계정에서 쓸 비밀번호를 새로 만드세요.'}
+                {step.verified ? '본인 확인을 마쳤습니다. 10분 안에 이 계정에서 쓸 비밀번호를 새로 만드세요.' : '이 계정에서 쓸 비밀번호를 새로 만드세요.'}
               </p>
             </>
           )
         }
       >
         <form onSubmit={submit} className="space-y-4">
-          {codeLabel ? (
-            <div>
-              <label htmlFor="create-code" className={LABEL}>
-                {codeLabel}
-              </label>
-              <input id="create-code" className={`${FIELD} font-mono tracking-[0.08em]`} autoFocus autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(formatRecoveryCode(e.target.value))} placeholder="XXXX-XXXX-XXXX-XXXX" />
-            </div>
-          ) : null}
           <div>
-            <PasswordField label="새 비밀번호" value={pw} onChange={setPw} autoFocus={!codeLabel} autoComplete="new-password" />
+            <PasswordField label="새 비밀번호" value={pw} onChange={setPw} autoFocus autoComplete="new-password" />
             <PasswordRules pw={pw} />
           </div>
           <PasswordField label="새 비밀번호 확인" value={again} onChange={setAgain} autoComplete="new-password" />
@@ -194,14 +201,6 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
             {signup ? '가입 신청' : '비밀번호 만들기'}
           </button>
         </form>
-      </AuthCard>
-    );
-  }
-
-  if (step.kind === 'code') {
-    return (
-      <AuthCard title="복구 코드" lead="기본 관리자가 비밀번호를 잊었을 때 이 코드로 다시 정할 수 있습니다.">
-        <RecoveryCode email={step.email} code={step.code} onDone={() => go({ kind: 'done', email: step.email, result: 'created', isDefaultAdmin: true })} />
       </AuthCard>
     );
   }
@@ -225,28 +224,23 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
 
   if (step.kind === 'status') return <StatusCard step={step} onRetry={() => go(step.back ?? { kind: 'password', email: step.email, isDefaultAdmin: step.isDefaultAdmin })} onBack={toStart} />;
 
-  // 복구 코드로 재설정(기본 관리자)
-  const ready = formatRecoveryCode(code).length === 19 && passwordOk(pw) && pw === again;
+  // 이메일 본인 확인을 마친 뒤 새 비밀번호(누구나)
+  const ready = passwordOk(pw) && pw === again;
   const submitRecover = (ev: FormEvent) => {
     ev.preventDefault();
     if (!ready) return;
     void run(async () => {
-      const r = await call(api?.authRecover({ email: step.email, code, password: pw }));
+      const r = await call(api?.authRecover({ email: step.email, password: pw }));
       if ('error' in r) return showError(r, step);
-      go({ kind: 'code', email: step.email, code: r.recoveryCode });
+      go({ kind: 'done', email: step.email, result: 'created', isDefaultAdmin: step.isDefaultAdmin });
     });
   };
   return (
-    <AuthCard title="복구 코드로 재설정" lead="보관해 둔 복구 코드와 새 비밀번호를 넣으세요. 재설정하면 새 복구 코드를 드립니다.">
+    <AuthCard title="비밀번호 재설정" lead={<EmailLine email={step.email} onChange={toStart} />}>
+      <p className="-mt-2 mb-4 text-sm text-gray-600">본인 확인을 마쳤습니다. 10분 안에 새 비밀번호를 넣으세요.</p>
       <form onSubmit={submitRecover} className="space-y-4">
         <div>
-          <label htmlFor="recover-code" className={LABEL}>
-            복구 코드
-          </label>
-          <input id="recover-code" className={`${FIELD} font-mono tracking-[0.08em]`} autoFocus autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(formatRecoveryCode(e.target.value))} placeholder="XXXX-XXXX-XXXX-XXXX" />
-        </div>
-        <div>
-          <PasswordField label="새 비밀번호" value={pw} onChange={setPw} autoComplete="new-password" />
+          <PasswordField label="새 비밀번호" value={pw} onChange={setPw} autoFocus autoComplete="new-password" />
           <PasswordRules pw={pw} />
         </div>
         <PasswordField label="새 비밀번호 확인" value={again} onChange={setAgain} autoComplete="new-password" />
@@ -256,9 +250,6 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
           재설정
         </button>
       </form>
-      <button type="button" className={`${LINK_BUTTON} mt-5`} onClick={() => go({ kind: 'password', email: step.email, isDefaultAdmin: true })}>
-        로그인으로 돌아가기
-      </button>
     </AuthCard>
   );
 }

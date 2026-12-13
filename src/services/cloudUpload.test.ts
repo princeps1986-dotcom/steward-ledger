@@ -11,6 +11,7 @@ interface Store {
   saveConfig(f: { endpoint: string; clientId: string; clientSecret: string }): Promise<void>;
   upload(key: string, body: string): Promise<{ ok: true; key: string }>;
   health(): Promise<{ ok: true }>;
+  verifyList(op: 'add' | 'remove', email: string): Promise<{ ok?: true; skipped?: true }>;
 }
 const req = createRequire(import.meta.url);
 const { createCloudStore, checkReport, MAX_BYTES } = req('../../electron/cloudUpload.cjs') as {
@@ -114,5 +115,19 @@ describe('보고서 클라우드 업로드(electron/cloudUpload.cjs)', () => {
     const other = setup(() => ({ status: 200, body: '<html>' }));
     await other.store.saveConfig(CONFIG);
     await expect(other.store.health()).rejects.toThrow('응답이 아닙니다');
+  });
+
+  it('본인 확인 목록: 연결이 없으면 건너뛰고, 있으면 PUT·DELETE로 보내며 보고서 웹의 거절 사유를 그대로 알린다', async () => {
+    const { store, fetch } = setup((url) => (url.includes('bad%40') ? { status: 502, body: { error: 'Cloudflare 확인 목록을 바꾸지 못했습니다(500).' } } : url.includes('old%40') ? { status: 404 } : { status: 200, body: { ok: true } }));
+    expect(await store.verifyList('add', 'a@b.c')).toEqual({ skipped: true });
+    expect(fetch).not.toHaveBeenCalled();
+    await store.saveConfig(CONFIG);
+    expect(await store.verifyList('add', 'a@b.c')).toEqual({ ok: true });
+    expect(fetch.mock.calls[0][0]).toBe('https://reports.example.workers.dev/api/verify-emails/a%40b.c');
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'PUT', headers: { 'CF-Access-Client-Id': 'id.access' } });
+    await store.verifyList('remove', 'a@b.c');
+    expect(fetch.mock.calls[1][1].method).toBe('DELETE');
+    await expect(store.verifyList('add', 'bad@b.c')).rejects.toThrow('(500)');
+    await expect(store.verifyList('add', 'old@b.c')).rejects.toThrow('새 버전 배포');
   });
 });

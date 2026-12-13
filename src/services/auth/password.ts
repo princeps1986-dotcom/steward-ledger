@@ -22,9 +22,3 @@ export function checkPassword(pw: string): PasswordCheck {
 }
 
 export const passwordOk = (pw: string) => Object.values(checkPassword(pw)).every(Boolean);
-
-/** 복구 코드 입력 정리: 대문자로 바꾸고 4자마다 하이픈(K7QM-4RTX-…) */
-export function formatRecoveryCode(text: string): string {
-  const raw = text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
-  return raw.match(/.{1,4}/g)?.join('-') ?? '';
-}

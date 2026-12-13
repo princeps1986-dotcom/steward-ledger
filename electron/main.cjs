@@ -641,6 +641,63 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     return { error: String((err && err.message) || err), ...(err && err.waitSeconds ? { waitSeconds: err.waitSeconds } : {}) };
   };
   const str = (v) => (typeof v === 'string' ? v : '');
+  const mailKey = (v) => v.trim().toLowerCase();
+  const VERIFY_MS = 10 * 60 * 1000;
+  const verified = new Map(); // 이메일 → 본인 확인이 유효한 시각까지
+  const isVerified = (email) => (verified.get(mailKey(email)) ?? 0) > Date.now();
+  let verifying = null; // 열린 확인 창(한 번에 하나)
+
+  /** 확인 창을 열고, 로그인을 마쳐 /verify/whoami에 닿으면 그 이메일을 돌려줍니다. 창을 닫으면 실패. */
+  function openVerifyWindow(endpoint) {
+    const target = new URL('/verify/whoami', endpoint);
+    // 메모리에만 있는 세션을 매번 비우고 씁니다(앞사람의 확인이 남지 않게, 앱 화면 세션과도 따로).
+    const ses = session.fromPartition('email-verify');
+    ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false)); // 카메라·알림 등 권한은 주지 않음
+    return new Promise((resolve, reject) => {
+      const win = new BrowserWindow({
+        width: 520,
+        height: 720,
+        parent: mainWindow ?? undefined,
+        modal: !!mainWindow,
+        title: '이메일 본인 확인',
+        autoHideMenuBar: true,
+        webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, devTools: !app.isPackaged },
+      });
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      let done = false;
+      const finish = (err, email) => {
+        if (done) return;
+        done = true;
+        if (!win.isDestroyed()) win.close();
+        if (err) reject(err);
+        else resolve(email);
+      };
+      win.on('closed', () => finish(new Error('본인 확인 창을 닫았습니다.')));
+      // Cloudflare 로그인 화면을 거쳐 확인 주소로 돌아오면(로그인 전에는 로그인 화면으로 넘어가므로 여기 닿지 않음) 같은 세션으로 이메일을 묻습니다.
+      win.webContents.on('did-navigate', (_e, url) => {
+        let at;
+        try {
+          at = new URL(url);
+        } catch {
+          return;
+        }
+        if (at.origin !== target.origin || at.pathname !== target.pathname) return;
+        ses
+          .fetch(target.href)
+          .then(async (res) => {
+            const body = await res.json().catch(() => null);
+            if (res.ok && typeof body?.email === 'string') return finish(null, body.email);
+            log.warn('verify-email', res.status);
+            finish(new Error(res.status === 403 ? '이 이메일은 본인 확인을 받을 수 없습니다. 관리자에게 Cloudflare 확인 목록에 이메일 추가를 요청하세요.' : `본인 확인에 실패했습니다(${res.status}).`));
+          })
+          .catch((err) => finish(new Error(`본인 확인 서버에 연결하지 못했습니다: ${err.message}`)));
+      });
+      ses
+        .clearStorageData()
+        .then(() => win.loadURL(target.href))
+        .catch((err) => finish(new Error(`본인 확인 화면을 열지 못했습니다: ${err.message}`)));
+    });
+  }
   const answer = (where, fn) => async (_event, ...args) => {
     try {
       return await fn(...args);
@@ -657,7 +714,12 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   // 로그인 화면: 이메일을 넣으면 상태(가입하기·비밀번호 만들기·비밀번호 입력·승인 대기·사용 중지)를 알려 줍니다.
   handle('auth:lookup', answer('auth lookup', (email) => users.lookup(str(email))));
   handle('auth:sign-up', answer('auth sign-up', async (f) => (await users.signUp({ email: str(f?.email), password: str(f?.password) }), { ok: true })));
-  handle('auth:create-password', answer('auth create-password', async (f) => ({ ok: true, ...(await users.createPassword({ email: str(f?.email), password: str(f?.password), code: str(f?.code) })) })));
+  handle('auth:create-password', answer('auth create-password', async (f) => {
+    const email = str(f?.email);
+    await users.createPassword({ email, password: str(f?.password), emailVerified: isVerified(email) });
+    verified.delete(mailKey(email)); // 본인 확인은 한 번만 씁니다.
+    return { ok: true };
+  }));
   handle(
     'auth:login',
     answer('auth login', async (f) => {
@@ -665,9 +727,29 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
       return { email, role };
     }),
   );
-  handle('auth:recover', answer('auth recover', (f) => users.recover({ email: str(f?.email), code: str(f?.code), password: str(f?.password) })));
+  handle('auth:recover', answer('auth recover', async (f) => {
+    const email = str(f?.email);
+    await users.recover({ email, password: str(f?.password), emailVerified: isVerified(email) });
+    verified.delete(mailKey(email));
+    return { ok: true };
+  }));
+  // 이메일 본인 확인: 보고서 웹의 /verify/whoami를 Cloudflare 로그인 창(일회용 PIN)으로 열어 확인된 이메일을 받습니다.
+  // 넣은 이메일과 같으면 10분 동안 그 이메일의 비밀번호 만들기·재설정을 허용합니다(main 메모리에만).
+  handle('auth:verify-email', async (_event, email) => {
+    try {
+      const mail = mailKey(str(email));
+      const c = await cloud.status();
+      if (!c.configured) throw new Error('이 PC에 보고서 클라우드 연결이 없어 이메일로 확인할 수 없습니다. 관리자에게 [관리] → [보고서 클라우드 연결] 설정을 요청하세요.');
+      verifying ??= openVerifyWindow(c.endpoint).finally(() => (verifying = null));
+      const got = mailKey(await verifying);
+      if (got !== mail) throw new Error(`다른 이메일(${got})로 확인했습니다. ${mail}로 다시 확인하세요.`);
+      verified.set(mail, Date.now() + VERIFY_MS);
+      return { ok: true };
+    } catch (err) {
+      return errorOf('auth verify-email', err);
+    }
+  });
   handle('auth:change-password', withSession(async (me, current, next) => (await users.changePassword(me.sub, str(current), str(next)), { ok: true })));
-  handle('auth:renew-recovery', withSession(async (me, password) => users.renewRecovery(me.sub, str(password))));
   // 잠금 풀기(PIN이 없거나 [비밀번호로 풀기]). 계정이 중지·삭제됐으면 로그아웃시킵니다.
   handle(
     'auth:unlock-password',
@@ -722,9 +804,27 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   handle('users:list', adminOnly(async () => ({ users: await users.list() })));
   handle('users:log', adminOnly(async () => ({ log: await users.log(), rebuiltAt: await users.rebuiltAt() })));
   handle('users:ack-rebuilt', adminOnly(async (me) => (await users.ackRebuilt(me.email), { ok: true })));
-  handle('users:approve', adminOnly(async (me, email, role) => (await users.approve(str(email), role, me.email), { ok: true })));
-  handle('users:remove', adminOnly(async (me, email) => (await users.remove(str(email), me.email), { ok: true })));
-  handle('users:reset-password', adminOnly(async (me, email) => ({ ok: true, ...(await users.resetPassword(str(email), me.email)) })));
+  // 승인하면 이메일 본인 확인 목록(Cloudflare)에 넣고, 승인된 계정을 지우면 뺍니다. 실패해도 계정 변경은 그대로 두고 경고만 돌려줍니다.
+  const syncVerifyList = async (op, email) => {
+    try {
+      await cloud.verifyList(op, email);
+      return {};
+    } catch (err) {
+      const what = op === 'add' ? '넣지' : '빼지';
+      return { warning: `계정은 바꿨지만 이메일 본인 확인 목록에 ${what} 못했습니다: ${err.message} 관리자가 Cloudflare에서 직접 고치세요.` };
+    }
+  };
+  handle('users:approve', adminOnly(async (me, email, role) => {
+    await users.approve(str(email), role, me.email);
+    return { ok: true, ...(await syncVerifyList('add', str(email).trim().toLowerCase())) };
+  }));
+  handle('users:remove', adminOnly(async (me, email) => {
+    const mail = str(email).trim().toLowerCase();
+    const was = (await users.list()).find((u) => u.email === mail);
+    await users.remove(mail, me.email);
+    return { ok: true, ...(was && !was.pending ? await syncVerifyList('remove', mail) : {}) }; // 가입 신청 거절은 목록에 없음
+  }));
+  handle('users:reset-password', adminOnly(async (me, email) => (await users.resetPassword(str(email), me.email), { ok: true })));
   handle('users:set-role', adminOnly(async (me, email, role) => (await users.setRole(email, role, me.email), { ok: true })));
   handle('users:set-disabled', adminOnly(async (me, email, disabled) => (await users.setDisabled(email, !!disabled, me.email), { ok: true })));
   handle('auth:logout', () => auth.logout());
@@ -745,9 +845,8 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   handle('cloud:upload', staffOnly((_me, key, body) => cloud.upload(str(key), str(body))));
 
   app.whenReady().then(() => {
-    // 카메라·위치·알림 같은 권한은 모두 거부하고, 저장소가 자동 정리되지 않게 하는 영구 저장소(persistent-storage)와
-    // 복구 코드 [복사]에 쓰는 클립보드 쓰기(clipboard-sanitized-write, 읽기는 아님)만 허용합니다.
-    const ALLOWED_PERMISSIONS = new Set(['persistent-storage', 'clipboard-sanitized-write']);
+    // 카메라·위치·알림·클립보드 같은 권한은 모두 거부하고, 저장소가 자동 정리되지 않게 하는 영구 저장소(persistent-storage)만 허용합니다.
+    const ALLOWED_PERMISSIONS = new Set(['persistent-storage']);
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)));
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
     protocol.handle('app', async (request) => {

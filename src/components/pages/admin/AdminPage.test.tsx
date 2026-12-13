@@ -36,11 +36,10 @@ function setDesktop({ me = 'me@b.c', rebuilt = { at: null as string | null }, ap
     usersAckRebuilt: vi.fn(async () => ((rebuilt.at = null), { ok: true as const })),
     usersApprove: vi.fn(approve),
     usersRemove: vi.fn(ok),
-    usersResetPassword: vi.fn(async () => ({ ok: true as const, code: 'K7QM-4RTX-9HWP-C2ND' })),
+    usersResetPassword: vi.fn(ok),
     usersSetRole: vi.fn(ok),
     usersSetDisabled: vi.fn(ok),
     cloudStatus: vi.fn(async () => ({ configured: true, endpoint: 'https://r.example.workers.dev', clientId: 'id.access' })),
-    authRenewRecovery: vi.fn(async (pw: string) => (pw === 'Passw0rd!' ? { recoveryCode: 'K7QM-4RTX-9HWP-C2ND' } : { error: '비밀번호가 맞지 않습니다.' })),
   };
   window.desktop = api as unknown as DesktopApi;
   setCurrentUser({ email: me, role: 'admin' });
@@ -86,6 +85,14 @@ describe('관리자 탭', () => {
     expect(await screen.findByText('관리자는 최대 3명입니다.')).toBeTruthy();
   });
 
+  it('승인은 됐지만 본인 확인 목록에 넣지 못했으면 경고를 보여 준다', async () => {
+    setDesktop({ approve: async () => ({ ok: true, warning: '계정은 바꿨지만 이메일 본인 확인 목록에 넣지 못했습니다' }) as never });
+    render(<AdminPage />);
+    await screen.findByText('wait@b.c');
+    fireEvent.click(screen.getByRole('button', { name: '승인' }));
+    expect(await screen.findByText(/본인 확인 목록에 넣지 못했습니다/)).toBeTruthy();
+  });
+
   it('기본 관리자 줄과 내 줄에는 초기화·중지·삭제 단추가 없고, 기본 관리자의 역할은 잠겨 있다', async () => {
     setDesktop();
     render(<AdminPage />);
@@ -95,7 +102,7 @@ describe('관리자 탭', () => {
     expect(within(rowOf('off@b.c')).getByRole('button', { name: '다시 사용' })).toBeTruthy();
   });
 
-  it('비밀번호 초기화와 삭제는 확인 창을 거쳐 main에 요청하고, 초기화하면 초기화 코드를 보여 준다', async () => {
+  it('비밀번호 초기화와 삭제는 확인 창을 거쳐 main에 요청한다', async () => {
     const api = setDesktop();
     render(<AdminPage />);
     await screen.findByText('fin@b.c');
@@ -103,10 +110,6 @@ describe('관리자 탭', () => {
     let dialog = await screen.findByRole('dialog', { name: 'fin@b.c의 비밀번호를 초기화할까요?' });
     fireEvent.click(within(dialog).getByRole('button', { name: '초기화' }));
     await waitFor(() => expect(api.usersResetPassword).toHaveBeenCalledWith('fin@b.c'));
-    const issued = await screen.findByRole('dialog', { name: '초기화 코드' }); // 본인에게 전할 코드를 한 번 보여 줌
-    expect(within(issued).getByText('K7QM-4RTX-9HWP-C2ND')).toBeTruthy();
-    fireEvent.click(within(issued).getByRole('button', { name: '닫기' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '초기화 코드' })).toBeNull());
     fireEvent.click(within(rowOf('fin@b.c')).getByRole('button', { name: '삭제' }));
     dialog = await screen.findByRole('dialog', { name: 'fin@b.c 계정을 지울까요?' });
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
@@ -134,26 +137,6 @@ describe('관리자 탭', () => {
     fireEvent.change(screen.getByLabelText('me@b.c 역할'), { target: { value: 'viewer' } });
     fireEvent.click(await screen.findByRole('button', { name: '바꾸기' }));
     await waitFor(() => expect(api.usersSetRole).toHaveBeenCalledWith('me@b.c', 'viewer'));
-  });
-
-  it('[복구 코드 새로 만들기]는 기본 관리자 본인에게만 보이고, 비밀번호를 확인한 뒤 새 코드를 보여 준다', async () => {
-    setDesktop();
-    const { unmount } = render(<AdminPage />);
-    await screen.findByText('fin@b.c');
-    expect(screen.queryByRole('button', { name: '복구 코드 새로 만들기' })).toBeNull();
-    unmount();
-
-    const api = setDesktop({ me: 'boss@b.c' });
-    render(<AdminPage />);
-    fireEvent.click(await screen.findByRole('button', { name: '복구 코드 새로 만들기' }));
-    const dialog = await screen.findByRole('dialog', { name: '복구 코드 새로 만들기' });
-    fireEvent.change(within(dialog).getByLabelText('현재 비밀번호'), { target: { value: 'wrong' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '새로 만들기' }));
-    expect(await within(dialog).findByText('비밀번호가 맞지 않습니다.')).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText('현재 비밀번호'), { target: { value: 'Passw0rd!' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '새로 만들기' }));
-    expect((await screen.findAllByText('K7QM-4RTX-9HWP-C2ND')).length).toBeGreaterThan(0); // 화면과 인쇄용 종이에 같이 있음
-    expect(api.authRenewRecovery).toHaveBeenLastCalledWith('Passw0rd!');
   });
 
   it('계정 목록이 새로 만들어졌으면 경고를 보이고, [확인했습니다]를 누르면 사라진다', async () => {

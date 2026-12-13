@@ -177,7 +177,7 @@ describe('데이터 열쇠(electron/dataKey.cjs)', () => {
     expect(await s.getDataKey()).toHaveLength(32);
   });
 
-  it('앵커: 복구 코드 해시도 함께 적고, 다시 켜도 그대로 읽는다', async () => {
+  it('앵커: 예전 버전의 복구 코드 해시도 그대로 보관하고, 다시 켜도 읽는다', async () => {
     const dir = tmp();
     const { storage } = fakeStorage();
     const recovery = { salt: 'c2FsdA==', hash: 'aGFzaA==' };

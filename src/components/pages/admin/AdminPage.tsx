@@ -1,11 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useAdminPage } from '../../../hooks/useAdminPage';
 import { ROLES, ROLE_LABEL, type Role } from '../../../services/auth/roles';
 import { formatDateTime } from '../../../services/domain/dates';
 import type { UserEntry } from '../../../services/desktopBridge';
-import { FieldError, MAIN_BUTTON } from '../../auth/AuthCard';
-import { PasswordField } from '../../auth/PasswordField';
-import { RecoveryCode } from '../../auth/RecoveryCode';
 import { ConfirmFooter } from '../../shared/ConfirmFooter';
 import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
@@ -16,29 +13,25 @@ type Ask = { kind: 'reset' | 'remove' | 'reject'; email: string } | null;
 const ASK_TEXT = {
   reset: {
     title: (e: string) => `${e}의 비밀번호를 초기화할까요?`,
-    body: '초기화하면 일회용 초기화 코드가 나옵니다. 그 코드를 본인에게 직접 전해 주면, 로그인 화면에서 이메일을 넣고 코드와 새 비밀번호를 넣어 다시 만듭니다. 지금 비밀번호와 PIN은 바로 쓸 수 없게 됩니다.',
+    body: '지금 비밀번호와 PIN은 바로 쓸 수 없게 됩니다. 그 사람은 로그인 화면에서 이메일을 넣고 [이메일로 본인 확인]을 마친 뒤 새 비밀번호를 만듭니다. 이 PC에 [보고서 클라우드 연결]이 설정되어 있어야 하고, 그 이메일이 Cloudflare 확인 목록에 있어야 합니다.',
     confirm: '초기화',
   },
   remove: { title: (e: string) => `${e} 계정을 지울까요?`, body: '지운 계정은 되돌릴 수 없고, 다시 쓰려면 [가입하기]부터 해야 합니다. 그동안 입력한 헌금과 이력은 그대로 남습니다.', confirm: '삭제' },
   reject: { title: (e: string) => `${e}의 가입 신청을 거절할까요?`, body: '거절해도 같은 이메일로 다시 신청할 수 있습니다.', confirm: '거절' },
 };
 
-/** 관리자 전용 탭(PC앱): 가입 신청 승인, 계정·역할·비밀번호 초기화, 기본 관리자 복구 코드, 보고서 클라우드 연결, 기간 헌금 삭제. 기록은 [계정 기록] 메뉴에 있습니다. */
+/** 관리자 전용 탭(PC앱): 가입 신청 승인, 계정·역할·비밀번호 초기화, 보고서 클라우드 연결, 기간 헌금 삭제. 기록은 [계정 기록] 메뉴에 있습니다. */
 export function AdminPage() {
   const a = useAdminPage();
   const [myNewRole, setMyNewRole] = useState<Role | null>(null); // 본인 역할을 낮추기 전 확인(바꾸면 [관리] 탭이 바로 사라짐)
   const [ask, setAsk] = useState<Ask>(null);
   const [grant, setGrant] = useState<Record<string, Role>>({}); // 가입 신청마다 줄 역할(기본 열람)
-  const [issued, setIssued] = useState<{ email: string; code: string } | null>(null); // 방금 만든 초기화 코드(창을 닫으면 다시 볼 수 없음)
-  const meEntry = a.users.find((u) => u.email === a.me);
 
   const status = (u: UserEntry) => (u.disabled ? '사용 중지' : !u.hasPassword ? '비밀번호 만들기 전' : '사용 중');
   const confirmAsk = async () => {
     if (!ask) return;
-    if (ask.kind === 'reset') {
-      const code = await a.resetPassword(ask.email);
-      if (code) setIssued({ email: ask.email, code });
-    } else await a.remove(ask.email);
+    if (ask.kind === 'reset') await a.resetPassword(ask.email);
+    else await a.remove(ask.email);
     setAsk(null);
   };
 
@@ -126,7 +119,7 @@ export function AdminPage() {
           <tbody>
             {a.users.map((u) => {
               const self = u.email === a.me;
-              const locked = u.isDefaultAdmin; // 기본 관리자: 중지·삭제 불가, 초기화는 비밀번호를 만들기 전에만(코드 주기), 역할은 관리로 올리기만 됨(내리기는 main이 거절)
+              const locked = u.isDefaultAdmin; // 기본 관리자: 중지·초기화·삭제 불가, 역할은 관리로 올리기만 됨(내리기는 main이 거절)
               return (
                 <tr key={u.email}>
                   <td className="td">
@@ -168,11 +161,6 @@ export function AdminPage() {
                           삭제
                         </button>
                       </span>
-                    ) : !self && locked && !u.hasPassword ? (
-                      // 비밀번호를 아직 만들지 않은 기본 관리자(예전 목록): 초기화 코드를 줘야 들어옴
-                      <button type="button" className="btn" disabled={a.busy} onClick={() => setAsk({ kind: 'reset', email: u.email })}>
-                        비밀번호 초기화
-                      </button>
                     ) : null}
                   </td>
                 </tr>
@@ -180,7 +168,6 @@ export function AdminPage() {
             })}
           </tbody>
         </table>
-        {meEntry?.isDefaultAdmin ? <RenewRecovery email={meEntry.email} renew={a.renewRecovery} /> : null}
       </section>
 
       <Modal
@@ -190,24 +177,6 @@ export function AdminPage() {
         footer={<ConfirmFooter onCancel={() => setAsk(null)} onConfirm={confirmAsk} confirmLabel={ask ? ASK_TEXT[ask.kind].confirm : ''} tone={ask?.kind === 'reset' ? 'primary' : 'danger'} busy={a.busy} />}
       >
         <p className="text-sm leading-relaxed text-gray-700">{ask ? ASK_TEXT[ask.kind].body : ''}</p>
-      </Modal>
-
-      <Modal
-        open={issued !== null}
-        onClose={() => setIssued(null)}
-        title="초기화 코드"
-        widthClass="max-w-md"
-        footer={
-          <button type="button" className="btn-primary" onClick={() => setIssued(null)}>
-            닫기
-          </button>
-        }
-      >
-        <div className="space-y-3 text-sm leading-relaxed text-gray-700">
-          <p>{issued?.email}에게 이 코드를 직접 전해 주세요(종이·문자). 로그인 화면에서 이메일을 넣으면 코드와 새 비밀번호를 넣는 칸이 나옵니다.</p>
-          <p className="rounded-xl border-2 border-dashed border-blue-600 bg-blue-50 px-4 py-4 text-center font-mono text-2xl font-semibold tracking-[0.12em] text-gray-900">{issued?.code}</p>
-          <p className="text-amber-800">이 창을 닫으면 코드를 다시 볼 수 없습니다. 잃어버리면 [비밀번호 초기화]를 다시 누르세요(예전 코드는 못 쓰게 됨).</p>
-        </div>
       </Modal>
 
       <Modal
@@ -234,53 +203,6 @@ export function AdminPage() {
 
       <CloudSection />
       <PeriodDeleteSection />
-    </div>
-  );
-}
-
-/** 기본 관리자 본인만: 복구 코드 새로 만들기(현재 비밀번호 확인 → 새 코드를 한 번만 보여 줌, 예전 코드는 못 씀) */
-function RenewRecovery({ email, renew }: { email: string; renew(password: string): Promise<{ code: string } | { error: string }> }) {
-  const [open, setOpen] = useState(false);
-  const [pw, setPw] = useState('');
-  const [code, setCode] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const close = () => {
-    setOpen(false);
-    setPw('');
-    setCode(null);
-    setError(null);
-  };
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    const r = await renew(pw);
-    setBusy(false);
-    setPw('');
-    if ('error' in r) setError(r.error);
-    else setCode(r.code);
-  };
-  return (
-    <div className="flex items-center justify-between gap-3 rounded border border-gray-200 bg-gray-50 p-3 text-sm">
-      <p className="text-gray-600">복구 코드를 잃어버렸거나 다른 사람이 봤다면 새로 만드세요. 예전 코드는 바로 쓸 수 없게 됩니다.</p>
-      <button type="button" className="btn shrink-0" onClick={() => setOpen(true)}>
-        복구 코드 새로 만들기
-      </button>
-      <Modal open={open} onClose={close} title={code ? '새 복구 코드' : '복구 코드 새로 만들기'} widthClass="max-w-md">
-        {code ? (
-          <div className="pt-2">
-            <RecoveryCode email={email} code={code} onDone={close} />
-          </div>
-        ) : (
-          <form onSubmit={(e) => void submit(e)} className="space-y-4 pt-2">
-            <PasswordField label="현재 비밀번호" value={pw} onChange={setPw} autoFocus />
-            <FieldError text={error} />
-            <button type="submit" className={MAIN_BUTTON} disabled={busy || !pw}>
-              새로 만들기
-            </button>
-          </form>
-        )}
-      </Modal>
     </div>
   );
 }
