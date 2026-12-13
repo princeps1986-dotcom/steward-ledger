@@ -1,5 +1,6 @@
-// 역할별 권한 표(docs/plans/권한-체계-계획.md 2장). 역할 제한은 앱 안의 규칙입니다: main이 실제로 막는 것은 계정·역할 관리뿐이고
-// (electron/userStore.cjs), 헌금 쓰기·복원·초기화는 렌더러의 저장소 작업이라 화면에서 숨기고 막는 규칙입니다.
+// 역할별 권한 표(docs/plans/권한-체계-계획.md 2장). main도 IPC마다 역할을 다시 읽어 막는 작업: 계정·역할 관리·확인 목록 토큰·클라우드 연결 정보(관리자),
+// 직접 백업·업데이트·영수증 저장·클라우드 올리기(관리·재정), 백업 내용 읽기·데이터 열쇠 새로 만들기(관리자) — electron/main.cjs·guards.cjs.
+// 헌금 쓰기·복원·초기화는 렌더러의 저장소 작업이라 화면과 쓰기 길목(storageService.transact)에서 막는 규칙입니다. 여기를 바꾸면 main 검사도 같이 맞추세요.
 
 export type Role = 'admin' | 'finance' | 'viewer';
 export const ROLES: readonly Role[] = ['admin', 'finance', 'viewer'];
