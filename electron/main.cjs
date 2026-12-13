@@ -19,6 +19,7 @@ const authConfig = require('./authConfig.cjs');
 const { createUserStore } = require('./userStore.cjs');
 const { createDataKeyStore } = require('./dataKey.cjs');
 const { createCloudStore } = require('./cloudUpload.cjs');
+const { verifyAccessJwt, createVerifyList } = require('./emailVerify.cjs');
 const { parseRestoreLog } = require('./restoreLog.cjs');
 const { verifyBackupFile, isEncryptedFile } = require('./backupVerify.cjs');
 const { createBackupReaders } = require('./backupReader.cjs');
@@ -642,14 +643,25 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   };
   const str = (v) => (typeof v === 'string' ? v : '');
   const mailKey = (v) => v.trim().toLowerCase();
-  const VERIFY_MS = 10 * 60 * 1000;
+  // 본인 확인은 5분 동안, 그 이메일의 비밀번호 만들기·재설정 한 번에만 씁니다(성공·실패와 상관없이 시도하면 지움, 로그인하면 모두 지움).
+  // 호출하는 쪽은 이 앱 화면뿐(isTrustedSender)이라 따로 일회용 표를 주고받지 않고, 같은 PC 앞에서 남이 이어 쓰는 시간만 줄입니다.
+  const VERIFY_MS = 5 * 60 * 1000;
   const verified = new Map(); // 이메일 → 본인 확인이 유효한 시각까지
-  const isVerified = (email) => (verified.get(mailKey(email)) ?? 0) > Date.now();
+  /** 확인이 유효한지 보고 바로 지웁니다(한 번만). */
+  const takeVerified = (email) => {
+    const key = mailKey(email);
+    const ok = (verified.get(key) ?? 0) > Date.now();
+    verified.delete(key);
+    return ok;
+  };
   let verifying = null; // 열린 확인 창(한 번에 하나)
 
-  /** 확인 창을 열고, 로그인을 마쳐 /verify/whoami에 닿으면 그 이메일을 돌려줍니다. 창을 닫으면 실패. */
-  function openVerifyWindow(endpoint) {
-    const target = new URL('/verify/whoami', endpoint);
+  /**
+   * 확인 창에서 본인 확인용 Access 앱 주소(authConfig.verifyUrl)를 엽니다. Cloudflare 로그인(일회용 PIN)을 마치고 그 주소로 돌아오면
+   * Access가 남긴 CF_Authorization 쿠키를 읽어 PC 앱이 직접 검증합니다(보고서 웹 Worker는 쓰지 않음). 창을 닫으면 실패.
+   */
+  function openVerifyWindow({ verifyUrl, accessTeam, verifyAud }) {
+    const target = new URL(verifyUrl);
     // 메모리에만 있는 세션을 매번 비우고 씁니다(앞사람의 확인이 남지 않게, 앱 화면 세션과도 따로).
     const ses = session.fromPartition('email-verify');
     ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false)); // 카메라·알림 등 권한은 주지 않음
@@ -673,7 +685,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
         else resolve(email);
       };
       win.on('closed', () => finish(new Error('본인 확인 창을 닫았습니다.')));
-      // Cloudflare 로그인 화면을 거쳐 확인 주소로 돌아오면(로그인 전에는 로그인 화면으로 넘어가므로 여기 닿지 않음) 같은 세션으로 이메일을 묻습니다.
+      // 로그인 전에는 팀 도메인(로그인 화면)에 있으므로, 본인 확인 주소로 돌아왔을 때만 쿠키를 봅니다(그 주소가 보여 주는 내용은 쓰지 않음).
       win.webContents.on('did-navigate', (_e, url) => {
         let at;
         try {
@@ -681,21 +693,23 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
         } catch {
           return;
         }
-        if (at.origin !== target.origin || at.pathname !== target.pathname) return;
-        ses
-          .fetch(target.href)
-          .then(async (res) => {
-            const body = await res.json().catch(() => null);
-            if (res.ok && typeof body?.email === 'string') return finish(null, body.email);
-            log.warn('verify-email', res.status);
-            finish(new Error(res.status === 403 ? '이 이메일은 본인 확인을 받을 수 없습니다. 관리자에게 Cloudflare 확인 목록에 이메일 추가를 요청하세요.' : `본인 확인에 실패했습니다(${res.status}).`));
+        if (at.origin !== target.origin || !at.pathname.startsWith(target.pathname)) return;
+        ses.cookies
+          .get({ url: target.href, name: 'CF_Authorization' })
+          .then(async (cookies) => {
+            if (!cookies.length) return; // 아직 로그인 전(Access가 곧 로그인 화면으로 보냄)
+            finish(null, await verifyAccessJwt(cookies[0].value, { teamDomain: accessTeam, aud: verifyAud, fetch: (u, init) => net.fetch(u, init) }));
           })
-          .catch((err) => finish(new Error(`본인 확인 서버에 연결하지 못했습니다: ${err.message}`)));
+          .catch((err) => {
+            log.warn('verify-email', err.message);
+            finish(err);
+          });
       });
+      // 로그인 목록에 없는 이메일은 Cloudflare가 PIN을 보내지 않고 화면에 안내만 합니다.
       ses
         .clearStorageData()
         .then(() => win.loadURL(target.href))
-        .catch((err) => finish(new Error(`본인 확인 화면을 열지 못했습니다: ${err.message}`)));
+        .catch((err) => finish(new Error(`본인 확인 화면을 열지 못했습니다(인터넷 연결을 확인하세요): ${err.message}`)));
     });
   }
   const answer = (where, fn) => async (_event, ...args) => {
@@ -716,32 +730,30 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   handle('auth:sign-up', answer('auth sign-up', async (f) => (await users.signUp({ email: str(f?.email), password: str(f?.password) }), { ok: true })));
   handle('auth:create-password', answer('auth create-password', async (f) => {
     const email = str(f?.email);
-    await users.createPassword({ email, password: str(f?.password), emailVerified: isVerified(email) });
-    verified.delete(mailKey(email)); // 본인 확인은 한 번만 씁니다.
+    await users.createPassword({ email, password: str(f?.password), emailVerified: takeVerified(email) });
     return { ok: true };
   }));
   handle(
     'auth:login',
     answer('auth login', async (f) => {
       const { email, role } = await auth.login({ email: str(f?.email), password: str(f?.password) });
+      verified.clear(); // 로그인한 뒤에는 남은 본인 확인을 쓰지 못하게
       return { email, role };
     }),
   );
   handle('auth:recover', answer('auth recover', async (f) => {
     const email = str(f?.email);
-    await users.recover({ email, password: str(f?.password), emailVerified: isVerified(email) });
-    verified.delete(mailKey(email));
+    await users.recover({ email, password: str(f?.password), emailVerified: takeVerified(email) });
     return { ok: true };
   }));
-  // 이메일 본인 확인: 보고서 웹의 /verify/whoami를 Cloudflare 로그인 창(일회용 PIN)으로 열어 확인된 이메일을 받습니다.
-  // 넣은 이메일과 같으면 10분 동안 그 이메일의 비밀번호 만들기·재설정을 허용합니다(main 메모리에만).
+  // 이메일 본인 확인: Cloudflare 로그인 창(일회용 PIN)으로 확인된 이메일이 넣은 이메일과 같으면 5분 동안 비밀번호 만들기·재설정을 한 번 허용합니다.
   handle('auth:verify-email', async (_event, email) => {
     try {
       const mail = mailKey(str(email));
-      const c = await cloud.status();
-      if (!c.configured) throw new Error('이 PC에 보고서 클라우드 연결이 없어 이메일로 확인할 수 없습니다. 관리자에게 [관리] → [보고서 클라우드 연결] 설정을 요청하세요.');
-      verifying ??= openVerifyWindow(c.endpoint).finally(() => (verifying = null));
-      const got = mailKey(await verifying);
+      const { verifyUrl, accessTeam, verifyAud } = authConfig;
+      if (!verifyUrl || !accessTeam || !verifyAud) throw new Error('이 앱에는 이메일 본인 확인 설정이 없습니다. 앱을 만든 사람에게 문의하세요.');
+      verifying ??= openVerifyWindow({ verifyUrl, accessTeam, verifyAud }).finally(() => (verifying = null));
+      const got = await verifying;
       if (got !== mail) throw new Error(`다른 이메일(${got})로 확인했습니다. ${mail}로 다시 확인하세요.`);
       verified.set(mail, Date.now() + VERIFY_MS);
       return { ok: true };
@@ -807,7 +819,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   // 승인하면 이메일 본인 확인 목록(Cloudflare)에 넣고, 승인된 계정을 지우면 뺍니다. 실패해도 계정 변경은 그대로 두고 경고만 돌려줍니다.
   const syncVerifyList = async (op, email) => {
     try {
-      await cloud.verifyList(op, email);
+      await verifyList.edit(op, email);
       return {};
     } catch (err) {
       const what = op === 'add' ? '넣지' : '빼지';
@@ -838,6 +850,18 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     fetch: (url, init) => net.fetch(url, init),
     log,
   });
+  // 확인 목록(Zero Trust 이메일 목록)은 PC 앱이 Cloudflare API를 직접 부릅니다(보고서 웹과 상관없음). 토큰은 관리자가 넣고 DPAPI로 잠가 둠.
+  const verifyList = createVerifyList({
+    dir: app.getPath('userData'),
+    seal: (text) => safeStorage.encryptStringAsync(text),
+    open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
+    fetch: (url, init) => net.fetch(url, init),
+    log,
+    accountId: authConfig.cfAccountId,
+    listId: authConfig.verifyListId,
+  });
+  handle('verify-list:status', adminOnly(() => verifyList.status()));
+  handle('verify-list:save-token', adminOnly(async (_me, token) => (await verifyList.saveToken(str(token)), { ok: true })));
   const staffOnly = (fn) => withSession(async (me, ...args) => (me.role === 'admin' || me.role === 'finance' ? fn(me, ...args) : { error: NOT_ALLOWED }));
   handle('cloud:status', staffOnly(() => cloud.status()));
   handle('cloud:config-save', adminOnly(async (_me, form) => (await cloud.saveConfig(form), { ok: true })));

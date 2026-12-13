@@ -63,6 +63,8 @@ contextBridge.exposeInMainWorld('desktop', {
   logRestore: (entry) => ipcRenderer.send('restore:log', entry),
   checkForUpdate: () => ipcRenderer.invoke('update:check'),
   cloudStatus: () => ipcRenderer.invoke('cloud:status'),
+  verifyListStatus: () => ipcRenderer.invoke('verify-list:status'),
+  verifyListSaveToken: (token) => ipcRenderer.invoke('verify-list:save-token', token),
   cloudSaveConfig: (form) => ipcRenderer.invoke('cloud:config-save', form),
   cloudHealth: () => ipcRenderer.invoke('cloud:health'),
   cloudUpload: (key, body) => ipcRenderer.invoke('cloud:upload', key, body),

@@ -8,12 +8,13 @@ import { Modal } from '../../shared/Modal';
 import { Notice } from '../../shared/Notice';
 import { PeriodDeleteSection } from '../settings/PeriodDeleteSection';
 import { CloudSection } from './CloudSection';
+import { VerifyListSection } from './VerifyListSection';
 
 type Ask = { kind: 'reset' | 'remove' | 'reject'; email: string } | null;
 const ASK_TEXT = {
   reset: {
     title: (e: string) => `${e}의 비밀번호를 초기화할까요?`,
-    body: '지금 비밀번호와 PIN은 바로 쓸 수 없게 됩니다. 그 사람은 로그인 화면에서 이메일을 넣고 [이메일로 본인 확인]을 마친 뒤 새 비밀번호를 만듭니다. 이 PC에 [보고서 클라우드 연결]이 설정되어 있어야 하고, 그 이메일이 Cloudflare 확인 목록에 있어야 합니다.',
+    body: '지금 비밀번호와 PIN은 바로 쓸 수 없게 됩니다. 그 사람은 로그인 화면에서 이메일을 넣고 [이메일로 본인 확인]을 마친 뒤 새 비밀번호를 만듭니다. 인터넷이 필요하고, 그 이메일이 Cloudflare 본인 확인 목록에 있어야 합니다.',
     confirm: '초기화',
   },
   remove: { title: (e: string) => `${e} 계정을 지울까요?`, body: '지운 계정은 되돌릴 수 없고, 다시 쓰려면 [가입하기]부터 해야 합니다. 그동안 입력한 헌금과 이력은 그대로 남습니다.', confirm: '삭제' },
@@ -202,6 +203,7 @@ export function AdminPage() {
       </Modal>
 
       <CloudSection />
+      <VerifyListSection />
       <PeriodDeleteSection />
     </div>
   );

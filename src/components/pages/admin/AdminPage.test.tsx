@@ -40,6 +40,8 @@ function setDesktop({ me = 'me@b.c', rebuilt = { at: null as string | null }, ap
     usersSetRole: vi.fn(ok),
     usersSetDisabled: vi.fn(ok),
     cloudStatus: vi.fn(async () => ({ configured: true, endpoint: 'https://r.example.workers.dev', clientId: 'id.access' })),
+    verifyListStatus: vi.fn(async () => ({ ready: true, configured: false })),
+    verifyListSaveToken: vi.fn(async (t: string): Promise<{ ok: true } | { error: string }> => (t === 'good' ? { ok: true } : { error: '토큰으로 확인 목록을 읽지 못했습니다.' })),
   };
   window.desktop = api as unknown as DesktopApi;
   setCurrentUser({ email: me, role: 'admin' });
@@ -83,6 +85,20 @@ describe('관리자 탭', () => {
     await screen.findByText('wait@b.c');
     fireEvent.click(screen.getByRole('button', { name: '승인' }));
     expect(await screen.findByText('관리자는 최대 3명입니다.')).toBeTruthy();
+  });
+
+  it('[이메일 본인 확인 목록]에 토큰을 넣으면 저장하고, 틀리면 사유를 보여 준다', async () => {
+    const api = setDesktop();
+    render(<AdminPage />);
+    const box = await screen.findByLabelText('Cloudflare API 토큰');
+    const save = within(box.closest('section')!).getByRole('button', { name: '저장' });
+    fireEvent.change(box, { target: { value: 'bad' } });
+    fireEvent.click(save);
+    expect(await screen.findByText('토큰으로 확인 목록을 읽지 못했습니다.')).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'good' } });
+    fireEvent.click(save);
+    expect(await screen.findByText('토큰 저장됨')).toBeTruthy();
+    expect(api.verifyListSaveToken).toHaveBeenLastCalledWith('good');
   });
 
   it('승인은 됐지만 본인 확인 목록에 넣지 못했으면 경고를 보여 준다', async () => {

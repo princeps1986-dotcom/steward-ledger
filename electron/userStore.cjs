@@ -1,6 +1,6 @@
 // 계정·역할 목록(%APPDATA%\StewardLedger\users.bin, IndexedDB 밖·백업 제외)과 이메일 + 비밀번호 로그인, 자동 잠금 해제용 PIN.
 // 규칙(docs/plans/자체-로그인-계획.md): 아이디는 이메일, 비밀번호는 scrypt 해시만 저장. 새 사람은 [가입하기] → 관리자가 승인하며 역할을 줌.
-// 비밀번호가 없는 계정(예전 구글 계정·관리자가 초기화한 계정)은 이메일 본인 확인(보고서 웹 /verify/, Cloudflare 일회용 PIN, main.cjs)을 마친 뒤
+// 비밀번호가 없는 계정(예전 구글 계정·관리자가 초기화한 계정)은 이메일 본인 확인(Cloudflare 일회용 PIN, main.cjs·emailVerify.cjs)을 마친 뒤
 // 비밀번호를 만들고 다시 로그인합니다(확인이 없으면 이메일만 아는 다른 사람이 먼저 만들어 그 역할로 들어올 수 있으므로).
 // 승인된 계정이 하나도 없으면 기본 관리자(defaultAdmin, electron/authConfig.cjs)만 비밀번호를 만들어 관리자가 됩니다(이 PC에 관리자가 있었으면 이메일 본인 확인 뒤).
 // 비밀번호를 잊으면 누구나 이메일 본인 확인 뒤 다시 정합니다(recover).
@@ -166,7 +166,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
   const need = (users, email) => find(users, mailOf(email)) ?? fail('등록되지 않은 이메일입니다.');
   const isDefault = (u) => !!defaultMail && u.email === defaultMail;
   // 비밀번호 만들기에 이메일 본인 확인이 필요한 계정: 비밀번호가 있는 다른 관리자가 이미 있을 때의 비밀번호 없는 계정(기본 관리자 포함: 이메일만 알면 관리자가 되므로).
-  // 아직 아무 관리자도 비밀번호를 만들지 않은 예전 목록은 확인 없이 만듭니다(본인 확인에 쓰는 클라우드 연결은 관리자가 로그인해야 설정할 수 있음).
+  // 아직 아무 관리자도 비밀번호를 만들지 않은 예전 목록은 확인 없이 만듭니다(확인 목록에 이메일을 넣어 줄 관리자가 아직 없으므로).
   const needsEmailCheck = (users, u) => users.some((x) => x !== u && isActiveAdmin(x) && !!x.pw);
   const waitLeft = (u) => Math.max(0, Math.ceil((Date.parse(u.waitUntil ?? '') - now()) / 1000)) || 0;
   const waitError = (u) => {

@@ -3,6 +3,14 @@
 // 설치용 빌드에도 함께 들어가므로 비밀이 아닙니다. 개발 실행(npm run dev:app)에서는 환경변수 STEWARD_DEFAULT_ADMIN이 우선합니다.
 const config = {
   defaultAdmin: '',
+  // 이메일 본인 확인(electron/emailVerify.cjs, 보고서 웹 배포와 상관없음). Cloudflare 값이라 비밀이 아닙니다.
+  // verifyUrl: 본인 확인용 Access 앱이 지키는 주소 · accessTeam: https://<팀>.cloudflareaccess.com · verifyAud: 그 앱의 AUD 태그
+  verifyUrl: '',
+  accessTeam: '',
+  verifyAud: '',
+  // 가입 승인·계정 삭제 때 고칠 Zero Trust 이메일 목록(API 토큰은 관리자가 [관리]에서 넣음). 비우면 자동으로 고치지 않습니다.
+  cfAccountId: '',
+  verifyListId: '',
 };
 
 try {

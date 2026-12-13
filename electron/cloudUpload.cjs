@@ -125,26 +125,7 @@ function createCloudStore({ dir, seal, open, fetch, log = console }) {
     return { ok: true };
   }
 
-  /**
-   * 이메일 본인 확인 목록(보고서 웹 → Cloudflare Zero Trust 이메일 목록)에 넣기(add)·빼기(remove).
-   * 연결 정보가 없으면 { skipped: true }(그 PC는 어차피 본인 확인을 쓸 수 없음).
-   */
-  async function verifyList(op, email) {
-    const c = await load();
-    if (!c) return { skipped: true };
-    const res = await request(c, `${c.endpoint}/api/verify-emails/${encodeURIComponent(String(email))}`, { method: op === 'add' ? 'PUT' : 'DELETE' });
-    log.info('cloud verify-list', op, res.status);
-    if (res.status === 200) return { ok: true };
-    if (res.status === 404 || res.status === 405) throw new Error('보고서 웹이 아직 이 기능을 모릅니다(보고서 웹 새 버전 배포 필요).');
-    if (res.status === 502) {
-      const j = await res.json().catch(() => null);
-      if (j && typeof j.error === 'string') throw new Error(j.error);
-    }
-    if (res.status === 401 || res.status === 403) throw new Error(statusError(res.status));
-    throw new Error(`코드 ${res.status}`);
-  }
-
-  return { status, saveConfig, upload, health, verifyList };
+  return { status, saveConfig, upload, health };
 }
 
 module.exports = { createCloudStore, checkReport, normalizeEndpoint, MAX_BYTES };

@@ -101,6 +101,10 @@ export interface DesktopApi {
   downloadUpdate(): Promise<{ ready?: true; error?: string }>;
   /** 보고서 클라우드 연결 상태(관리자·재정담당). 토큰 비밀값은 오지 않습니다. */
   cloudStatus(): Promise<CloudStatus | { error: string }>;
+  /** 이메일 본인 확인 목록 자동 관리(관리자): ready=이 앱에 목록 설정이 있음, configured=API 토큰을 넣었음 */
+  verifyListStatus(): Promise<{ ready: boolean; configured: boolean } | { error: string }>;
+  /** API 토큰 저장(목록을 실제로 읽어 본 뒤). 토큰 값은 다시 돌려받을 수 없음 */
+  verifyListSaveToken(token: string): Promise<{ ok: true } | { error: string }>;
   /** 클라우드 연결 정보 저장(관리자). clientSecret을 비우면 저장된 값을 그대로 씁니다. */
   cloudSaveConfig(form: { endpoint: string; clientId: string; clientSecret: string }): Promise<{ ok: true } | { error: string }>;
   /** [연결 확인](관리자): 서비스 토큰을 붙여 열람 웹사이트의 /api/health */
