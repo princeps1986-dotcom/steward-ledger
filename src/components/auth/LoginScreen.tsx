@@ -9,16 +9,18 @@ import { PasswordRules } from './PasswordRules';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * 로그인 흐름의 단계: 이메일 → (상태에 따라) 비밀번호 · 비밀번호 만들기/가입하기 · 안내.
- * set = 비밀번호가 없는 계정(예전 구글 계정·초기화됨·처음 쓰는 PC의 기본 관리자), signup = 등록 안 된 이메일
+ * 로그인 흐름의 단계: 이메일 → (상태에 따라) 비밀번호 · 비밀번호 만들기/가입하기/재설정 · 안내.
+ * set = 비밀번호가 없는 계정(예전 구글 계정·초기화됨·처음 쓰는 PC의 기본 관리자), signup = 등록 안 된 이메일, reset = 비밀번호를 잊음(늘 본인 확인)
  */
 type Step =
   | { kind: 'email' }
   | { kind: 'password'; email: string; isDefaultAdmin: boolean }
-  | { kind: 'create'; email: string; mode: 'set' | 'signup'; isDefaultAdmin: boolean; emailCheck?: boolean; verified?: boolean }
+  | { kind: 'create'; email: string; mode: 'set' | 'signup' | 'reset'; isDefaultAdmin: boolean; emailCheck?: boolean; verified?: boolean }
   | { kind: 'done'; email: string; result: 'created' | 'signedUp'; isDefaultAdmin: boolean }
-  | { kind: 'status'; email: string; status: 'pending' | 'disabled' | 'wait'; until?: number; isDefaultAdmin: boolean; back?: Step }
-  | { kind: 'recover'; email: string; isDefaultAdmin: boolean; verified?: boolean };
+  | { kind: 'status'; email: string; status: 'pending' | 'disabled' | 'wait'; until?: number; isDefaultAdmin: boolean; back?: Step };
+type CreateStep = Extract<Step, { kind: 'create' }>;
+/** 이 단계는 비밀번호를 정하기 전에 이메일 본인 확인이 필요한지 */
+const needsCheck = (s: CreateStep) => s.mode === 'reset' || !!s.emailCheck;
 
 const call = <T,>(p: Promise<T> | undefined): Promise<T | AuthError> => (p ?? Promise.resolve({ error: '이 PC 앱에서만 로그인할 수 있습니다.' } as AuthError)).catch((e: unknown) => ({ error: messageOf(e) }));
 
@@ -40,7 +42,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
   };
   const toStart = () => go({ kind: 'email' });
   /** 이메일 본인 확인(Cloudflare 확인 창, 일회용 PIN). 확인되면 그 단계를 verified로 다시 그립니다. */
-  const verifyEmail = (s: Extract<Step, { kind: 'create' | 'recover' }>) =>
+  const verifyEmail = (s: CreateStep) =>
     void run(async () => {
       const r = await call(api?.authVerifyEmail(s.email));
       if ('error' in r) return setError(r.error);
@@ -120,7 +122,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
         </form>
         <p className="mt-5 text-sm text-gray-600">
           비밀번호를 잊으셨나요?{' '}
-          <button type="button" className={LINK_BUTTON} onClick={() => go({ kind: 'recover', email: step.email, isDefaultAdmin: step.isDefaultAdmin })}>
+          <button type="button" className={LINK_BUTTON} onClick={() => go({ kind: 'create', mode: 'reset', email: step.email, isDefaultAdmin: step.isDefaultAdmin })}>
             비밀번호 재설정
           </button>
         </p>
@@ -128,14 +130,14 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
     );
   }
 
-  if ((step.kind === 'create' && step.emailCheck && !step.verified) || (step.kind === 'recover' && !step.verified)) {
+  if (step.kind === 'create' && needsCheck(step) && !step.verified) {
     return (
       <AuthCard
         title="이메일 본인 확인"
         lead={
           <>
             <EmailLine email={step.email} onChange={toStart} />
-            <p className="mt-1">{step.kind === 'recover' ? '비밀번호를 다시 정하기' : '비밀번호를 만들기'} 전에 이 이메일이 본인 것인지 확인합니다. [이메일로 본인 확인]을 누르면 확인 창이 열립니다. 그 창에 이 이메일을 넣고, 메일로 온 일회용 코드를 넣으세요(인터넷 필요).</p>
+            <p className="mt-1">{step.mode === 'reset' ? '비밀번호를 다시 정하기' : '비밀번호를 만들기'} 전에 이 이메일이 본인 것인지 확인합니다. [이메일로 본인 확인]을 누르면 확인 창이 열립니다. 그 창에 이 이메일을 넣고, 메일로 온 일회용 코드를 넣으세요(인터넷 필요).</p>
           </>
         }
       >
@@ -143,7 +145,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
         <button type="button" className={`${MAIN_BUTTON} mt-2`} autoFocus disabled={busy} onClick={() => verifyEmail(step)}>
           {busy ? '확인 창에서 기다리는 중…' : '이메일로 본인 확인'}
         </button>
-        {step.kind === 'recover' ? (
+        {step.mode === 'reset' ? (
           <button type="button" className={`${LINK_BUTTON} mt-5`} onClick={() => go({ kind: 'password', email: step.email, isDefaultAdmin: step.isDefaultAdmin })}>
             로그인으로 돌아가기
           </button>
@@ -165,14 +167,19 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
           if ('error' in r) return setError(r.error);
           return go({ kind: 'done', email: step.email, result: 'signedUp', isDefaultAdmin: step.isDefaultAdmin });
         }
-        const r = await call(api?.authCreatePassword(form));
-        if ('error' in r) return showError(r, step);
+        const r = await call(step.mode === 'reset' ? api?.authRecover(form) : api?.authCreatePassword(form));
+        if ('error' in r) {
+          if (!needsCheck(step)) return showError(r, step);
+          // 본인 확인은 한 번 시도하면(또는 5분이 지나면) 없어지므로 다시 확인하는 화면으로 돌아갑니다.
+          go({ ...step, verified: false });
+          return setError(r.error);
+        }
         go({ kind: 'done', email: step.email, result: 'created', isDefaultAdmin: step.isDefaultAdmin });
       });
     };
     return (
       <AuthCard
-        title={signup ? '가입하기' : '비밀번호 만들기'}
+        title={signup ? '가입하기' : step.mode === 'reset' ? '비밀번호 재설정' : '비밀번호 만들기'}
         lead={
           signup ? (
             <>
@@ -183,7 +190,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
             <>
               <EmailLine email={step.email} onChange={toStart} />
               <p className="mt-1">
-                {step.verified ? '본인 확인을 마쳤습니다. 10분 안에 이 계정에서 쓸 비밀번호를 새로 만드세요.' : '이 계정에서 쓸 비밀번호를 새로 만드세요.'}
+                {step.verified ? '본인 확인을 마쳤습니다. 5분 안에 이 계정에서 쓸 비밀번호를 새로 정하세요.' : '이 계정에서 쓸 비밀번호를 새로 만드세요.'}
               </p>
             </>
           )
@@ -198,7 +205,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
           {again ? <PasswordRules pw={pw} again={again} /> : null}
           <FieldError text={error} />
           <button type="submit" className={`${MAIN_BUTTON} !mt-6`} disabled={busy || !ready}>
-            {signup ? '가입 신청' : '비밀번호 만들기'}
+            {signup ? '가입 신청' : step.mode === 'reset' ? '재설정' : '비밀번호 만들기'}
           </button>
         </form>
       </AuthCard>
@@ -222,36 +229,7 @@ export function LoginScreen({ login, notice }: { login(form: { email: string; pa
     );
   }
 
-  if (step.kind === 'status') return <StatusCard step={step} onRetry={() => go(step.back ?? { kind: 'password', email: step.email, isDefaultAdmin: step.isDefaultAdmin })} onBack={toStart} />;
-
-  // 이메일 본인 확인을 마친 뒤 새 비밀번호(누구나)
-  const ready = passwordOk(pw) && pw === again;
-  const submitRecover = (ev: FormEvent) => {
-    ev.preventDefault();
-    if (!ready) return;
-    void run(async () => {
-      const r = await call(api?.authRecover({ email: step.email, password: pw }));
-      if ('error' in r) return showError(r, step);
-      go({ kind: 'done', email: step.email, result: 'created', isDefaultAdmin: step.isDefaultAdmin });
-    });
-  };
-  return (
-    <AuthCard title="비밀번호 재설정" lead={<EmailLine email={step.email} onChange={toStart} />}>
-      <p className="-mt-2 mb-4 text-sm text-gray-600">본인 확인을 마쳤습니다. 10분 안에 새 비밀번호를 넣으세요.</p>
-      <form onSubmit={submitRecover} className="space-y-4">
-        <div>
-          <PasswordField label="새 비밀번호" value={pw} onChange={setPw} autoFocus autoComplete="new-password" />
-          <PasswordRules pw={pw} />
-        </div>
-        <PasswordField label="새 비밀번호 확인" value={again} onChange={setAgain} autoComplete="new-password" />
-        {again ? <PasswordRules pw={pw} again={again} /> : null}
-        <FieldError text={error} />
-        <button type="submit" className={`${MAIN_BUTTON} !mt-6`} disabled={busy || !ready}>
-          재설정
-        </button>
-      </form>
-    </AuthCard>
-  );
+  return <StatusCard step={step} onRetry={() => go(step.back ?? { kind: 'password', email: step.email, isDefaultAdmin: step.isDefaultAdmin })} onBack={toStart} />;
 }
 
 function EmailLine({ email, onChange }: { email: string; onChange(): void }) {
@@ -259,7 +237,7 @@ function EmailLine({ email, onChange }: { email: string; onChange(): void }) {
     <p>
       <span className="font-medium text-gray-800">{email}</span>{' '}
       <button type="button" className={`${LINK_BUTTON} ml-1`} onClick={onChange}>
-        이메일 바꾸기
+        다른 이메일로 접속하기
       </button>
     </p>
   );

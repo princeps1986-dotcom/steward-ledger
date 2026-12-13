@@ -128,4 +128,4 @@ function createCloudStore({ dir, seal, open, fetch, log = console }) {
   return { status, saveConfig, upload, health };
 }
 
-module.exports = { createCloudStore, checkReport, normalizeEndpoint, MAX_BYTES };
+module.exports = { createCloudStore, checkReport, MAX_BYTES };

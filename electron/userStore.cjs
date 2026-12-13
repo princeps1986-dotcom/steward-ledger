@@ -38,6 +38,9 @@ function passwordProblem(pw) {
   return null;
 }
 
+/** 이메일 비교용: 앞뒤 빈칸을 떼고 소문자로(계정 목록·본인 확인·확인 목록이 모두 이 규칙) */
+const mailOf = (email) => String(email ?? '').trim().toLowerCase();
+
 const fail = (msg, extra) => {
   throw Object.assign(new Error(msg), extra);
 };
@@ -63,7 +66,7 @@ async function matches(text, h) {
 function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin = '' }) {
   const file = path.join(dir, 'users.bin');
   const legacyFile = path.join(dir, 'users.json'); // 예전 평문 목록(옮긴 뒤 지움)
-  const defaultMail = String(defaultAdmin ?? '').trim().toLowerCase();
+  const defaultMail = mailOf(defaultAdmin);
   // 읽고 고쳐 쓰는 동작을 한 줄로 세워, 동시에 불려도 서로의 변경을 덮어쓰지 않게 합니다.
   let chain = Promise.resolve();
   const exclusive = (fn) => {
@@ -162,7 +165,6 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
   const adminCount = (users) => users.filter((u) => u.role === 'admin' && !u.pending).length;
   const activeAdminCount = (users) => users.filter(isActiveAdmin).length;
   const newUser = (email, role, extra) => ({ sub: crypto.randomUUID(), email, role, addedAt: new Date(now()).toISOString(), disabled: false, pin: null, pw: null, ...extra });
-  const mailOf = (email) => String(email ?? '').trim().toLowerCase();
   const need = (users, email) => find(users, mailOf(email)) ?? fail('등록되지 않은 이메일입니다.');
   const isDefault = (u) => !!defaultMail && u.email === defaultMail;
   // 비밀번호 만들기에 이메일 본인 확인이 필요한 계정: 비밀번호가 있는 다른 관리자가 이미 있을 때의 비밀번호 없는 계정(기본 관리자 포함: 이메일만 알면 관리자가 되므로).
@@ -501,4 +503,4 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
   };
 }
 
-module.exports = { createUserStore, passwordProblem };
+module.exports = { createUserStore, passwordProblem, mailOf };

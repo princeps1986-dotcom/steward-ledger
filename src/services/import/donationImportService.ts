@@ -21,7 +21,7 @@ export interface DonationImportRow {
  * OK: 저장 대상 · WARN: 저장되지만 확인이 필요(큰 금액, 기존 기록과 금액이 다름)
  * ERROR: 저장을 막음 · SAVED: 이미 같은 헌금이 있어 건너뜀
  */
-export type DonationImportStatus = 'OK' | 'WARN' | 'ERROR' | 'SAVED';
+type DonationImportStatus = 'OK' | 'WARN' | 'ERROR' | 'SAVED';
 
 export interface MatchedDonationRow extends DonationImportRow {
   status: DonationImportStatus;
@@ -115,7 +115,7 @@ export function normalizeDonationRows(raw: Record<string, string>[]): { rows: Do
   return { rows, hasDateColumn: rows.some((r) => r.date) };
 }
 
-export interface DonationMatchContext {
+interface DonationMatchContext {
   members: Member[];
   types: OfferingType[];
   /** 날짜 열이 없을 때 화면에서 고른 날짜 */

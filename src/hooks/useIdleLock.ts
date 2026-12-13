@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 /** 아무 조작이 없으면 잠그는 시간(15분). 시험은 useIdleLock의 ms 인자로 줄여 씁니다. */
-export const IDLE_LOCK_MS = 15 * 60 * 1000;
+const IDLE_LOCK_MS = 15 * 60 * 1000;
 
 const EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const;
 const CHECK_MS = 1000;

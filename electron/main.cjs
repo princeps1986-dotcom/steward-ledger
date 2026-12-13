@@ -16,10 +16,10 @@ const { createPcKeyStore } = require('./pcKey.cjs');
 const { createAuth } = require('./auth.cjs');
 const { createGuards, createReloadGuard, isTrustedSender } = require('./guards.cjs');
 const authConfig = require('./authConfig.cjs');
-const { createUserStore } = require('./userStore.cjs');
+const { createUserStore, mailOf } = require('./userStore.cjs');
 const { createDataKeyStore } = require('./dataKey.cjs');
 const { createCloudStore } = require('./cloudUpload.cjs');
-const { verifyAccessJwt, createVerifyList } = require('./emailVerify.cjs');
+const { verifyAccessJwt, createVerifyList, createVerifiedEmails } = require('./emailVerify.cjs');
 const { parseRestoreLog } = require('./restoreLog.cjs');
 const { verifyBackupFile, isEncryptedFile } = require('./backupVerify.cjs');
 const { createBackupReaders } = require('./backupReader.cjs');
@@ -625,12 +625,13 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   // 저장 데이터를 잠그는 열쇠(electron/dataKey.cjs). 계정 목록의 앵커(목록이 없어졌을 때 다시 관리자가 될 계정)도 이 파일에 함께 둡니다.
   const dataKeys = createDataKeyStore({ safeStorage, dir: app.getPath('userData'), log, stamp });
   // 계정 목록은 DPAPI로 잠가 둡니다(메모장으로 고치면 풀리지 않아 거절).
+  const defaultAdmin = devEnv('STEWARD_DEFAULT_ADMIN') || authConfig.defaultAdmin;
   const users = createUserStore({
     dir: app.getPath('userData'),
     seal: (text) => safeStorage.encryptStringAsync(text),
     open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
     anchor: { get: dataKeys.getAnchor, set: dataKeys.setAnchor },
-    defaultAdmin: devEnv('STEWARD_DEFAULT_ADMIN') || authConfig.defaultAdmin,
+    defaultAdmin,
   });
 
   const auth = createAuth({ login: users.login });
@@ -642,18 +643,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     return { error: String((err && err.message) || err), ...(err && err.waitSeconds ? { waitSeconds: err.waitSeconds } : {}) };
   };
   const str = (v) => (typeof v === 'string' ? v : '');
-  const mailKey = (v) => v.trim().toLowerCase();
-  // 본인 확인은 5분 동안, 그 이메일의 비밀번호 만들기·재설정 한 번에만 씁니다(성공·실패와 상관없이 시도하면 지움, 로그인하면 모두 지움).
-  // 호출하는 쪽은 이 앱 화면뿐(isTrustedSender)이라 따로 일회용 표를 주고받지 않고, 같은 PC 앞에서 남이 이어 쓰는 시간만 줄입니다.
-  const VERIFY_MS = 5 * 60 * 1000;
-  const verified = new Map(); // 이메일 → 본인 확인이 유효한 시각까지
-  /** 확인이 유효한지 보고 바로 지웁니다(한 번만). */
-  const takeVerified = (email) => {
-    const key = mailKey(email);
-    const ok = (verified.get(key) ?? 0) > Date.now();
-    verified.delete(key);
-    return ok;
-  };
+  const verified = createVerifiedEmails(); // 본인 확인 기록(5분, 한 번만, 로그인하면 지움)
   let verifying = null; // 열린 확인 창(한 번에 하나)
 
   /**
@@ -730,7 +720,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   handle('auth:sign-up', answer('auth sign-up', async (f) => (await users.signUp({ email: str(f?.email), password: str(f?.password) }), { ok: true })));
   handle('auth:create-password', answer('auth create-password', async (f) => {
     const email = str(f?.email);
-    await users.createPassword({ email, password: str(f?.password), emailVerified: takeVerified(email) });
+    await users.createPassword({ email, password: str(f?.password), emailVerified: verified.take(email) });
     return { ok: true };
   }));
   handle(
@@ -743,19 +733,19 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   );
   handle('auth:recover', answer('auth recover', async (f) => {
     const email = str(f?.email);
-    await users.recover({ email, password: str(f?.password), emailVerified: takeVerified(email) });
+    await users.recover({ email, password: str(f?.password), emailVerified: verified.take(email) });
     return { ok: true };
   }));
   // 이메일 본인 확인: Cloudflare 로그인 창(일회용 PIN)으로 확인된 이메일이 넣은 이메일과 같으면 5분 동안 비밀번호 만들기·재설정을 한 번 허용합니다.
   handle('auth:verify-email', async (_event, email) => {
     try {
-      const mail = mailKey(str(email));
+      const mail = mailOf(email);
       const { verifyUrl, accessTeam, verifyAud } = authConfig;
       if (!verifyUrl || !accessTeam || !verifyAud) throw new Error('이 앱에는 이메일 본인 확인 설정이 없습니다. 앱을 만든 사람에게 문의하세요.');
       verifying ??= openVerifyWindow({ verifyUrl, accessTeam, verifyAud }).finally(() => (verifying = null));
       const got = await verifying;
       if (got !== mail) throw new Error(`다른 이메일(${got})로 확인했습니다. ${mail}로 다시 확인하세요.`);
-      verified.set(mail, Date.now() + VERIFY_MS);
+      verified.grant(mail);
       return { ok: true };
     } catch (err) {
       return errorOf('auth verify-email', err);
@@ -828,10 +818,10 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   };
   handle('users:approve', adminOnly(async (me, email, role) => {
     await users.approve(str(email), role, me.email);
-    return { ok: true, ...(await syncVerifyList('add', str(email).trim().toLowerCase())) };
+    return { ok: true, ...(await syncVerifyList('add', mailOf(email))) };
   }));
   handle('users:remove', adminOnly(async (me, email) => {
-    const mail = str(email).trim().toLowerCase();
+    const mail = mailOf(email);
     const was = (await users.list()).find((u) => u.email === mail);
     await users.remove(mail, me.email);
     return { ok: true, ...(was && !was.pending ? await syncVerifyList('remove', mail) : {}) }; // 가입 신청 거절은 목록에 없음
@@ -843,25 +833,23 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
 
   // 보고서 클라우드 업로드(electron/cloudUpload.cjs): 누를 때만 인터넷에 접속합니다. 화면 CSP(connect-src 'self')는 그대로 두고 main이 보냅니다.
   // 올리기는 관리자·재정담당(역할 표 report:cloud), 연결 정보 저장·[연결 확인]은 관리자만. 토큰 비밀값은 화면으로 돌려주지 않습니다.
-  const cloud = createCloudStore({
+  // 두 저장소가 함께 쓰는 것: 앱 데이터 폴더, DPAPI 잠그기·풀기, Electron의 네트워크(프록시 설정을 따름)
+  const store = {
     dir: app.getPath('userData'),
     seal: (text) => safeStorage.encryptStringAsync(text),
     open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
     fetch: (url, init) => net.fetch(url, init),
     log,
-  });
+  };
+  const cloud = createCloudStore(store);
   // 확인 목록(Zero Trust 이메일 목록)은 PC 앱이 Cloudflare API를 직접 부릅니다(보고서 웹과 상관없음). 토큰은 관리자가 넣고 DPAPI로 잠가 둠.
-  const verifyList = createVerifyList({
-    dir: app.getPath('userData'),
-    seal: (text) => safeStorage.encryptStringAsync(text),
-    open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
-    fetch: (url, init) => net.fetch(url, init),
-    log,
-    accountId: authConfig.cfAccountId,
-    listId: authConfig.verifyListId,
-  });
+  const verifyList = createVerifyList({ ...store, accountId: authConfig.cfAccountId, listId: authConfig.verifyListId });
   handle('verify-list:status', adminOnly(() => verifyList.status()));
-  handle('verify-list:save-token', adminOnly(async (_me, token) => (await verifyList.saveToken(str(token)), { ok: true })));
+  // 저장하면서 기본 관리자와 이미 승인된 계정(사용 중지 제외)도 목록에 넣습니다(승인 때 자동으로 넣는 길을 타지 않은 계정).
+  handle('verify-list:save-token', adminOnly(async (_me, token) => {
+    const emails = (await users.list()).filter((u) => !u.pending && !u.disabled).map((u) => u.email);
+    return { ok: true, added: await verifyList.saveToken(str(token), [defaultAdmin, ...emails]) };
+  }));
   const staffOnly = (fn) => withSession(async (me, ...args) => (me.role === 'admin' || me.role === 'finance' ? fn(me, ...args) : { error: NOT_ALLOWED }));
   handle('cloud:status', staffOnly(() => cloud.status()));
   handle('cloud:config-save', adminOnly(async (_me, form) => (await cloud.saveConfig(form), { ok: true })));

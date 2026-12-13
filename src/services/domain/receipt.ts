@@ -11,7 +11,7 @@ export const RECEIPT_REQUEST_TEXT =
 export const RECEIPT_ISSUE_TEXT = '위와 같이 기부금을 기부받았음을 증명합니다.';
 /** 종교단체 일반기부금 코드(작성방법 3번) */
 export const RELIGIOUS_DONATION_CODE = '41';
-export const DEFAULT_LEGAL_BASIS = '「법인세법 시행령」 제39조제1항제1호마목';
+const DEFAULT_LEGAL_BASIS = '「법인세법 시행령」 제39조제1항제1호마목';
 
 export const EMPTY_CHURCH_INFO: ChurchInfo = { name: '', address: '', registrationNo: '', legalBasis: DEFAULT_LEGAL_BASIS, pastorName: '' };
 
@@ -95,7 +95,7 @@ export function receiptTotals(donations: readonly Donation[], excludedTypeIds: R
   return { total, byMember: [...map.values()].sort((a, b) => b.amount - a.amount) };
 }
 
-export interface ReceiptTypeSum {
+interface ReceiptTypeSum {
   id: string;
   name: string;
   amount: number;
@@ -118,7 +118,7 @@ export function receiptByType(donations: readonly Donation[], typeById: Readonly
 export type BulkReceiptMode = 'PERSON' | 'FAMILY';
 
 /** 일괄 발급 대상 한 명(개인) 또는 한 묶음(대표자 합산) */
-export interface BulkReceiptTarget {
+interface BulkReceiptTarget {
   key: string;
   /** 명의자 성도 id(대표자 없는 묶음은 null) */
   holderId: string | null;

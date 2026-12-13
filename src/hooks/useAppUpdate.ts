@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { desktop, type UpdateCheck } from '../services/desktopBridge';
 
-export type AppUpdateState =
+type AppUpdateState =
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'latest'; current: string }

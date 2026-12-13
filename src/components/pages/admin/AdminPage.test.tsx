@@ -41,7 +41,7 @@ function setDesktop({ me = 'me@b.c', rebuilt = { at: null as string | null }, ap
     usersSetDisabled: vi.fn(ok),
     cloudStatus: vi.fn(async () => ({ configured: true, endpoint: 'https://r.example.workers.dev', clientId: 'id.access' })),
     verifyListStatus: vi.fn(async () => ({ ready: true, configured: false })),
-    verifyListSaveToken: vi.fn(async (t: string): Promise<{ ok: true } | { error: string }> => (t === 'good' ? { ok: true } : { error: '토큰으로 확인 목록을 읽지 못했습니다.' })),
+    verifyListSaveToken: vi.fn(async (t: string): Promise<{ ok: true; added: number } | { error: string }> => (t === 'good' ? { ok: true, added: 2 } : { error: '토큰으로 확인 목록을 읽지 못했습니다.' })),
   };
   window.desktop = api as unknown as DesktopApi;
   setCurrentUser({ email: me, role: 'admin' });
@@ -95,9 +95,16 @@ describe('관리자 탭', () => {
     fireEvent.change(box, { target: { value: 'bad' } });
     fireEvent.click(save);
     expect(await screen.findByText('토큰으로 확인 목록을 읽지 못했습니다.')).toBeTruthy();
+    // 토큰은 저장됐지만 기존 계정 넣기만 실패: 오류와 함께 표시는 '토큰 저장됨'
+    api.verifyListSaveToken.mockResolvedValueOnce({ error: '토큰은 저장했지만 기존 계정 1명을 확인 목록에 넣지 못했습니다(코드 500).' });
+    api.verifyListStatus.mockResolvedValueOnce({ ready: true, configured: true });
+    fireEvent.change(box, { target: { value: 'half' } });
+    fireEvent.click(save);
+    expect(await screen.findByText(/기존 계정 1명을 확인 목록에 넣지 못했습니다/)).toBeTruthy();
+    expect(await screen.findByText('토큰 저장됨')).toBeTruthy();
     fireEvent.change(box, { target: { value: 'good' } });
     fireEvent.click(save);
-    expect(await screen.findByText('토큰 저장됨')).toBeTruthy();
+    expect(await screen.findByText(/기존 계정 2명을 확인 목록에 넣었습니다/)).toBeTruthy();
     expect(api.verifyListSaveToken).toHaveBeenLastCalledWith('good');
   });
 

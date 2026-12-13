@@ -10,7 +10,7 @@ import { buildWeeklyMatrix } from '../services/domain/weekly';
 import { useMemberOrderKey, useNameTag } from './useNameTag';
 import type { ReportFilters } from './useReportFilters';
 
-export type CloudMark = 'none' | 'uploaded' | 'changed';
+type CloudMark = 'none' | 'uploaded' | 'changed';
 
 /**
  * 종합 보고서의 [클라우드에 저장](PC앱, 관리자·재정담당, 주별·월별만).

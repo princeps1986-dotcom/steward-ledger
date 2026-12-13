@@ -8,13 +8,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type Res = { status: number; json(): Promise<unknown> };
 type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<Res>;
-const { verifyAccessJwt, createVerifyList } = createRequire(import.meta.url)('../../electron/emailVerify.cjs') as {
+const { verifyAccessJwt, createVerifyList, createVerifiedEmails } = createRequire(import.meta.url)('../../electron/emailVerify.cjs') as {
   verifyAccessJwt(token: string, o: { teamDomain: string; aud: string; fetch: Fetch; now?: number }): Promise<string>;
   createVerifyList(o: { dir: string; seal(t: string): Promise<Buffer>; open(b: Buffer): Promise<string>; fetch: Fetch; log: unknown; accountId?: string; listId?: string }): {
     status(): Promise<{ ready: boolean; configured: boolean }>;
-    saveToken(t: string): Promise<void>;
+    saveToken(t: string, emails?: string[]): Promise<number>;
     edit(op: 'add' | 'remove', email: string): Promise<{ ok?: true; skipped?: true }>;
   };
+  createVerifiedEmails(o: { ttl?: number; now?: () => number }): { grant(e: string): void; take(e: string): boolean; clear(): void };
 };
 
 const TEAM = 'https://church.cloudflareaccess.com';
@@ -100,6 +101,16 @@ describe('확인 목록 넣기·빼기(electron/emailVerify.cjs)', () => {
     expect([...list]).toEqual([]);
   });
 
+  it('토큰을 저장하면 기본 관리자·기존 계정 중 목록에 없는 이메일만 한 번에 넣는다', async () => {
+    const { store, list, fetch } = listApi(['a@b.c']);
+    expect(await store.saveToken('good', ['Boss@Church.kr', 'a@b.c', '', 'boss@church.kr'])).toBe(1);
+    expect([...list]).toEqual(['a@b.c', 'boss@church.kr']);
+    const patches = fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH');
+    expect(patches).toHaveLength(1);
+    expect(await store.saveToken('good', ['a@b.c'])).toBe(0); // 모두 있으면 PATCH 없음
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(1);
+  });
+
   it('이미 있는 이메일 넣기는 성공으로 보고, 토큰이 거절되면 사유를 알린다', async () => {
     const t = listApi(['a@b.c'], { dup: true });
     await t.store.saveToken('good');
@@ -108,5 +119,23 @@ describe('확인 목록 넣기·빼기(electron/emailVerify.cjs)', () => {
     await revoked.store.saveToken('good');
     revoked.fetch.mockImplementation(async () => ({ status: 403, json: async () => ({}) }));
     await expect(revoked.store.edit('add', 'x@b.c')).rejects.toThrow('토큰이 거절');
+  });
+});
+
+describe('본인 확인 기록(electron/emailVerify.cjs)', () => {
+  it('확인한 이메일만, 시간 안에, 한 번만 쓰이고 로그인(clear)하면 모두 지운다', () => {
+    let t = 0;
+    const v = createVerifiedEmails({ ttl: 1000, now: () => t });
+    expect(v.take('a@b.c')).toBe(false);
+    v.grant(' A@b.c ');
+    expect(v.take('other@b.c')).toBe(false);
+    expect(v.take('a@B.c')).toBe(true);
+    expect(v.take('a@b.c')).toBe(false); // 두 번째는 안 됨
+    v.grant('a@b.c');
+    t = 1000;
+    expect(v.take('a@b.c')).toBe(false); // 시간이 지나면 무효
+    v.grant('a@b.c');
+    v.clear();
+    expect(v.take('a@b.c')).toBe(false);
   });
 });

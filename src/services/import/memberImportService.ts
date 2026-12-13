@@ -101,7 +101,7 @@ export async function readImportFile(file: File): Promise<Record<string, string>
 }
 
 /** 붙여넣은 표에서 이름 열로 인정하는 제목 */
-export const PASTE_NAME_HEADERS = ['이름', '성명', '성도명', '성도'];
+const PASTE_NAME_HEADERS = ['이름', '성명', '성도명', '성도'];
 
 /** 표 계산 프로그램에서 복사한 표(탭 구분, 첫 줄은 제목)에서 이름 열만 읽어 파일과 같은 행 목록으로 바꿉니다. */
 export function parsePastedTable(text: string): Record<string, string>[] {

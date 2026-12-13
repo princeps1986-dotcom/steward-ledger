@@ -14,7 +14,7 @@ import { desktop } from '../services/desktopBridge';
 
 export type PageKey = 'input' | 'members' | 'offerings' | 'reports' | 'settings' | 'admin' | 'accountLog' | 'help';
 
-export const PAGES: { key: PageKey; label: string }[] = [
+const PAGES: { key: PageKey; label: string }[] = [
   { key: 'input', label: '헌금 입력' },
   { key: 'reports', label: '보고서' },
   { key: 'members', label: '성도 정보' },

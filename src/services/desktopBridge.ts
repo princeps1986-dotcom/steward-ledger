@@ -29,7 +29,7 @@ interface BackupFileInfo {
 }
 
 /** 복원 기록(main이 오류 로그에 남김). 개인정보 없이 파일 이름·연도·건수만 */
-export interface RestoreLogEntry {
+interface RestoreLogEntry {
   stage: 'start' | 'done' | 'fail';
   file: string;
   years: string[];
@@ -47,7 +47,7 @@ export interface SavedFileInfo {
   name: string;
 }
 
-export interface ReceiptBaseInfo {
+interface ReceiptBaseInfo {
   /** 안내용 폴더 경로 */
   label: string;
   onOneDrive: boolean;
@@ -103,8 +103,8 @@ export interface DesktopApi {
   cloudStatus(): Promise<CloudStatus | { error: string }>;
   /** 이메일 본인 확인 목록 자동 관리(관리자): ready=이 앱에 목록 설정이 있음, configured=API 토큰을 넣었음 */
   verifyListStatus(): Promise<{ ready: boolean; configured: boolean } | { error: string }>;
-  /** API 토큰 저장(목록을 실제로 읽어 본 뒤). 토큰 값은 다시 돌려받을 수 없음 */
-  verifyListSaveToken(token: string): Promise<{ ok: true } | { error: string }>;
+  /** API 토큰 저장(목록을 실제로 읽어 본 뒤). 기본 관리자·승인된 계정 중 목록에 없던 added명을 함께 넣음. 토큰 값은 다시 돌려받을 수 없음 */
+  verifyListSaveToken(token: string): Promise<{ ok: true; added: number } | { error: string }>;
   /** 클라우드 연결 정보 저장(관리자). clientSecret을 비우면 저장된 값을 그대로 씁니다. */
   cloudSaveConfig(form: { endpoint: string; clientId: string; clientSecret: string }): Promise<{ ok: true } | { error: string }>;
   /** [연결 확인](관리자): 서비스 토큰을 붙여 열람 웹사이트의 /api/health */
@@ -127,7 +127,7 @@ export interface DesktopApi {
   authLogin(form: { email: string; password: string }): Promise<{ email: string; role: Role } | AuthError>;
   /** 비밀번호를 잊었을 때 재설정(누구나, authVerifyEmail을 먼저 마쳐야 함) */
   authRecover(form: { email: string; password: string }): Promise<{ ok: true } | AuthError>;
-  /** 이메일 본인 확인: 보고서 웹의 Cloudflare 확인 창(일회용 PIN)을 열고, 같은 이메일로 확인되면 10분 동안 비밀번호 만들기·재설정을 허용합니다. */
+  /** 이메일 본인 확인: Cloudflare 확인 창(일회용 PIN)을 열고, 같은 이메일로 확인되면 5분 동안 비밀번호 만들기·재설정을 한 번 허용합니다. */
   authVerifyEmail(email: string): Promise<{ ok: true } | AuthError>;
   authChangePassword(current: string, next: string): Promise<{ ok: true } | AuthError>;
   /** 잠금 풀기(비밀번호). 계정이 중지·삭제됐으면 main이 로그아웃시킵니다. */
@@ -164,8 +164,8 @@ export interface AuthError {
 }
 
 /** unknown=등록 안 됨(가입하기) · pending=승인 대기 · noPassword=비밀번호 만들기 · active=비밀번호 입력 · disabled=사용 중지 */
-export type AccountState = 'unknown' | 'pending' | 'noPassword' | 'active' | 'disabled';
-export interface AccountLookup {
+type AccountState = 'unknown' | 'pending' | 'noPassword' | 'active' | 'disabled';
+interface AccountLookup {
   state: AccountState;
   isDefaultAdmin: boolean;
   /** noPassword인데 비밀번호를 만들기 전에 이메일 본인 확인(authVerifyEmail)을 해야 함(초기화된 계정·계정 목록을 다시 만드는 기본 관리자) */
@@ -197,7 +197,7 @@ export interface AccountLogEntry {
   kind?: AccountLogKind;
 }
 
-export interface AuthStatus {
+interface AuthStatus {
   email: string | null;
   role: Role | null;
   hasPin: boolean;

@@ -206,6 +206,25 @@ describe('AuthGate', () => {
     }
   });
 
+  it('본인 확인이 지나 재설정이 거절되면 다시 확인하는 화면으로 돌아간다', async () => {
+    const api = setDesktop({ lookup: { state: 'active', isDefaultAdmin: false } });
+    api.authRecover.mockResolvedValueOnce({ error: '이메일 본인 확인을 먼저 하세요.' });
+    render(app);
+    await screen.findByLabelText('이메일');
+    await enterEmail();
+    fireEvent.click(await screen.findByRole('button', { name: '비밀번호 재설정' }));
+    fireEvent.click(await screen.findByRole('button', { name: '이메일로 본인 확인' }));
+    await screen.findByRole('heading', { name: '비밀번호 재설정' });
+    type('새 비밀번호', PW);
+    type('새 비밀번호 확인', PW);
+    fireEvent.click(screen.getByRole('button', { name: '재설정' }));
+    await screen.findByRole('heading', { name: '이메일 본인 확인' });
+    expect(screen.getByText('이메일 본인 확인을 먼저 하세요.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '이메일로 본인 확인' }));
+    await screen.findByRole('heading', { name: '비밀번호 재설정' });
+    expect(api.authVerifyEmail).toHaveBeenCalledTimes(2);
+  });
+
   it('재설정 중 본인 확인 화면에서 [로그인으로 돌아가기]', async () => {
     setDesktop({ lookup: { state: 'active', isDefaultAdmin: false } });
     render(app);

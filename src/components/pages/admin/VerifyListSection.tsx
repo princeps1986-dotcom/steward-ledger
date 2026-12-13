@@ -24,12 +24,19 @@ export function VerifyListSection() {
   async function save() {
     setBusy(true);
     setMessage(null);
-    const r = await desktop()!.verifyListSaveToken(token);
+    const api = desktop()!;
+    const r = await api.verifyListSaveToken(token);
     setBusy(false);
-    if ('error' in r) return setMessage({ kind: 'error', text: r.error });
+    if ('error' in r) {
+      // 토큰은 저장됐고 기존 계정 넣기만 실패했을 수 있으므로 표시를 다시 읽습니다.
+      const now = await api.verifyListStatus();
+      if (!('error' in now)) setStatus(now);
+      return setMessage({ kind: 'error', text: r.error });
+    }
     setToken('');
     setStatus({ ready: true, configured: true });
-    setMessage({ kind: 'info', text: '토큰을 저장했습니다. 이제 가입을 승인하면 확인 목록에 들어갑니다.' });
+    const filled = r.added ? ` 기존 계정 ${r.added}명을 확인 목록에 넣었습니다.` : '';
+    setMessage({ kind: 'info', text: `토큰을 저장했습니다.${filled} 이제 가입을 승인하면 확인 목록에 들어갑니다.` });
   }
   return (
     <section className="card space-y-3" aria-labelledby="verify-list-title">

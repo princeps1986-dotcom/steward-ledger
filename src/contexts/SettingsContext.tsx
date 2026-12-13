@@ -24,7 +24,7 @@ const FONT_SCALE_PERCENT: Record<FontScale, string> = { SMALL: '87.5%', NORMAL: 
 const SettingsCtx = createContext<SettingsState | null>(null);
 
 /** 저장된 설정 + 기본값. 1.5.0에서 없앤 테마(눈이 편안한·어두운, 인쇄의 차분한 블루·눈이 편안한)를 고른 채였다면 기본 테마로 바꿉니다. */
-export function withDefaults(stored: Partial<AppSettings> | null | undefined): AppSettings {
+function withDefaults(stored: Partial<AppSettings> | null | undefined): AppSettings {
   const s = { ...DEFAULT_SETTINGS, ...(stored ?? {}) };
   if (!THEME_OPTIONS.some((o) => o.value === s.theme)) s.theme = DEFAULT_SETTINGS.theme;
   if (!PRINT_THEME_OPTIONS.some((o) => o.value === s.printTheme)) s.printTheme = DEFAULT_SETTINGS.printTheme;
