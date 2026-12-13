@@ -96,7 +96,7 @@
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "fake-indexeddb": "^6.2.8",
-    "jsdom": "^31.1.0",
+    "jsdom": "^31.2.0",
     "oxlint": "^1.97.0",
     "papaparse": "^5.7.1",
     "react": "^19.3.1",
