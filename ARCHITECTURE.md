@@ -40,7 +40,7 @@
 └────────────────────────────────────────────────────────────────┘
 ```
 
-서버가 없고 헌금 데이터는 네트워크로 나가지 않습니다([업데이트 확인]만 main이 인터넷을 씁니다. 로그인도 PC 안에서 합니다). 모든 데이터는 렌더러의 IndexedDB에 있고, 같은 코드가 일반 브라우저(시연용 GitHub Pages, 개발용)에서도 그대로 동작합니다.
+서버가 없고 헌금 데이터는 네트워크로 나가지 않습니다(main이 인터넷을 쓰는 것은 사용자가 누른 [업데이트 확인]·[클라우드에 저장], 비밀번호를 만들거나 잊었을 때의 이메일 본인 확인(Cloudflare 일회용 PIN)과 확인 목록 수정뿐입니다. 로그인은 PC 안에서 합니다). 모든 데이터는 렌더러의 IndexedDB에 있고, 같은 코드가 일반 브라우저(시연용 GitHub Pages, 개발용)에서도 그대로 동작합니다.
 
 ## 2. 설계 원칙
 
@@ -237,7 +237,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 ## 8. 보고서
 
 ### 8.1 선택과 계산의 분리 (250ms 지연)
-`useReportFilters`는 **선택 값**(`f.sel`: 연도·기간·분기/월·주)과 **적용 값**(`f.year`, `f.periodType`, `f.periodValue`, `f.week`)을 나눕니다. 적용 값은 `useDebouncedValue`로 선택이 250ms(`REPORT_DELAY_MS`) 멈춘 뒤에 바뀝니다. 이 사이(`f.pending`)에는 인쇄·PDF 단추 비활성으로 **화면과 다른 기간이 저장되는 일을 막습니다.** “불러오는 중…” 표시와 본문 흐림은 `f.pending`이 0.5초를 넘을 때만 보입니다(선택 대기 0.25초가 포함되어 있어 여유를 둠. 주 이동처럼 금방 끝나는 갱신에서 깜박이지 않게, 끝나면 바로 지움). [이전/다음 주]는 ref(`latestWeek`)로 최신 선택에서 이어 가므로 연타해도 누른 만큼 이동합니다. 연타 중에는 중간 보고서를 계산하지 않습니다(30번 연타 → 계산 1회). 합계 읽기가 실패하면(`loadFailed`) “불러오는 중”을 끝내고 안내를 보여 주며 인쇄·PDF를 막고, 선택이나 데이터가 바뀌면 다시 읽습니다.
+`useReportFilters`는 **선택 값**(`f.sel`: 연도·기간·분기/월·주)과 **적용 값**(`f.year`, `f.periodType`, `f.periodValue`, `f.week`)을 나눕니다. 적용 값은 `useDebouncedValue`로 선택이 250ms(`REPORT_DELAY_MS`) 멈춘 뒤에 바뀝니다. 보고서에 필요한 달을 처음 읽거나 메모리에서 내려간 뒤 다시 읽는 동안(`useMonthsLoading`, 읽기에 실패한 달은 제외)도 `f.pending`으로 칩니다. 이 사이(`f.pending`)에는 인쇄·PDF·클라우드 저장 단추 비활성으로 **화면과 다른 기간이 저장되는 일을 막습니다.** “불러오는 중…” 표시와 본문 흐림은 `f.pending`이 0.5초를 넘을 때만 보입니다(선택 대기 0.25초가 포함되어 있어 여유를 둠. 주 이동처럼 금방 끝나는 갱신에서 깜박이지 않게, 끝나면 바로 지움). [이전/다음 주]는 ref(`latestWeek`)로 최신 선택에서 이어 가므로 연타해도 누른 만큼 이동합니다. 연타 중에는 중간 보고서를 계산하지 않습니다(30번 연타 → 계산 1회). 합계 읽기가 실패하면(`loadFailed`) “불러오는 중”을 끝내고 안내를 보여 주며 인쇄·PDF를 막고, 선택이나 데이터가 바뀌면 다시 읽습니다.
 
 ### 8.2 종류별 표
 | 기간 | 표 | 집계 |
@@ -249,12 +249,15 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 * `ReportFilters.personKind('WEEK'|'MONTH'|null)`/`personRange`로 화면·PDF가 같은 코드를 씁니다.
 * 열 = 활성 종류 + 기간에 쓰인 비활성 종류(`sortOrder` 순) + 장부에만 있는 종류(`(삭제된 종류)`, 합계 일치 보장). 행 키는 `memberId`(동명이인 분리) 또는 `anon:표기명`(같은 무명 합산).
-* 정렬: 이름 → 연락처 뒷4자리(없으면 뒤) → 직분 순위 → id, 이어서 무명(번호 숫자순). 화면과 PDF가 같은 `useMemberOrderKey()`를 씁니다.
+* 정렬: 이름 → 연락처 뒷4자리(없으면 뒤) → 직분 순위 → id, 이어서 무명(번호 숫자순). 화면·PDF·클라우드 저장이 같은 `weeklyMatrixOf`(`useSummaryReport.ts`, 정렬 보조 키 `memberOrderKey`)로 표를 만듭니다. 직전 한 번의 결과를 기억해, 숨긴 종류가 없고 비활성 성도를 포함한 화면 표와 클라우드 저장용 표가 같으면 한 번만 계산합니다(`shortcut:` 주석. 표를 여러 개 동시에 띄우게 되면 입력별 캐시로 바꿈). 클라우드 저장용 표는 [종합 보고서] 탭에서만 만듭니다(`useCloudUpload(f, active)`).
 * **[표시할 헌금 종류]:** `ReportsPage`가 뒤집은 종류(`flippedIds`)만 기억하고(기본은 활성=표시) `withoutTypes`로 내역·열을 걸러 화면·인쇄·PDF가 같은 결과를 냅니다. 보고서·탭이 바뀌면 비웁니다.
 * **[비활성 성도 포함]:** `ReportsPage`의 `includeInactive`(기본 true)를 `useWeeklyMatrix`·`useHasExportableData`에 넘기고, 끄면 `useDonationsForSummary`가 비활성 성도의 내역을 먼저 뺍니다(성도 행이 있는 주별·월별·일별 표 전용). `WeeklySummary`는 화면에서 `usePaging`으로 100명씩 그리고, 인쇄·PDF(`useIsPrinting`)는 모든 행을 그립니다.
 * **대표자 합산 조회는 연도별 보고서에서만 가능합니다.** `usePersonalReport`는 `f.periodType`이 `YEAR`가 아니면 선택값과 상관없이 개인 기준(`PERSON`)으로 조회하고, 개인 기준/대표자 합산 선택 단추는 연도별에서만 보이며 다른 기간에는 안내 문구만 나옵니다.
 * **합산 기준**(현재/납부 당시)은 대표자 합산 조회에서만 쓰이며 개인별·대표자별 탭이 직접 토글을 보여 줍니다(상태 `f.basis`는 `useReportFilters`). 종합 보고서와 PDF 파일명에는 쓰이지 않습니다. 대표자 합산 결과 위에는 `currentHeadOf`로 구한 현재 대표자를 표시합니다.
 * 탭은 `reportKey`(주별·일별은 `기간:시작일`, 그 외 `기간:연도:값`)가 바뀌면 [종합 보고서]로 돌아갑니다.
+* **탭 전환(`ReportsPage`의 `TabBar`):** 누른 탭의 밑줄과 "보고서를 불러오는 중…"은 바로 바꾸고, 새 탭 본문은 `useTransition`으로 뒤에서 그립니다(큰 표를 그리는 동안 화면이 멈춰 밑줄이 늦게 바뀌던 문제).
+* **빈 표 문구:** 주별·월별·일별 표가 비었을 때, 그 기간에 내역은 있는데 고른 헌금 종류·[비활성 성도 포함] 때문에 빈 것이면(`useWeeklyMatrix`의 `filteredOut`) '저장된 내역 없음'과 다른 안내를 보여 줍니다. [전체 입력 내역]도 이름으로 찾은 결과가 없을 때를 따로 알리고, 읽는 중에는 '없음'을 띄우지 않습니다.
+* **수정·삭제 이력 탭:** 수정 이력은 바꾼 뒤 날짜의 연도에 기록되므로(연도를 옮긴 수정은 새 연도) 모든 연도의 이력을 읽어 바꾸기 전·후 날짜로 거릅니다(`auditLogsForPeriod`). 탭을 떠나면 `releaseAudits`가 메모리에서 내리고, 내리기 전에 시작한 읽기 결과는 `auditGen`으로 버립니다.
 
 ### 8.3 큰 표의 속도
 * **보고서 큰 표:** `WeeklySummary`는 화면에서 `usePaging`으로 100명씩만 `<tbody>`에 그리고 합계 행은 `sticky bottom-0`로 유지합니다. `useIsPrinting`이 `beforeprint`에서 켜지면 **모든 행**을 그립니다. 가상 스크롤(`useVirtualizer`)은 성도 선택 목록(`MemberPicker`)에만 씁니다.
@@ -405,7 +408,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 * **역할 판단(`src/services/auth/roles.ts`, `access.ts`):** `can(role, action)` 표 하나를 화면과 쓰기 길목이 함께 씁니다. **main이 실제로 막는 것**은 계정 관리 IPC, 업데이트, 직접 백업, 기부금영수증 성도별 PDF 저장(`receipt:*`, 관리자·재정담당), 열쇠 교체, 풀린 백업 읽기(`backup:open-reader`·`backup:read`, 관리자만)뿐이고, 헌금 쓰기·복원·초기화·잠금은 데이터가 렌더러에 있어 화면·진입 함수·`transact` 규칙으로만 막습니다.
 * **잠금 해제·다시 불러오기(점검 반영):** 잠금은 PIN이나 로그인한 계정의 비밀번호(`auth:unlock-password`, 잠긴 동안 받는 `whileLocked`, 그 사이 계정이 지워졌으면 로그아웃)로 풉니다. 앱 기본 메뉴는 없애(`Menu.setApplicationMenu(null)`) Ctrl+R을 막고, 화면이 두 번째로 불러와지면(충돌 뒤 재로드 포함) main이 로그인은 두고 잠급니다(`auth.lock`). 잠긴 동안 `guards.cjs`는 PIN·비밀번호 확인(`whileLocked`) 말고는 모든 IPC를 거절해 데이터 열쇠를 주지 않고, 화면은 앱을 열지 않은 채 잠금 화면만 보입니다(`AuthPhase` `reloaded`). 풀면 그때 데이터를 준비합니다. 로그인·역할 검사(`freshSession` 등)도 `guards.cjs`에 있어 단위 시험합니다.
 * **IPC 보낸 곳 확인·입력 길이:** main의 모든 `ipcMain.handle` 처리기는 `handle()`로 감싸, 앱 창의 맨 위 화면이 앱 주소(`app://local`, 개발 실행은 개발 서버)일 때만 받습니다(`guards.cjs`의 `isTrustedSender`; 다른 창·iframe·바뀐 주소는 거절). 로그인·잠금 풀기·복구에서 256자를 넘는 비밀번호·코드는 해시하지 않고 틀린 시도로 셉니다(`userStore.cjs`의 `matches`).
-* **자동 잠금(`useIdleLock`, `AuthGate`):** 15분 무조작이면 잠금 화면이 앱을 `inert`로 가립니다(입력 내용·주기 백업 유지). PIN 또는 비밀번호로 풀고, 열쇠 폐기는 로그아웃·PIN 5회 실패 때만입니다.
+* **자동 잠금(`useIdleLock`, `AuthGate`):** 15분 무조작이면, 또는 Windows를 잠그거나(Win+L) 절전에 들어가면(main의 `powerMonitor` `lock-screen`·`suspend` → `system:lock` → `onSystemLock`) 바로 잠금 화면이 앱을 `inert`로 가립니다(입력 내용·주기 백업 유지, main은 잠그지 않아 종료 백업도 그대로). PIN 또는 비밀번호로 풀고, 열쇠 폐기는 로그아웃·PIN 5회 실패 때만입니다.
 
 ## 14. 저장소 버전
 
