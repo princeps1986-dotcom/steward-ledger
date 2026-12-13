@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, configure, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// 지문(SHA-256)은 비동기라 전체 시험을 동시에 돌리면 기본 1초를 넘길 때가 있어(1,157ms에 실패한 적 있음) 넉넉히 기다립니다.
+configure({ asyncUtilTimeout: 5000 });
 import type { Donation } from '../contexts/types';
 import { AppProviders } from '../contexts/AppProviders';
 import { setCurrentUser } from '../services/auth/currentUser';

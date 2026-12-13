@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AuditLog, Donation } from '../../contexts/types';
+import { DEFAULT_SETTINGS, type AuditLog, type Donation } from '../../contexts/types';
+import { PRINT_THEME_OPTIONS, THEME_OPTIONS } from '../theme';
+import { formatDateTime, formatPrintStamp, seoulNow } from './dates';
 import { auditLogsForPeriod, isInReportPeriod, type ReportPeriod } from './auditFilter';
 
 const don = (date: string): Donation => ({ id: date, date, memberId: null, donorDisplayName: '무명1', offeringTypeId: 't', amount: 1000, createdAt: '' }) as Donation;
@@ -48,16 +50,14 @@ describe('auditLogsForPeriod', () => {
 });
 
 describe('formatPrintStamp', () => {
-  it('shows date, Korean weekday and HH:mm', async () => {
-    const { formatPrintStamp } = await import('./dates');
+  it('shows date, Korean weekday and HH:mm', () => {
     expect(formatPrintStamp(new Date(2026, 10, 16, 8, 5))).toBe('2026-11-16 (월) 08:05');
     expect(formatPrintStamp(new Date(2026, 10, 15, 23, 59))).toBe('2026-11-15 (일) 23:59');
   });
 });
 
 describe('seoulNow', () => {
-  it('maps an instant to Seoul wall-clock regardless of the PC time zone', async () => {
-    const { seoulNow, formatDateTime } = await import('./dates');
+  it('maps an instant to Seoul wall-clock regardless of the PC time zone', () => {
     const d = seoulNow(new Date('2026-11-15T16:30:00Z')); // 서울은 UTC+9 → 11-16 01:30
     expect([d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()]).toEqual([2026, 11, 16, 1, 30]);
     expect(formatDateTime('2026-11-15T16:30:00Z')).toBe('2026-11-16 01:30:00');
@@ -65,9 +65,7 @@ describe('seoulNow', () => {
 });
 
 describe('theme defaults (v2.9)', () => {
-  it('defaults to calm blue on screen and black-and-white in print, with 3 + 4 options', async () => {
-    const { DEFAULT_SETTINGS } = await import('../../contexts/types');
-    const { THEME_OPTIONS, PRINT_THEME_OPTIONS } = await import('../theme');
+  it('defaults to calm blue on screen and black-and-white in print, with 3 + 4 options', () => {
     expect(DEFAULT_SETTINGS.theme).toBe('BLUE');
     expect(DEFAULT_SETTINGS.printTheme).toBe('MONO');
     expect(THEME_OPTIONS.map((o) => o.value)).toEqual(['BLUE', 'WARM', 'WHITE', 'GREEN', 'PURPLE']);
