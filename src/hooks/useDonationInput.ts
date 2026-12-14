@@ -6,7 +6,7 @@ import { useMembers } from '../contexts/MemberContext';
 import { useActiveOfferingTypes, useOfferingTypeById } from '../contexts/OfferingTypeContext';
 import { useSettings } from '../contexts/SettingsContext';
 import type { Donation, DonationDraft, DuplicateResolution, Member } from '../contexts/types';
-import { addQuickAmount, formatAmountInput, formatWon, parseAmount } from '../services/domain/amount';
+import { addQuickAmount, formatAmountInput, formatWon, koreanUnitAmount, parseAmount } from '../services/domain/amount';
 import { shiftWeek } from '../services/domain/calendar';
 import { isDateInRange, isValidDateString, lastSunday, withWeekday } from '../services/domain/dates';
 import { compactName, memberLabel, searchMembers } from '../services/domain/search';
@@ -222,9 +222,14 @@ export function useDonationInput() {
   }, [focusSearch]);
 
   // ── 금액·메모 ──────────────────────────────────────────
-  const onAmountChange = useCallback((typeId: string, v: string) => {
-    setAmounts((prev) => ({ ...prev, [typeId]: formatAmountInput(v) }));
+  // '약 10만'처럼 알아볼 수 없는 단위 표기는 칸을 비우므로(엉뚱한 금액이 남지 않게) 까닭을 알립니다.
+  const warnUnreadable = useCallback((v: string) => {
+    if (Number.isNaN(koreanUnitAmount(v))) setMessage({ kind: 'error', text: '붙여넣은 금액을 알아볼 수 없어 비웠습니다. 숫자나 10만·3만5천처럼 적어 주세요.' });
   }, []);
+  const onAmountChange = useCallback((typeId: string, v: string) => {
+    warnUnreadable(v);
+    setAmounts((prev) => ({ ...prev, [typeId]: formatAmountInput(v) }));
+  }, [warnUnreadable]);
   /** 금액 단추는 누를 때마다 현재 입력값에 더해집니다. (100,000을 두 번 → 200,000) */
   const onQuickAmount = useCallback((typeId: string, n: number) => {
     setAmounts((prev) => ({ ...prev, [typeId]: addQuickAmount(prev[typeId] ?? '', n) }));
@@ -234,7 +239,13 @@ export function useDonationInput() {
   }, []);
   /** 단축 금액 버튼 클릭 시 입력 칸 포커스 유지 */
   const keepFocus = useCallback((e: MouseEvent) => e.preventDefault(), []);
-  const onExtraAmountChange = useCallback((v: string) => setExtraAmount(formatAmountInput(v)), []);
+  const onExtraAmountChange = useCallback(
+    (v: string) => {
+      warnUnreadable(v);
+      setExtraAmount(formatAmountInput(v));
+    },
+    [warnUnreadable],
+  );
 
   // ── 저장 흐름 ─────────────────────────────────────────
   const commit = useCallback(

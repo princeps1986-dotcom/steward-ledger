@@ -16,16 +16,50 @@ const halfWidth = (raw: string): string => raw.normalize('NFKC');
 /** 숫자만 남깁니다(전각 숫자도 보통 숫자로). PIN·연락처 뒤 4자리 칸용 */
 export const onlyDigits = (raw: string): string => halfWidth(raw).replace(/[^0-9]/g, '');
 
-/** 입력 중인 문자열에서 숫자만 남기고 천 단위 쉼표로 다시 표기합니다. 소수점 뒤는 버립니다('15,000.00'을 붙여넣어도 100배가 되지 않게). */
+/** 금액에 붙어 오는 표기(쉼표·공백·원, 맨 앞의 원화 기호)를 뗍니다. 가운데 낀 ₩('1₩000')는 잘못 적은 값이라 그대로 둡니다. */
+const stripMarks = (s: string): string => s.replace(/[,\s원]/g, '').replace(/^[₩￦]/, '');
+const KO_UNIT = /[억만천]/;
+
+/**
+ * 만·천·억 단위로 적은 금액을 계산합니다('10만원' → 100000, '1억 2천만' → 120000000, '3만5천' → 35000, '1.5만' → 15000).
+ * 단위가 없으면 null, 단위가 있는데 이 모양이 아니면 NaN('약 10만'처럼 알아볼 수 없음).
+ */
+export function koreanUnitAmount(raw: string): number | null {
+  const t = stripMarks(halfWidth(raw));
+  if (!KO_UNIT.test(t)) return null;
+  if (!/^(?:\d+(?:\.\d+)?)?(?:[억만천](?:\d+(?:\.\d+)?)?)+$/.test(t)) return NaN;
+  let total = 0;
+  let group = 0; // 만·억 앞에 모이는 자리(천 단위와 그냥 숫자)
+  for (const [, num, unit] of t.matchAll(/(\d+(?:\.\d+)?)?([억만천]|$)/g)) {
+    if (!num && !unit) break;
+    const n = num ? Number(num) : unit === '천' || group === 0 ? 1 : 0; // '천만'의 만처럼 숫자 없는 단위는 앞자리를 그대로 올림
+    if (unit === '천') group += n * 1000;
+    else if (unit) {
+      total += (group + n) * (unit === '만' ? 1e4 : 1e8);
+      group = 0;
+    } else group += n;
+  }
+  return Math.round(total + group);
+}
+
+/**
+ * 입력 중인 문자열에서 숫자만 남기고 천 단위 쉼표로 다시 표기합니다. 소수점 뒤는 버립니다('15,000.00'을 붙여넣어도 100배가 되지 않게).
+ * 만·천·억 단위는 계산하고('10만원'이 10원이 되지 않게), 알아볼 수 없는 단위 표기는 빈칸으로 돌려 잘못된 금액이 남지 않게 합니다.
+ */
 export function formatAmountInput(raw: string): string {
+  const unit = koreanUnitAmount(raw);
+  if (unit !== null) return Number.isSafeInteger(unit) && unit > 0 ? KO_NUMBER.format(unit) : '';
   const digits = halfWidth(raw).split('.')[0].replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '').slice(0, MAX_DIGITS);
   if (digits === '') return '';
   return KO_NUMBER.format(Number(digits));
 }
 
-/** 쉼표가 포함될 수 있는 금액 문자열을 검증합니다. 빈 값과 0은 'empty'(저장하지 않음)입니다. 10원 단위·최대 1조 원만 받습니다. */
+/** 쉼표·원·₩·공백이 붙을 수 있는 금액 문자열을 검증합니다(만·천·억 단위도 계산). 빈 값과 0은 'empty'(저장하지 않음)입니다. 10원 단위·최대 1조 원만 받습니다. */
 export function parseAmount(raw: string): AmountParse {
-  const trimmed = halfWidth(raw).replace(/,/g, '').trim();
+  const unit = koreanUnitAmount(raw);
+  if (unit !== null && Number.isNaN(unit)) return { kind: 'invalid', reason: '금액을 알아볼 수 없습니다. 숫자나 10만·3만5천처럼 적어 주세요.' };
+  if (unit !== null && unit > MAX_AMOUNT) return { kind: 'invalid', reason: '금액이 너무 큽니다.' };
+  const trimmed = unit !== null ? String(unit) : stripMarks(halfWidth(raw));
   if (trimmed === '') return { kind: 'empty' };
   if (/^-/.test(trimmed)) return { kind: 'invalid', reason: '음수는 입력할 수 없습니다.' };
   if (/[.]/.test(trimmed)) return { kind: 'invalid', reason: '소수는 입력할 수 없습니다.' };

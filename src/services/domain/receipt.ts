@@ -176,8 +176,11 @@ export function bulkReceiptTag(m: Member | undefined, dupNames: ReadonlySet<stri
   return [m.phoneLast4 ?? '', normalizePosition(m.position), reg ? `등록 ${reg}` : ''].filter(Boolean).join(' · ');
 }
 
-/** 폴더 이름 조각: 공백·파일 이름에 못 쓰는 문자는 _로, Windows가 거부하는 끝 마침표는 지움 */
-const folderPart = (s: string): string => s.trim().replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g, '_').replace(/\.+$/, '') || '_';
+/** 폴더 이름 조각: 공백·파일 이름에 못 쓰는 문자는 _로, Windows가 거부하는 끝 마침표는 지우고, 장치 이름(CON·NUL·COM1 등)이면 뒤에 _를 붙임 */
+const folderPart = (s: string): string => {
+  const name = s.trim().replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g, '_').replace(/\.+$/, '') || '_';
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name) ? `${name}_` : name;
+};
 /** 파일 이름 조각: 못 쓰는 문자만 _로(기존 한 장 발급과 같음) */
 export const filePart = (s: string): string => s.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\.+$/, '') || '_';
 

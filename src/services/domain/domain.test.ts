@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Donation, DonationDraft, Member } from '../../contexts/types';
 import { setCurrentUser } from '../auth/currentUser';
-import { formatAmountInput, formatNumber, formatWon, onlyDigits, parseAmount } from './amount';
+import { formatAmountInput, formatNumber, formatWon, koreanUnitAmount, onlyDigits, parseAmount } from './amount';
+import { compact } from '../import/memberImportService';
+import { bulkReceiptPaths } from './receipt';
 import { formatDateTime, lastSunday, monthsOfPeriod, todayString, withWeekday } from './dates';
 import { buildDonation, makeAudit, mergeDonation, validateReason } from './donationOps';
 import { familyKeyOf } from './family';
@@ -51,6 +53,31 @@ describe('amount', () => {
     expect(formatAmountInput('１０，０００')).toBe('10,000');
     expect(parseAmount('１０，０００')).toEqual({ kind: 'ok', value: 10000 });
     expect(onlyDigits('０１０-１２３４')).toBe('0101234');
+  });
+  it('만·천·억 단위와 원·₩은 계산해 받고, 알아볼 수 없는 단위 표기는 비운다(10만원이 10원이 되지 않게)', () => {
+    expect(formatAmountInput('10만원')).toBe('100,000');
+    expect(formatAmountInput('1억 2천만')).toBe('120,000,000');
+    expect(formatAmountInput('3만5천')).toBe('35,000');
+    expect(formatAmountInput('1.5만')).toBe('15,000');
+    expect(formatAmountInput('천만 원')).toBe('10,000,000');
+    expect(formatAmountInput('10만500')).toBe('100,500');
+    expect(formatAmountInput('약 10만')).toBe('');
+    expect(parseAmount('100,000원')).toEqual({ kind: 'ok', value: 100000 });
+    expect(parseAmount('₩ 50,000')).toEqual({ kind: 'ok', value: 50000 });
+    expect(parseAmount('5만')).toEqual({ kind: 'ok', value: 50000 });
+    expect(parseAmount('약 10만').kind).toBe('invalid');
+    expect(parseAmount('2조').kind).toBe('invalid');
+    expect(parseAmount('20000억').kind).toBe('invalid'); // 1조 넘음
+    expect(koreanUnitAmount('10000')).toBe(null);
+    expect(parseAmount('1₩000').kind).toBe('invalid'); // 가운데 낀 원화 기호는 잘못 적은 값
+  });
+  it('보이지 않는 글자(폭 없는 공백 등)가 섞인 이름도 같은 이름으로 본다', () => {
+    expect(compact('김철수\u200B')).toBe(compact('김철수'));
+    expect(compact('\uFEFF김\u2060철수')).toBe('김철수');
+  });
+  it('성도별 영수증 폴더 이름이 Windows 장치 이름(CON 등)이면 뒤에 _를 붙인다', () => {
+    const [con, com] = bulkReceiptPaths([{ donorName: 'Con', phoneLast4: '' }, { donorName: 'COM1', phoneLast4: '' }], '2026', false);
+    expect([con.folder, com.folder]).toEqual(['Con_', 'COM1_']);
   });
 });
 

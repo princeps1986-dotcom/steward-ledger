@@ -64,9 +64,15 @@ export function linkedHeadIdOf(members: Member[], m: Member): string {
   return currentHeadOf(members, m.familyGroupId)?.id ?? '';
 }
 
+/**
+ * 이름 등 글자 정리: 맥에서 온 풀린 한글은 붙이고(NFC), 웹·메신저에서 복사할 때 섞여 오는 보이지 않는 글자(폭 없는 공백 등)는 지웁니다.
+ * 안 지우면 겉보기가 같은 '김철수'가 다른 사람으로 저장·비교됩니다.
+ */
+export const cleanText = (s: string): string => s.normalize('NFC').replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, '');
+
 function base(d: MemberDraft): Pick<Member, 'name' | 'position' | 'phoneLast4'> {
   return {
-    name: d.name.normalize('NFC').trim(),
+    name: cleanText(d.name).trim(),
     position: normalizePosition(d.position),
     phoneLast4: d.phoneLast4 || undefined,
   };
