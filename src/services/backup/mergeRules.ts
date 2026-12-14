@@ -1,5 +1,5 @@
 import type { AuditLog, BackupPayload, Donation, Member, OfferingType } from '../../contexts/types';
-import { compact } from '../import/memberImportService';
+import { compact } from '../domain/memberRules';
 
 /**
  * 다른 PC에서 만든 백업을 [선택한 연도만 교체]로 합칠 때, 같은 성도·헌금 종류가 중복되지 않도록

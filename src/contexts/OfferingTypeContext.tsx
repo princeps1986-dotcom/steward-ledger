@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createContext, useContextSelector } from 'use-context-selector';
 import { newId } from '../services/domain/ids';
-import { compact } from '../services/import/memberImportService';
+import { compact } from '../services/domain/memberRules';
 import { DEFAULT_OFFERING_TYPES, type OfferingTypeDraft } from '../services/domain/offeringDefaults';
 import { isNotAllowed } from '../services/auth/access';
 import { countDonationsOfType, getItem, KEYS, transact } from '../services/storage/storageService';

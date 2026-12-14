@@ -1,6 +1,6 @@
 import type { Member } from '../../contexts/types';
 import { normalizePosition, POSITIONS } from './positions';
-import { compact } from '../import/memberImportService';
+import { compact } from './memberRules';
 
 /** 이름이 같은 성도가 둘 이상인(동명이인) 이름의 집합(띄어쓰기를 뺀 이름). 비활성 성도도 포함합니다(과거 내역에 나타날 수 있으므로). */
 export function duplicateNames(members: readonly Member[]): Set<string> {

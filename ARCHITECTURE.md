@@ -96,7 +96,7 @@ src/
 └── components/
     ├── shared/         DatePicker, Modal, Notice, ThemePicker, MemberFormFields, MemberPicker, Pager, ErrorBoundary …
     └── pages/          donation-input · reports · members · offerings · settings · help
-electron/               main.cjs(창·백업 IPC), preload.cjs(노출 API), backupCrypto.cjs(백업 암호화), backupVerify.cjs(백업 검증), backupReader.cjs(풀린 백업 읽기), restoreLog.cjs(복원 기록), dataPaths.cjs(데이터 폴더), pcKey.cjs(자동 백업용 PC 키), receiptFiles.cjs(영수증 성도별 PDF 저장 위치 검사·OneDrive 판정)
+electron/               main.cjs(창·계정 IPC), backupIpc.cjs(백업 IPC·종료 백업), preload.cjs(노출 API), backupCrypto.cjs(백업 암호화), backupVerify.cjs(백업 검증), backupReader.cjs(풀린 백업 읽기), restoreLog.cjs(복원 기록), dataPaths.cjs(데이터 폴더), pcKey.cjs(자동 백업용 PC 키), receiptFiles.cjs(영수증 성도별 PDF 저장 위치 검사·OneDrive 판정)
 scripts/                testdata-core.mjs(생성 규칙), generate-test-data.mjs(파일 생성), smoke.mjs(스모크 시험), dev-app.mjs(개발 서버 + Electron 창), bundle-electron.mjs(설치용 main·preload 묶기, 소스맵은 release/sourcemaps에 따로)
 .github/workflows/      pages.yml (시연 페이지 자동 배포)
 ```
@@ -317,7 +317,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | 헌금 종류 | id 같음 또는 **이름 같음** | 새 종류로 추가 |
 | 성도 | id 같음 또는 **이름 + 연락처 뒷4자리 같음** | 새 성도로 추가 (이름만 같으면 동명이인일 수 있어 합치지 않음) |
 
-이름은 띄어쓰기를 모두 빼고 비교합니다('김 철수' = '김철수', '주일 헌금' = '주일헌금'). 성도 명단·헌금 불러오기와 같은 규칙(`compact`)입니다.
+이름은 띄어쓰기를 모두 빼고 비교합니다('김 철수' = '김철수', '주일 헌금' = '주일헌금'). 성도 명단·헌금 불러오기와 같은 규칙(`memberRules.ts`의 `compact`)입니다.
 
 대응된 백업 id는 `remapDonations`/`remapAudits`로 **현재 id로 바꿔** 헌금·이력(스냅샷 포함)에 쓰므로 중복 없이 올바른 성도·종류에 연결됩니다. 새로 추가되는 성도의 합산 묶음이 대응된 성도를 가리키면 현재 id로 바꿉니다. `planFor`가 복원 창에 연결·추가·동명이인 가능 수를 미리 보여 줍니다.
 

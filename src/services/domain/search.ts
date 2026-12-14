@@ -1,7 +1,7 @@
 import type { Member } from '../../contexts/types';
 import { normalizePosition } from './positions';
 import { compareKo } from './compare';
-import { compact } from '../import/memberImportService';
+import { compact } from './memberRules';
 
 /** 자동 완성. 연락처 뒷4자리로도 찾을 수 있습니다. */
 export function matchMember(m: Member, query: string): boolean {

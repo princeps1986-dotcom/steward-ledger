@@ -70,6 +70,10 @@ export function linkedHeadIdOf(members: Member[], m: Member): string {
  */
 export const cleanText = (s: string): string => s.normalize('NFC').replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, '');
 
+/** 이름·종류 비교용: 띄어쓰기를 모두 뺍니다('김 철수'와 '김철수'는 같은 이름). 검색·불러오기·백업 합치기가 함께 씁니다. */
+// cleanText: 맥에서 온 풀린 한글, 복사해 온 보이지 않는 글자가 섞여도 겉보기가 같으면 같은 이름으로 봅니다.
+export const compact = (s: string): string => cleanText(s).replace(/\s/g, '');
+
 function base(d: MemberDraft): Pick<Member, 'name' | 'position' | 'phoneLast4'> {
   return {
     name: cleanText(d.name).trim(),

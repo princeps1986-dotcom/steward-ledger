@@ -1,7 +1,8 @@
 import type { Donation, DonationDraft, Member, OfferingType } from '../../contexts/types';
 import { parseAmount } from '../domain/amount';
 import { isDateInRange, isValidDateString } from '../domain/dates';
-import { compact, LINE_KEY, pick, rowNotes, splitPastedTable } from './memberImportService';
+import { compact } from '../domain/memberRules';
+import { LINE_KEY, pick, rowNotes, splitPastedTable } from './memberImportService';
 
 /** 헌금 CSV 한 줄(긴 형식: 한 줄 = 헌금 1건). 값은 모두 문자열입니다. */
 export interface DonationImportRow {

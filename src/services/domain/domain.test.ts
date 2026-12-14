@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Donation, DonationDraft, Member } from '../../contexts/types';
 import { setCurrentUser } from '../auth/currentUser';
 import { formatAmountInput, formatNumber, formatWon, koreanUnitAmount, onlyDigits, parseAmount } from './amount';
-import { compact } from '../import/memberImportService';
+import { compact } from './memberRules';
 import { bulkReceiptPaths } from './receipt';
 import { formatDateTime, lastSunday, monthsOfPeriod, todayString, withWeekday } from './dates';
 import { buildDonation, makeAudit, mergeDonation, validateReason } from './donationOps';
