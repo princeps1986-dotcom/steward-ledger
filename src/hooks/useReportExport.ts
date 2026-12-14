@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { desktop, type SavedFileInfo } from '../services/desktopBridge';
+import { useExclusive } from './exclusive';
 import { type ReportFilters } from './useReportFilters';
 
 /** 인쇄·PDF 저장 */
@@ -25,17 +26,20 @@ export function useReportExport(f: ReportFilters) {
     [],
   );
 
-  const openSaved = useCallback(async () => {
+  // 두 번 눌러도 파일·폴더 창이 하나만 열리게 합니다.
+  const openOnce = useExclusive();
+  const showOnce = useExclusive();
+  const openSaved = useCallback(() => openOnce(async () => {
     if (!saved) return;
     const err = await desktop()?.openFile(saved.path);
     if (err) {
       setMessageState(`파일을 열지 못했습니다: ${err}`);
       setSaved(null);
     }
-  }, [saved]);
-  const showSaved = useCallback(async () => {
+  }), [openOnce, saved]);
+  const showSaved = useCallback(() => showOnce(async () => {
     if (saved) await desktop()?.showInFolder(saved.path);
-  }, [saved]);
+  }), [showOnce, saved]);
 
   // 종합 보고서는 합산 기준과 무관하므로 파일명에 넣지 않습니다(기준은 개인별·대표자별 탭 대표자 합산에서만 씁니다).
   const fileName = f.isDay

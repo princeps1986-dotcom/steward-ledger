@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useExclusive } from '../../hooks/exclusive';
 import { useSession } from '../../hooks/useSession';
 import { ROLE_LABEL } from '../../services/auth/roles';
 import { Modal } from '../shared/Modal';
@@ -13,6 +14,7 @@ export function SessionBar() {
   const [pin, setPin] = useState('');
   const [again, setAgain] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const once = useExclusive();
   if (!s) return null;
 
   const close = () => {
@@ -21,12 +23,15 @@ export function SessionBar() {
     setAgain('');
     setError(null);
   };
-  const save = async (e: FormEvent) => {
+  // 저장하는 동안 다시 누르거나 Enter를 누르면 무시합니다(같은 PIN이 두 번 저장되어 변경 기록이 한 줄 더 남지 않게).
+  const save = (e: FormEvent) => {
     e.preventDefault();
-    if (pin !== again) return setError('두 번 입력한 PIN이 다릅니다.');
-    const err = await s.setPin(pin);
-    if (err) setError(err);
-    else close();
+    return once(async () => {
+      if (pin !== again) return setError('두 번 입력한 PIN이 다릅니다.');
+      const err = await s.setPin(pin);
+      if (err) setError(err);
+      else close();
+    });
   };
   const digits = (v: string) => v.replace(/\D/g, '');
   return (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOfferingActions, useOfferingTypes, type OfferingTypeDraft } from '../contexts/OfferingTypeContext';
 import { useSettings, useSettingsActions } from '../contexts/SettingsContext';
 import type { OfferingType } from '../contexts/types';
+import { useExclusive } from './exclusive';
 import { AMOUNT_UNIT, formatAmountInput, formatNumber, parseAmount } from '../services/domain/amount';
 
 interface FormState {
@@ -50,7 +51,12 @@ export function useOfferingsPage() {
     setThreshold(formatNumber(settings.largeAmountThreshold));
     setThresholdMessage(null); // 되돌리면 앞의 저장·오류 안내도 지웁니다.
   }, [settings.largeAmountThreshold]);
-  const saveThreshold = useCallback(async () => {
+  // 단추마다 따로: 저장이 끝나기 전에 같은 단추를 다시 누르면 무시합니다.
+  const thresholdOnce = useExclusive();
+  const submitOnce = useExclusive();
+  const toggleOnce = useExclusive();
+  const askOnce = useExclusive();
+  const saveThreshold = useCallback(() => thresholdOnce(async () => {
     const t = parseAmount(threshold);
     if (t.kind !== 'ok') return setThresholdMessage({ kind: 'error', text: t.kind === 'invalid' ? `큰 금액 확인 기준: ${t.reason}` : '큰 금액 확인 기준을 입력하세요.' });
     try {
@@ -61,7 +67,7 @@ export function useOfferingsPage() {
       console.error('큰 금액 확인 기준 저장 실패', e);
       setThresholdMessage({ kind: 'error', text: '저장하지 못했습니다. 잠시 뒤 다시 시도하세요.' });
     }
-  }, [threshold, update]);
+  }), [thresholdOnce, threshold, update]);
   // 저장 때 정규화되는 값(공백·앞자리 0·쉼표)은 정규화한 뒤 비교해, 저장 후에도 변경으로 남지 않게 합니다.
   const thresholdDirty = (() => {
     const t = parseAmount(threshold);
@@ -113,7 +119,7 @@ export function useOfferingsPage() {
     [],
   );
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(() => submitOnce(async () => {
     if (!form) return;
     const quick = parseQuickAmounts(form.quickAmountsText);
     if (typeof quick === 'string') return setError(quick);
@@ -129,18 +135,20 @@ export function useOfferingsPage() {
     const err = await save(draft, form.id);
     if (err) setError(err);
     else setForm(null);
-  }, [form, save]);
+  }), [submitOnce, form, save]);
 
   const toggleActive = useCallback(
     (t: OfferingType) => {
       const { id, ...rest } = t;
-      void save({ ...rest, isActive: !t.isActive }, id);
+      void toggleOnce(async () => {
+        await save({ ...rest, isActive: !t.isActive }, id);
+      });
     },
-    [save],
+    [toggleOnce, save],
   );
 
   const askDelete = useCallback(
-    async (t: OfferingType) => {
+    (t: OfferingType) => askOnce(async () => {
       const count = await countUsage(t.id);
       if (count > 0) {
         setNotice({
@@ -150,8 +158,8 @@ export function useOfferingsPage() {
       } else {
         setConfirming(t);
       }
-    },
-    [countUsage],
+    }),
+    [askOnce, countUsage],
   );
   const confirmDelete = useCallback(async () => {
     const t = confirming;

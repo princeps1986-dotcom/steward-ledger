@@ -232,7 +232,7 @@ interface BackupEnvelope {    // 백업 파일
 | 저장 후 [수정]으로 달이 바뀐 내역의 저장 취소 | 저장한 달을 먼저 읽고, 못 찾은 내역만 나머지 달에서 찾는다 |
 
 ### 7.4 연타 방지
-React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못합니다. `hooks/exclusive.ts`의 `createExclusive(ref)`가 **진행 중에 들어온 호출을 즉시 무시**하고 끝나면(실패해도) 풀립니다. 헌금 저장(Enter·Ctrl+Enter·[저장]·큰 금액/중복 확인창)과 저장 취소, 성도 등록·수정 폼에 적용합니다.
+React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못합니다. `hooks/exclusive.ts`의 `createExclusive(ref)`가 **진행 중에 들어온 호출을 즉시 무시**하고 끝나면(실패해도) 풀립니다. 헌금 저장(Enter·Ctrl+Enter·[저장]·큰 금액/중복 확인창)과 저장 취소, 성도 등록·수정 폼, 일괄 영수증 PDF 저장에 적용합니다. 컴포넌트·훅에서는 단추마다 `useExclusive()`를 하나씩 둡니다: 모든 확인창의 [확인](`ConfirmFooter`), PIN 저장, 교회 정보·큰 금액 기준·헌금 종류 저장과 활성/비활성·삭제 확인, 기간 삭제의 건수 세기, 보고서의 [파일 열기]·[폴더 열기]. 두 번 실행돼도 결과가 같은 작업도 막습니다(변경 기록이 한 줄 더 남거나 창이 두 번 열리지 않게).
 
 ## 8. 보고서
 
@@ -440,7 +440,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | 저장소 | `storage/monthly.test.ts`, `donationsTable.test.ts`, `storageErrors.test.ts` | 행 단위 쓰기·롤백, 색인 중복 검사, 연도 백업·복원 왕복, 저장소 오류 안내 |
 | 백업 | `backup/mergeRules.test.ts`, `testData.test.ts` | 병합 규칙·id 다시 연결, 시험 데이터 무결성 |
 | 화면 상태 | `contexts/DonationContext.test.tsx` | 달 배열 교체·유지, 읽기 경합 재조회, `reloadAll` 무효화, 읽기 실패 재시도, 월·연도 이동 수정과 이력, 이동한 내역 저장 취소, 연도 퇴출(건수 예산·사용 중 유지), 연도 목록 갱신 |
-| 연타 방지 | `hooks/exclusive.test.ts` | 진행 중 호출 무시, 실패 후 해제 |
+| 연타 방지 | `hooks/exclusive.test.ts`, `components/shared/ConfirmFooter.test.tsx` | 진행 중 호출 무시, 실패 후 해제, 확인창 [확인]은 작업이 끝날 때까지 한 번만 |
 | 백업 | `backup/autoBackupService.test.ts`, `backup/backupCrypto.test.ts`, `backupVerify.test.ts`, `dataPaths.test.ts`, `pcKey.test.ts` | 주기 백업(변경 표시 처리·실패 복구), 스트리밍 줄 = 스냅샷, 달을 넘는 이동 시 재시도, 직접 백업 세션, 백업 파일 검증(변조·잘림), 암호화 왕복·틀린 암호·다른 PC·조각 변조/순서/잘림, 백업 폴더 허용, PC 키(처음 만들기·재사용·읽기 실패·풀 수 없는 키 .old·다시 잠그기 실패) |
 | 오류 복구 | `shared/ErrorBoundary.test.tsx`, `monthly.test.ts` | 화면 오류 안내와 다시 시도, 트랜잭션 전체 취소·같은 키 마지막 쓰기 우선 |
 

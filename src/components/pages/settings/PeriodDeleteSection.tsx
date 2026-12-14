@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useDonationActions } from '../../../contexts/DonationContext';
+import { useExclusive } from '../../../hooks/exclusive';
 import { monthsBetween } from '../../../services/domain/dates';
 import { validateReason } from '../../../services/domain/donationOps';
 import { countDonationsBetween } from '../../../services/storage/storageService';
@@ -17,7 +18,8 @@ export function PeriodDeleteSection() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
 
-  const ask = async () => {
+  const askOnce = useExclusive(); // 건수를 세는 동안 다시 눌러도 한 번만
+  const ask = () => askOnce(async () => {
     setMessage(null);
     try {
       monthsBetween(from, to);
@@ -29,7 +31,7 @@ export function PeriodDeleteSection() {
     } catch (e) {
       setMessage({ kind: 'error', text: e instanceof Error ? e.message : String(e) });
     }
-  };
+  });
   const run = async () => {
     setBusy(true);
     try {
@@ -72,7 +74,7 @@ export function PeriodDeleteSection() {
         open={count !== null}
         onClose={() => !busy && setCount(null)}
         title="기간 헌금 삭제 확인"
-        footer={<ConfirmFooter busy={busy} confirmLabel="삭제" tone="danger" onCancel={() => setCount(null)} onConfirm={() => void run()} />}
+        footer={<ConfirmFooter busy={busy} confirmLabel="삭제" tone="danger" onCancel={() => setCount(null)} onConfirm={run} />}
       >
         <p className="text-sm">
           {from} ~ {to}의 헌금 <b>{count?.toLocaleString()}건</b>이 지워지고 되돌릴 수 없습니다. 사유: {reason.trim()}

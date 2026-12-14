@@ -3,6 +3,7 @@ import { useSettings, useSettingsActions } from '../contexts/SettingsContext';
 import type { ChurchInfo } from '../contexts/types';
 import { EMPTY_CHURCH_INFO } from '../services/domain/receipt';
 import { readSealImage } from '../services/domain/sealImage';
+import { useExclusive } from './exclusive';
 
 type Message = { kind: 'error' | 'info'; text: string } | null;
 export type SealKey = 'sealImage' | 'pastorSealImage';
@@ -32,7 +33,8 @@ export function useChurchInfoForm() {
     },
     [set],
   );
-  const save = useCallback(async () => {
+  const once = useExclusive(); // 저장 중에 다시 눌러도 한 번만 저장
+  const save = useCallback(() => once(async () => {
     const trimmed: ChurchInfo = { ...draft, name: draft.name.trim(), address: draft.address.trim(), registrationNo: draft.registrationNo.trim(), legalBasis: draft.legalBasis.trim(), pastorName: draft.pastorName.trim() };
     try {
       await update({ churchInfo: trimmed });
@@ -41,7 +43,7 @@ export function useChurchInfoForm() {
       console.error('교회 정보 저장 실패', e); // 원문은 콘솔에, 화면에는 한글 문장만
       setMessage({ kind: 'error', text: '저장하지 못했습니다. 잠시 뒤 다시 시도하세요.' });
     }
-  }, [draft, update]);
+  }), [once, draft, update]);
   const cancel = useCallback(() => {
     setDraft(saved ?? EMPTY_CHURCH_INFO);
     setMessage(null);
