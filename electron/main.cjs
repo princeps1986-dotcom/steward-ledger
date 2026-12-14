@@ -248,7 +248,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
    * 화면에는 렌더러가 "백업 중" 안내를 띄웁니다. 사용자가 [백업 없이 종료]를 누르거나 화면이 죽으면 기다리지 않습니다.
    * 반환값: true = 종료해도 됨, false = 백업이 실패했고 사용자가 종료를 취소함.
    */
-  function runAutoBackup(win) {
+  function runAutoBackup(win, discardUnsaved = false) {
     return new Promise((resolve) => {
       // 화면이 이미 죽어 있으면 응답도, render-process-gone 알림도 오지 않아 제한 시간(5분)까지 닫히지 않습니다. 데이터는 IndexedDB에 그대로 있습니다.
       if (win.webContents.isCrashed()) return resolve(true);
@@ -270,6 +270,22 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
           return resolve(true);
         }
         if (!payload) return resolve(true); // 비활성 또는 변경 없음
+        // 화면에 저장하지 않은 입력(헌금 입력 등)이 있음: 닫을지 묻고, 버리고 닫으면 백업을 다시 요청합니다.
+        if (payload.unsaved === true) {
+          const r = await dialog.showMessageBox(win, {
+            type: 'warning',
+            buttons: ['닫지 않기', '입력 버리고 닫기'],
+            defaultId: 0,
+            cancelId: 0,
+            message: '저장하지 않은 입력이 있습니다.',
+            detail: '닫으면 저장하지 않은 입력이 사라집니다. [닫지 않기]를 누른 뒤 [저장]하세요.',
+          });
+          if (r.response === 0 || win.isDestroyed()) {
+            if (!win.isDestroyed()) win.webContents.send('backup:cancelled');
+            return resolve(false);
+          }
+          return resolve(runAutoBackup(win, true));
+        }
         // 백업 파일 확인·복원 중: 반쯤 복원된 채 닫히지 않도록 안내만 하고 닫지 않습니다(자동 백업 상태도 남기지 않음).
         if (payload.blocked === true) {
           await dialog.showMessageBox(win, { type: 'info', buttons: ['확인'], message: '백업을 복원하고 있습니다.', detail: '끝날 때까지 기다린 뒤 닫아 주세요.' });
@@ -314,7 +330,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
       win.webContents.once('render-process-gone', onGone);
       // 정말 멈춘 경우만 막기 위한 상한(정상적인 큰 백업은 이보다 훨씬 먼저 끝남)
       const ceiling = setTimeout(() => void finish(null, `백업 응답 시간 초과(${BACKUP_TIMEOUT_MS / 1000}초)`), BACKUP_TIMEOUT_MS);
-      win.webContents.send('backup:request', requestId);
+      win.webContents.send('backup:request', requestId, { discardUnsaved });
     });
   }
 

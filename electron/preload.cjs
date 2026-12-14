@@ -85,10 +85,10 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('backup:cancelled', listener);
   },
   onBackupRequest: (handler) => {
-    const listener = async (_event, requestId) => {
+    const listener = async (_event, requestId, opts) => {
       let payload = null;
       try {
-        payload = await handler();
+        payload = await handler({ discardUnsaved: !!(opts && opts.discardUnsaved) });
       } catch (err) {
         // 오류를 '백업 없음'으로 숨기지 않고 알려서, 메인이 실패 안내(종료 취소 여부 묻기)를 하게 합니다.
         payload = { error: String((err && err.message) || err) };

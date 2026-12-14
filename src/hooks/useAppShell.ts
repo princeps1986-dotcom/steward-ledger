@@ -76,9 +76,11 @@ export function useAutoBackupBridge(): { failure: string | null; closing: boolea
   useEffect(() => {
     const api = desktop();
     if (!api) return;
-    const offRequest = api.onBackupRequest(async () => {
+    const offRequest = api.onBackupRequest(async ({ discardUnsaved }) => {
       // 백업 파일 확인·복원 중에는 창을 닫지 않습니다(main이 '복원하고 있습니다' 안내만 띄움).
       if (isRestoring()) return { blocked: true as const };
+      // 저장하지 않은 입력이 있으면 백업 전에 main이 닫을지 묻습니다(창의 X를 잘못 눌러 입력을 잃지 않게).
+      if (!discardUnsaved && hasUnsavedChanges()) return { unsaved: true as const };
       setClosingNotice(true);
       return buildAutoBackup();
     });

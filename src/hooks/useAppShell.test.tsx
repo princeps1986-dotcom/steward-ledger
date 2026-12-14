@@ -9,6 +9,7 @@ import type { DesktopApi } from '../services/desktopBridge';
 import { db } from '../services/storage/db';
 import { KEYS } from '../services/storage/keys';
 import { monthWrite, transact } from '../services/storage/storageService';
+import { useUnsavedChanges } from './unsavedChanges';
 import { manualBackupReminder, useAutoBackupBridge } from './useAppShell';
 
 type Status = { ok: boolean; at: string; error?: string } | null;
@@ -107,6 +108,19 @@ describe('useAutoBackupBridge 중단된 복원 확인', () => {
     vi.spyOn(db.kv, 'get').mockImplementation(((key: string) => (key === KEYS.restoreMarker ? Promise.reject(new Error('읽기 실패')) : get(key))) as typeof db.kv.get);
     const { result } = render();
     await until(() => !!result.current.bridge.failure?.startsWith('지난 복원이 끝까지 되었는지 확인하지 못했습니다'));
+  });
+});
+
+describe('useAutoBackupBridge 창을 닫을 때', () => {
+  it('저장하지 않은 입력이 있으면 백업 전에 알리고(main이 닫을지 물음), 버리고 닫기를 고르면 백업을 만든다', async () => {
+    stubDesktop(Promise.resolve(null));
+    type Handler = (o: { discardUnsaved: boolean }) => Promise<unknown>;
+    let onClose: Handler | null = null;
+    Object.assign(window.desktop!, { onBackupRequest: (h: Handler) => ((onClose = h), () => undefined) });
+    renderHook(() => (useUnsavedChanges(true), useAutoBackupBridge()), { wrapper: AppProviders });
+    await until(() => onClose !== null);
+    expect(await onClose!({ discardUnsaved: false })).toEqual({ unsaved: true });
+    expect(await onClose!({ discardUnsaved: true })).not.toEqual({ unsaved: true });
   });
 });
 

@@ -89,8 +89,11 @@ export interface DesktopApi {
   openBackupReader(file: File | string, password?: string): Promise<number>;
   readBackup(id: number): Promise<Uint8Array | null>;
   closeBackupReader(id: number): Promise<boolean>;
-  /** 종료 직전 main이 요청하면 handler가 백업을 저장하고 결과를 반환합니다(null = 백업 생략, blocked = 복원 중이라 닫지 않음). */
-  onBackupRequest(handler: () => Promise<AutoBackupPayload | { blocked: true } | null>): () => void;
+  /**
+   * 종료 직전 main이 요청하면 handler가 백업을 저장하고 결과를 반환합니다(null = 백업 생략, blocked = 복원 중이라 닫지 않음,
+   * unsaved = 저장하지 않은 입력이 있어 main이 닫을지 먼저 물음. 사용자가 버리고 닫기를 고르면 discardUnsaved로 다시 요청).
+   */
+  onBackupRequest(handler: (opts: { discardUnsaved: boolean }) => Promise<AutoBackupPayload | { blocked: true } | { unsaved: true } | null>): () => void;
   /** 종료 중 자동 백업을 기다리다 사용자가 [백업 없이 종료]를 누른 경우 */
   skipBackup(): void;
   /** 백업 실패 후 사용자가 종료를 취소해 앱을 계속 쓰게 된 경우 main이 알려 줍니다. */
