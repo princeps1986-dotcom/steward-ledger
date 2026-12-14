@@ -11,6 +11,7 @@ import { allowed } from '../services/auth/access';
 import { setClosingNotice, useClosingNotice } from '../services/auth/closing';
 import type { Action } from '../services/auth/roles';
 import { desktop } from '../services/desktopBridge';
+import { hasUnsavedChanges } from './unsavedChanges';
 
 export type PageKey = 'input' | 'members' | 'offerings' | 'reports' | 'settings' | 'admin' | 'accountLog' | 'help';
 
@@ -34,11 +35,24 @@ export const visiblePages = (): typeof PAGES => PAGES.filter((p) => pageAllowed(
 
 export function useAppNav() {
   const [page, setRawPage] = useState<PageKey>(() => visiblePages()[0]?.key ?? 'settings');
+  // 저장하지 않은 입력이 있는 화면을 떠나려 하면 옮길 메뉴를 쥐고 먼저 묻습니다(화면을 옮기면 입력이 사라지므로).
+  const [leaveTo, setLeaveTo] = useState<PageKey | null>(null);
   // 허용되지 않은 페이지로는 이동하지 않고, 어떻게든 들어오더라도 그리지 않고 첫 메뉴로 돌립니다(직접 여는 경로 차단).
   const setPage = (key: PageKey): void => {
-    if (pageAllowed(key)) setRawPage(key);
+    if (!pageAllowed(key)) return;
+    if (key !== page && hasUnsavedChanges()) return setLeaveTo(key);
+    setRawPage(key);
   };
-  return { page: pageAllowed(page) ? page : (visiblePages()[0]?.key ?? 'settings'), setPage };
+  return {
+    page: pageAllowed(page) ? page : (visiblePages()[0]?.key ?? 'settings'),
+    setPage,
+    leaveTo,
+    confirmLeave: () => {
+      if (leaveTo && pageAllowed(leaveTo)) setRawPage(leaveTo);
+      setLeaveTo(null);
+    },
+    cancelLeave: () => setLeaveTo(null),
+  };
 }
 
 /**

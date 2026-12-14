@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useExclusive } from '../../hooks/exclusive';
 import { useSession } from '../../hooks/useSession';
 import { ROLE_LABEL } from '../../services/auth/roles';
+import { onlyDigits } from '../../services/domain/amount';
 import { Modal } from '../shared/Modal';
 import { Notice } from '../shared/Notice';
 import { ChangePasswordModal } from './ChangePasswordModal';
@@ -33,7 +34,6 @@ export function SessionBar() {
       else close();
     });
   };
-  const digits = (v: string) => v.replace(/\D/g, '');
   return (
     <div className="ml-auto flex items-center gap-3 whitespace-nowrap py-2 text-xs text-slate-300">
       <span>
@@ -62,11 +62,11 @@ export function SessionBar() {
           <Notice message={error ? { kind: 'error', text: error } : null} />
           <label className="block">
             새 PIN
-            <input type="password" inputMode="numeric" maxLength={6} autoFocus className="input mt-1 w-full" value={pin} onChange={(e) => setPin(digits(e.target.value))} />
+            <input type="password" inputMode="numeric" maxLength={6} autoFocus className="input mt-1 w-full" value={pin} onChange={(e) => setPin(onlyDigits(e.target.value))} />
           </label>
           <label className="block">
             새 PIN 확인
-            <input type="password" inputMode="numeric" maxLength={6} className="input mt-1 w-full" value={again} onChange={(e) => setAgain(digits(e.target.value))} />
+            <input type="password" inputMode="numeric" maxLength={6} className="input mt-1 w-full" value={again} onChange={(e) => setAgain(onlyDigits(e.target.value))} />
           </label>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn" onClick={close}>

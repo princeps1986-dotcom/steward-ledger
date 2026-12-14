@@ -79,4 +79,13 @@ describe('useDonationInput 저장 흐름', () => {
     await ctrlZ();
     await waitFor(async () => expect(await readMonth('2026-10')).toHaveLength(0)); // 잠금을 풀면 복구하기가 동작
   });
+
+  it('다른 메뉴에 다녀와도(화면이 다시 그려져도) 고른 날짜가 지난 주일로 돌아가지 않는다', async () => {
+    const first = renderHook(() => useDonationInput(), { wrapper: AppProviders });
+    act(() => first.result.current.setDate('2026-09-06'));
+    first.unmount();
+    const again = renderHook(() => useDonationInput(), { wrapper: AppProviders });
+    expect(again.result.current.date).toBe('2026-09-06');
+    again.unmount();
+  });
 });

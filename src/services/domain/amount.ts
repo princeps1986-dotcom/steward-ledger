@@ -11,16 +11,21 @@ export const AMOUNT_UNIT = 10;
 // 천 단위 쉼표 표기. toLocaleString('ko-KR')과 같은 결과이며, 한 번만 만들어 재사용합니다(1,000번에 약 10ms → 0.4ms, 브라우저 측정).
 const KO_NUMBER = new Intl.NumberFormat('ko-KR');
 
+/** 한글 입력기의 전각 숫자·기호(１２３，．)를 보통 숫자·기호로 바꿉니다: 지우지 않고 그대로 받게. */
+const halfWidth = (raw: string): string => raw.normalize('NFKC');
+/** 숫자만 남깁니다(전각 숫자도 보통 숫자로). PIN·연락처 뒤 4자리 칸용 */
+export const onlyDigits = (raw: string): string => halfWidth(raw).replace(/[^0-9]/g, '');
+
 /** 입력 중인 문자열에서 숫자만 남기고 천 단위 쉼표로 다시 표기합니다. 소수점 뒤는 버립니다('15,000.00'을 붙여넣어도 100배가 되지 않게). */
 export function formatAmountInput(raw: string): string {
-  const digits = raw.split('.')[0].replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '').slice(0, MAX_DIGITS);
+  const digits = halfWidth(raw).split('.')[0].replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '').slice(0, MAX_DIGITS);
   if (digits === '') return '';
   return KO_NUMBER.format(Number(digits));
 }
 
 /** 쉼표가 포함될 수 있는 금액 문자열을 검증합니다. 빈 값과 0은 'empty'(저장하지 않음)입니다. 10원 단위·최대 1조 원만 받습니다. */
 export function parseAmount(raw: string): AmountParse {
-  const trimmed = raw.replace(/,/g, '').trim();
+  const trimmed = halfWidth(raw).replace(/,/g, '').trim();
   if (trimmed === '') return { kind: 'empty' };
   if (/^-/.test(trimmed)) return { kind: 'invalid', reason: '음수는 입력할 수 없습니다.' };
   if (/[.]/.test(trimmed)) return { kind: 'invalid', reason: '소수는 입력할 수 없습니다.' };

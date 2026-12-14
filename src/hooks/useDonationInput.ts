@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { createExclusive } from './exclusive';
+import { useUnsavedChanges } from './unsavedChanges';
 import { useDonationActions, useNextAnonymousName, useSaveHistory } from '../contexts/DonationContext';
 import { useMembers } from '../contexts/MemberContext';
 import { useActiveOfferingTypes, useOfferingTypeById } from '../contexts/OfferingTypeContext';
@@ -34,6 +35,9 @@ const MEMO_FIELD = '__memo__';
 
 const isComposing = (e: KeyboardEvent): boolean => e.nativeEvent.isComposing || e.keyCode === 229;
 
+// 고른 날짜는 앱을 닫을 때까지 기억합니다: 다른 메뉴에 다녀와도 지난 주일로 돌아가 다른 날짜로 저장되지 않게.
+let rememberedDate: string | null = null;
+
 export function useDonationInput() {
   const members = useMembers();
   const activeTypes = useActiveOfferingTypes();
@@ -42,7 +46,10 @@ export function useDonationInput() {
   const actions = useDonationActions();
   const history = useSaveHistory();
 
-  const [date, setDateState] = useState(lastSunday);
+  const [date, setDateState] = useState(() => rememberedDate ?? lastSunday());
+  useEffect(() => {
+    rememberedDate = date;
+  }, [date]);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Member | null>(null);
   const [anonymous, setAnonymous] = useState(false);
@@ -124,6 +131,7 @@ export function useDonationInput() {
 
   const isFormEmpty =
     !selected && query === '' && memo === '' && extraAmount === '' && Object.values(amounts).every((v) => v === '');
+  useUnsavedChanges(!isFormEmpty);
 
   const resetForm = useCallback(() => {
     setQuery('');

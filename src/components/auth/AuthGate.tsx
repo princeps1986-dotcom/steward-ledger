@@ -4,6 +4,7 @@ import { useAuthGate } from '../../hooks/useAuthGate';
 import { SessionContext, type Session } from '../../hooks/useSession';
 import { useClosingNotice } from '../../services/auth/closing';
 import { can } from '../../services/auth/roles';
+import { onlyDigits } from '../../services/domain/amount';
 import { desktop } from '../../services/desktopBridge';
 import { Notice } from '../shared/Notice';
 import { AuthCard, FIELD, FieldError, LABEL, LINK_BUTTON, MAIN_BUTTON } from './AuthCard';
@@ -80,7 +81,7 @@ function LockScreen({ email, hasPin, reloaded = false, unlockWithPin, unlockWith
                   className={`${FIELD} text-center text-2xl tracking-[0.5em]`}
                   aria-label="PIN 6자리"
                   value={secret}
-                  onChange={(e) => setSecret(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => setSecret(onlyDigits(e.target.value))}
                 />
               </>
             ) : (

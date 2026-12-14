@@ -3,6 +3,7 @@ import { useOfferingActions, useOfferingTypes, type OfferingTypeDraft } from '..
 import { useSettings, useSettingsActions } from '../contexts/SettingsContext';
 import type { OfferingType } from '../contexts/types';
 import { useExclusive } from './exclusive';
+import { useUnsavedChanges } from './unsavedChanges';
 import { AMOUNT_UNIT, formatAmountInput, formatNumber, parseAmount } from '../services/domain/amount';
 
 interface FormState {
@@ -73,6 +74,7 @@ export function useOfferingsPage() {
     const t = parseAmount(threshold);
     return t.kind !== 'ok' || t.value !== settings.largeAmountThreshold;
   })();
+  useUnsavedChanges(thresholdDirty);
   const [form, setForm] = useState<FormState | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** 삭제 흐름: 입력된 헌금이 있으면 안내(notice)만, 없으면 확인(confirming) 후 삭제 */

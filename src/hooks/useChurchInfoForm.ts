@@ -4,6 +4,7 @@ import type { ChurchInfo } from '../contexts/types';
 import { EMPTY_CHURCH_INFO } from '../services/domain/receipt';
 import { readSealImage } from '../services/domain/sealImage';
 import { useExclusive } from './exclusive';
+import { useUnsavedChanges } from './unsavedChanges';
 
 type Message = { kind: 'error' | 'info'; text: string } | null;
 export type SealKey = 'sealImage' | 'pastorSealImage';
@@ -51,5 +52,6 @@ export function useChurchInfoForm() {
 
   const base = saved ?? EMPTY_CHURCH_INFO;
   const dirty = (Object.keys({ ...base, ...draft }) as (keyof ChurchInfo)[]).some((k) => (draft[k] ?? '').trim() !== (base[k] ?? '').trim());
+  useUnsavedChanges(dirty);
   return { draft, set, pickSeal, save, cancel, dirty, message };
 }

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useDonationImport } from '../../../hooks/useDonationImport';
 import { usePaging } from '../../../hooks/usePaging';
 import { formatWon } from '../../../services/domain/amount';
@@ -14,8 +15,12 @@ const STATUS_COLOR = {
   SAVED: 'text-blue-700',
 } as const;
 
-function ImportBody({ onClose }: { onClose(): void }) {
+function ImportBody({ onClose, onBusy }: { onClose(): void; onBusy(busy: boolean): void }) {
   const im = useDonationImport(onClose);
+  useEffect(() => {
+    onBusy(im.busy);
+    return () => onBusy(false);
+  }, [im.busy, onBusy]);
   const paging = usePaging(im.preview.length, PAGE_SIZE, String(im.loadId));
   return (
     <div className="space-y-3">
@@ -158,9 +163,11 @@ function ImportBody({ onClose }: { onClose(): void }) {
 
 /** 일별 보고서에서 여는 일별 헌금 내역 불러오기. */
 export function DonationImportModal({ open, onClose }: { open: boolean; onClose(): void }) {
+  // 저장하는 동안에는 Esc·바깥 클릭으로 닫히지 않게 합니다(끝난 뒤 '○건 저장' 안내를 보도록).
+  const [busy, setBusy] = useState(false);
   return (
-    <Modal open={open} onClose={onClose} title="일별 헌금 내역 불러오기" widthClass="max-w-5xl">
-      {open ? <ImportBody onClose={onClose} /> : null}
+    <Modal open={open} onClose={busy ? () => undefined : onClose} title="일별 헌금 내역 불러오기" widthClass="max-w-5xl">
+      {open ? <ImportBody onClose={onClose} onBusy={setBusy} /> : null}
     </Modal>
   );
 }

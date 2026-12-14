@@ -3,6 +3,7 @@ import { useMemberImport } from '../../../hooks/useMemberImport';
 import { usePaging } from '../../../hooks/usePaging';
 import { Modal } from '../../shared/Modal';
 import { Pager } from '../../shared/Pager';
+import { onlyDigits } from '../../../services/domain/amount';
 import { normalizePosition, positionOptions } from '../../../services/domain/positions';
 
 const PAGE_SIZE = 100;
@@ -14,8 +15,12 @@ const STATUS_COLOR = {
   DUPLICATE: 'text-blue-700',
 };
 
-function ImportBody({ onClose }: { onClose(): void }) {
+function ImportBody({ onClose, onBusy }: { onClose(): void; onBusy(busy: boolean): void }) {
   const im = useMemberImport(onClose);
+  useEffect(() => {
+    onBusy(im.busy);
+    return () => onBusy(false);
+  }, [im.busy, onBusy]);
   const paging = usePaging(im.preview.length, PAGE_SIZE, String(im.loadId));
   // 한 번에 한 행만 고칩니다.
   const [editing, setEditing] = useState<{ rowNo: number; name: string; position: string; phoneLast4: string } | null>(null);
@@ -110,7 +115,7 @@ function ImportBody({ onClose }: { onClose(): void }) {
                       inputMode="numeric"
                       aria-label={`${r.line}행 연락처`}
                       value={edit.phoneLast4}
-                      onChange={(e) => setEditing({ ...edit, phoneLast4: e.target.value.replace(/[^0-9]/g, '').slice(0, 4) })}
+                      onChange={(e) => setEditing({ ...edit, phoneLast4: onlyDigits(e.target.value).slice(0, 4) })}
                       onKeyDown={keys}
                     />
                   ) : null;
@@ -179,9 +184,11 @@ function ImportBody({ onClose }: { onClose(): void }) {
 }
 
 export function MemberImportModal({ open, onClose }: { open: boolean; onClose(): void }) {
+  // 저장하는 동안에는 Esc·바깥 클릭으로 닫히지 않게 합니다(끝난 뒤 '○건 저장' 안내를 보도록).
+  const [busy, setBusy] = useState(false);
   return (
-    <Modal open={open} onClose={onClose} title="성도 명단 불러오기" widthClass="max-w-5xl">
-      {open ? <ImportBody onClose={onClose} /> : null}
+    <Modal open={open} onClose={busy ? () => undefined : onClose} title="성도 명단 불러오기" widthClass="max-w-5xl">
+      {open ? <ImportBody onClose={onClose} onBusy={setBusy} /> : null}
     </Modal>
   );
 }

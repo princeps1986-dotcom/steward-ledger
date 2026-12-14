@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setCurrentUser } from '../services/auth/currentUser';
 import type { Role } from '../services/auth/roles';
 import type { DesktopApi } from '../services/desktopBridge';
+import { useUnsavedChanges } from './unsavedChanges';
 import { pageAllowed, useAppNav, visiblePages } from './useAppShell';
 
 const login = (role: Role | null) => {
@@ -58,5 +59,22 @@ describe('역할별 메뉴', () => {
   it('역할이 없는 PC앱(로그인 전)은 설정만 열린다', () => {
     login(null);
     expect(keys()).toEqual(['settings']);
+  });
+
+  it('저장하지 않은 입력이 있으면 메뉴를 바로 옮기지 않고 묻는다: 머무르면 그대로, 버리면 옮긴다', () => {
+    login('finance');
+    const { result, rerender } = renderHook(({ dirty }) => (useUnsavedChanges(dirty), useAppNav()), { initialProps: { dirty: true } });
+    act(() => result.current.setPage('reports'));
+    expect(result.current.page).toBe('input');
+    expect(result.current.leaveTo).toBe('reports');
+    act(() => result.current.cancelLeave());
+    expect(result.current.leaveTo).toBe(null);
+    expect(result.current.page).toBe('input');
+    act(() => result.current.setPage('reports'));
+    act(() => result.current.confirmLeave());
+    expect(result.current.page).toBe('reports');
+    rerender({ dirty: false }); // 저장했거나 입력을 비우면 묻지 않음
+    act(() => result.current.setPage('settings'));
+    expect(result.current.page).toBe('settings');
   });
 });

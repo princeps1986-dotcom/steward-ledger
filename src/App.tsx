@@ -3,6 +3,8 @@ import logoUrl from '../build/icon.svg';
 import { SessionBar } from './components/auth/SessionBar';
 import { BrowserNotice } from './components/shared/BrowserNotice';
 import { ClosingOverlay } from './components/shared/ClosingOverlay';
+import { ConfirmFooter } from './components/shared/ConfirmFooter';
+import { Modal } from './components/shared/Modal';
 import { RestoringOverlay } from './components/shared/RestoringOverlay';
 import { useRestoring } from './services/backup/backupBusy';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
@@ -105,6 +107,15 @@ export function App() {
           </ErrorBoundary>
         </Suspense>
       </main>
+      <Modal
+        open={nav.leaveTo !== null}
+        onClose={nav.cancelLeave}
+        title="저장하지 않은 입력이 있습니다"
+        widthClass="max-w-sm"
+        footer={<ConfirmFooter onCancel={nav.cancelLeave} onConfirm={() => startTransition(nav.confirmLeave)} cancelLabel="머무르기" confirmLabel="버리고 이동" tone="danger" />}
+      >
+        <p className="text-sm">이 화면을 떠나면 저장하지 않은 입력이 사라집니다. 머무르려면 [머무르기]를 누른 뒤 [저장]하세요.</p>
+      </Modal>
     </div>
     </>
   );

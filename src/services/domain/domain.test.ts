@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Donation, DonationDraft, Member } from '../../contexts/types';
 import { setCurrentUser } from '../auth/currentUser';
-import { formatAmountInput, formatNumber, formatWon, parseAmount } from './amount';
+import { formatAmountInput, formatNumber, formatWon, onlyDigits, parseAmount } from './amount';
 import { formatDateTime, lastSunday, monthsOfPeriod, todayString, withWeekday } from './dates';
 import { buildDonation, makeAudit, mergeDonation, validateReason } from './donationOps';
 import { familyKeyOf } from './family';
@@ -46,6 +46,11 @@ describe('amount', () => {
     expect(parseAmount('1.5').kind).toBe('invalid');
     expect(parseAmount('abc').kind).toBe('invalid');
     expect(parseAmount('99999999999999999').kind).toBe('invalid');
+  });
+  it('전각 숫자(한글 입력기 전각 모드)도 지우지 않고 보통 숫자로 받는다', () => {
+    expect(formatAmountInput('１０，０００')).toBe('10,000');
+    expect(parseAmount('１０，０００')).toEqual({ kind: 'ok', value: 10000 });
+    expect(onlyDigits('０１０-１２３４')).toBe('0101234');
   });
 });
 
