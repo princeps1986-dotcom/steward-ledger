@@ -3,6 +3,8 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../../contexts/AppProviders';
+import { DEFAULT_SETTINGS } from '../../../contexts/types';
+import { hasUnsavedChanges } from '../../../hooks/unsavedChanges';
 import { KEYS } from '../../../services/storage/keys';
 import { db } from '../../../services/storage/db';
 import { SettingsPage } from '../settings/SettingsPage';
@@ -26,6 +28,14 @@ describe('헌금 종류 화면의 큰 금액 확인 기준', () => {
     expect((box().getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(true);
     const top = screen.getAllByRole('heading', { level: 3 })[0];
     expect(top.textContent).toContain('큰 금액 확인 기준');
+  });
+
+  it('예전 버전이 저장한 10원 단위가 아닌 기준(999,999)도 손대지 않으면 저장하지 않은 변경으로 보지 않는다', async () => {
+    await db.kv.put({ ...DEFAULT_SETTINGS, largeAmountThreshold: 999_999 }, KEYS.settings);
+    renderPage(<OfferingsPage />);
+    await waitFor(() => expect(input().value).toBe('999,999'));
+    expect((box().getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(hasUnsavedChanges()).toBe(false); // 메뉴를 옮기거나 앱을 닫을 때 묻지 않음
   });
 
   it('값을 바꾸고 [저장]을 누르면 설정에 반영되고, [입력 취소]는 되돌린다', async () => {

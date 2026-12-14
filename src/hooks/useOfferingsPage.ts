@@ -70,7 +70,10 @@ export function useOfferingsPage() {
     }
   }), [thresholdOnce, threshold, update]);
   // 저장 때 정규화되는 값(공백·앞자리 0·쉼표)은 정규화한 뒤 비교해, 저장 후에도 변경으로 남지 않게 합니다.
+  // 칸이 저장된 값 그대로면 바뀐 것이 아닙니다: 예전 버전(1.4.2 이하)이 저장한 999,999처럼 지금 10원 단위 규칙에 안 맞는 기준도
+  // 손대지 않으면 '저장하지 않은 변경'으로 남아 메뉴를 옮기거나 앱을 닫을 때마다 묻지 않게 합니다.
   const thresholdDirty = (() => {
+    if (threshold === formatNumber(settings.largeAmountThreshold)) return false;
     const t = parseAmount(threshold);
     return t.kind !== 'ok' || t.value !== settings.largeAmountThreshold;
   })();
