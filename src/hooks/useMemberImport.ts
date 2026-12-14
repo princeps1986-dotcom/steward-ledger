@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useMemberActions, useMembers } from '../contexts/MemberContext';
 import { downloadText } from '../services/downloadBridge';
+import { createExclusive } from './exclusive';
 import {
   applyImport,
   buildPreview,
@@ -36,6 +37,7 @@ export function useMemberImport(onDone: () => void) {
   // 마지막으로 시작한 불러오기 번호(늦게 끝난 이전 읽기 결과를 버림)와 저장 중 여부
   const requestRef = useRef(0);
   const busyRef = useRef(false);
+  const exclusive = useMemo(() => createExclusive(busyRef), []);
 
   const load = useCallback(
     async (name: string, read: () => Record<string, string>[] | Promise<Record<string, string>[]>) => {
@@ -114,9 +116,8 @@ export function useMemberImport(onDone: () => void) {
     [unmark],
   );
 
-  const confirm = useCallback(async () => {
-    if (!rows || busyRef.current) return;
-    busyRef.current = true;
+  const confirm = useCallback(() => exclusive(async () => {
+    if (!rows) return;
     setBusy(true);
     try {
       let result: ImportStats | null = null;
@@ -132,10 +133,9 @@ export function useMemberImport(onDone: () => void) {
     } catch (err) {
       setError(`불러오기 실패: ${(err as Error).message} (아무것도 반영되지 않았습니다)`);
     } finally {
-      busyRef.current = false;
       setBusy(false);
     }
-  }, [rows, overwrite, replaceMembers]);
+  }), [exclusive, rows, overwrite, replaceMembers]);
 
   const summary = useMemo(() => {
     const list = preview ?? [];

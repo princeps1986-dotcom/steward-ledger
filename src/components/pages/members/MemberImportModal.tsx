@@ -1,7 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { useMemberImport } from '../../../hooks/useMemberImport';
 import { usePaging } from '../../../hooks/usePaging';
-import { Modal } from '../../shared/Modal';
+import { ImportModal, ImportSource } from '../../shared/ImportModal';
 import { Pager } from '../../shared/Pager';
 import { onlyDigits } from '../../../services/domain/amount';
 import { normalizePosition, positionOptions } from '../../../services/domain/positions';
@@ -17,10 +17,6 @@ const STATUS_COLOR = {
 
 function ImportBody({ onClose, onBusy }: { onClose(): void; onBusy(busy: boolean): void }) {
   const im = useMemberImport(onClose);
-  useEffect(() => {
-    onBusy(im.busy);
-    return () => onBusy(false);
-  }, [im.busy, onBusy]);
   const paging = usePaging(im.preview.length, PAGE_SIZE, String(im.loadId));
   // 한 번에 한 행만 고칩니다.
   const [editing, setEditing] = useState<{ rowNo: number; name: string; position: string; phoneLast4: string } | null>(null);
@@ -33,33 +29,9 @@ function ImportBody({ onClose, onBusy }: { onClose(): void; onBusy(busy: boolean
   };
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className={`btn ${im.busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
-          파일 선택 (.csv)
-          <input type="file" accept=".csv" className="hidden" disabled={im.busy} onChange={(e) => void im.onFile(e)} />
-        </label>
-        <button className="btn" onClick={im.downloadTemplate}>
-          양식 다운로드
-        </button>
-        <span className="text-sm text-gray-600">{im.fileName}</span>
-      </div>
-      <textarea
-        className="w-full resize-none rounded border border-dashed px-3 py-2 text-sm"
-        rows={1}
-        readOnly
-        disabled={im.busy}
-        value=""
-        aria-label="성도 명단 표 붙여넣기"
-        placeholder="또는 여기를 누르고 이름 열을 붙여넣기(Ctrl+V) — 첫 줄은 제목(이름·성명·성도명·성도), 이름만 읽습니다"
-        onPaste={(e) => {
-          e.preventDefault();
-          void im.onPaste(e.clipboardData.getData('text/plain'));
-        }}
-      />
-      <p className="text-xs text-gray-500">
+      <ImportSource im={im} onBusy={onBusy} pasteLabel="성도 명단 표 붙여넣기" pastePlaceholder="또는 여기를 누르고 이름 열을 붙여넣기(Ctrl+V) — 첫 줄은 제목(이름·성명·성도명·성도), 이름만 읽습니다">
         컬럼: 이름(필수), 직분, 연락처뒷4자리, 대표자여부(Y/N), 대표자이름
-      </p>
-      {im.error ? <p className="text-sm text-red-600">{im.error}</p> : null}
+      </ImportSource>
       {im.stats ? (
         <p className="rounded bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
           완료: 등록 {im.stats.created}건 / 건너뜀 {im.stats.skipped}건 / 덮어씀 {im.stats.overwritten}건 / 오류 {im.stats.errors}건
@@ -183,12 +155,4 @@ function ImportBody({ onClose, onBusy }: { onClose(): void; onBusy(busy: boolean
   );
 }
 
-export function MemberImportModal({ open, onClose }: { open: boolean; onClose(): void }) {
-  // 저장하는 동안에는 Esc·바깥 클릭으로 닫히지 않게 합니다(끝난 뒤 '○건 저장' 안내를 보도록).
-  const [busy, setBusy] = useState(false);
-  return (
-    <Modal open={open} onClose={busy ? () => undefined : onClose} title="성도 명단 불러오기" widthClass="max-w-5xl">
-      {open ? <ImportBody onClose={onClose} onBusy={setBusy} /> : null}
-    </Modal>
-  );
-}
+export const MemberImportModal = ({ open, onClose }: { open: boolean; onClose(): void }) => <ImportModal open={open} onClose={onClose} title="성도 명단 불러오기" Body={ImportBody} />;
