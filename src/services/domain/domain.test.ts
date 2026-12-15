@@ -226,6 +226,36 @@ describe('memberRules', () => {
   });
 });
 
+describe('대표자를 넘기고 나온 성도', () => {
+  const save = (list: Member[], draft: Partial<typeof EMPTY_MEMBER_DRAFT>, id?: string) => {
+    const r = applyMemberSave(list, { ...EMPTY_MEMBER_DRAFT, ...draft }, id);
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+
+  it('다시 대표자가 되면 새 묶음을 받아 예전 묶음과 합쳐지지 않는다', () => {
+    const father = save([], { name: '아버지', isFamilyHead: true }).saved;
+    const joined = save([father], { name: '아들', headMemberId: father.id });
+    const promoted = save(joined.members, { name: '아들', isFamilyHead: true }, joined.saved.id);
+    const left = save(promoted.members, { name: '아버지' }, father.id);
+    const r = save(left.members, { name: '아버지', isFamilyHead: true }, father.id);
+    expect(r.members.find((x) => x.id === joined.saved.id)?.familyGroupId).toBe(father.id);
+    expect(r.saved.familyGroupId).toBeTruthy();
+    expect(r.saved.familyGroupId).not.toBe(father.id);
+  });
+
+  it('이미 대표자가 둘인 묶음은 한 사람의 대표자를 풀 수 있다', () => {
+    const two = [
+      { id: 'a', name: '아버지', position: '', isFamilyHead: true, familyGroupId: 'a', isActive: true, createdAt: '', updatedAt: '' },
+      { id: 'c', name: '아들', position: '', isFamilyHead: true, familyGroupId: 'a', isActive: true, createdAt: '', updatedAt: '' },
+    ] as Member[];
+    const r = save(two, { name: '아버지' }, 'a');
+    expect(r.saved).toMatchObject({ isFamilyHead: false, familyGroupId: undefined });
+    // 남은 대표자가 비활성이면 풀지 못함
+    expect(applyMemberSave([two[0], { ...two[1], isActive: false }], { ...EMPTY_MEMBER_DRAFT, name: '아버지' }, 'a').ok).toBe(false);
+  });
+});
+
 describe('family', () => {
   const head = member({ id: 'h', isFamilyHead: true, familyGroupId: 'h' });
   const wife = member({ id: 'w', name: '이영희', familyGroupId: 'h' });

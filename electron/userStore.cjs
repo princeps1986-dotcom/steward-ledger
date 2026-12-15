@@ -308,7 +308,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         if (!u.pw) fail('비밀번호가 없습니다. 먼저 비밀번호를 만드세요.');
         await check(users, u, password, u.pw, '비밀번호');
         u.sub ??= crypto.randomUUID();
-        await write(users, [mail, '로그인', 'login']);
+        await write(users, [mail, '로그인', 'login']).catch(() => undefined); // 디스크가 꽉 차 기록을 못 써도 앱을 열어 백업할 수 있게
         pinFails.delete(u.sub);
         return { sub: u.sub, email: u.email, role: u.role };
       }),
@@ -320,7 +320,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         const u = users.find((x) => x.sub === sub);
         if (!u || u.disabled || u.pending || !u.pw) fail('사용이 중지되었거나 등록이 취소된 계정입니다. 관리자에게 문의하세요.', { gone: true });
         await check(users, u, password, u.pw, '비밀번호');
-        await write(users, [u.email, '잠금 풀기(비밀번호)', 'login']);
+        await write(users, [u.email, '잠금 풀기(비밀번호)', 'login']).catch(() => undefined); // login과 같은 이유
         pinFails.delete(sub);
       }),
 

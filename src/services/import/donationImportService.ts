@@ -128,7 +128,15 @@ interface DonationMatchContext {
 
 /** 줄마다 성도·종류·날짜·금액을 찾아 상태를 정합니다. 순수 함수. */
 export function matchDonationRows(rows: DonationImportRow[], ctx: DonationMatchContext): MatchedDonationRow[] {
-  const activeMembers = ctx.members.filter((m) => m.isActive);
+  // 이름별로 묶어 두고 찾습니다(줄마다 성도 전체를 훑지 않도록). 이름은 띄어쓰기를 뺀 값으로 묶습니다.
+  const activeByName = new Map<string, Member[]>();
+  const inactiveNames = new Set<string>();
+  for (const m of ctx.members) {
+    const k = compact(m.name);
+    if (!m.isActive) inactiveNames.add(k);
+    else if (activeByName.has(k)) activeByName.get(k)!.push(m);
+    else activeByName.set(k, [m]);
+  }
   const seen = new Set<string>();
 
   return rows.map((r, idx) => {
@@ -145,10 +153,10 @@ export function matchDonationRows(rows: DonationImportRow[], ctx: DonationMatchC
     let member: Member | undefined;
     if (!r.name) fail('성도이름이 없습니다.');
     else {
-      const sameName = activeMembers.filter((m) => compact(m.name) === compact(r.name));
+      const sameName = activeByName.get(compact(r.name)) ?? [];
       let candidates = sameName;
       if (r.phoneLast4) candidates = sameName.filter((m) => m.phoneLast4 === r.phoneLast4);
-      const inactiveSame = ctx.members.some((m) => !m.isActive && compact(m.name) === compact(r.name));
+      const inactiveSame = inactiveNames.has(compact(r.name));
       if (sameName.length === 0 && inactiveSame) fail(`성도 '${r.name}'은(는) 비활성 상태입니다. 성도 정보에서 다시 활성화한 뒤 불러오세요.`);
       else if (sameName.length === 0 && /[(（]\s*\d+\s*[)）]/.test(r.name))
         fail(`성도 '${r.name}'을(를) 읽을 수 없습니다. 홍길동(1234)처럼 띄어쓰기 없이 적고, 연락처 열이 있으면 같은 번호인지 확인하세요.`);

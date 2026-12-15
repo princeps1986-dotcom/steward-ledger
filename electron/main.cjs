@@ -517,7 +517,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   handle('users:list', adminOnly(async () => ({ users: await users.list() })));
   handle('users:log', adminOnly(async () => ({ log: await users.log(), rebuiltAt: await users.rebuiltAt() })));
   handle('users:ack-rebuilt', adminOnly(async (me) => (await users.ackRebuilt(me.email), { ok: true })));
-  // 승인하면 이메일 본인 확인 목록(Cloudflare)에 넣고, 승인된 계정을 지우면 뺍니다. 실패해도 계정 변경은 그대로 두고 경고만 돌려줍니다.
+  // 승인하거나 [다시 사용]하면 이메일 본인 확인 목록(Cloudflare)에 넣고, 승인된 계정을 지우면 뺍니다. 실패해도 계정 변경은 그대로 두고 경고만 돌려줍니다.
   const syncVerifyList = async (op, email) => {
     try {
       await verifyList.edit(op, email);
@@ -539,7 +539,10 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   }));
   handle('users:reset-password', adminOnly(async (me, email) => (await users.resetPassword(str(email), me.email), { ok: true })));
   handle('users:set-role', adminOnly(async (me, email, role) => (await users.setRole(email, role, me.email), { ok: true })));
-  handle('users:set-disabled', adminOnly(async (me, email, disabled) => (await users.setDisabled(email, !!disabled, me.email), { ok: true })));
+  handle('users:set-disabled', adminOnly(async (me, email, disabled) => {
+    await users.setDisabled(email, !!disabled, me.email);
+    return { ok: true, ...(disabled ? {} : await syncVerifyList('add', mailOf(email))) }; // 중지된 동안 토큰을 저장했으면 목록에 빠져 있음
+  }));
   handle('auth:logout', () => auth.logout());
 
   // 보고서 클라우드 업로드(electron/cloudUpload.cjs): 누를 때만 인터넷에 접속합니다. 화면 CSP(connect-src 'self')는 그대로 두고 main이 보냅니다.

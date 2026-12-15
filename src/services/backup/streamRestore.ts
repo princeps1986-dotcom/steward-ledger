@@ -254,10 +254,10 @@ const changedSince = (why: string) => new Error(`백업 파일이 확인한 뒤�
 const LINE_YEAR_RE = /^\{"t":"(?:donations","ym"|audit","year"):"(\d{4})/;
 
 /** 복원 전에 보여 줄 합치기 계획(현재 성도·종류와 백업의 대응) */
-export async function planFor(scan: Pick<BackupScan, 'members' | 'offeringTypes'>): Promise<MergePlan> {
+export async function planFor(scan: Pick<BackupScan, 'members' | 'offeringTypes'>, overwriteMembers?: boolean): Promise<MergePlan> {
   const members = (await getItem<Member[]>(KEYS.members)) ?? [];
   const offeringTypes = (await getItem<OfferingType[]>(KEYS.offeringTypes)) ?? [];
-  return planMerge({ members, offeringTypes }, scan);
+  return planMerge({ members, offeringTypes }, scan, overwriteMembers);
 }
 
 /**
@@ -272,7 +272,7 @@ export const restoreFromFile = (file: ReadableBackup, scan: BackupScan, years: r
 async function restoreFromFileNow(file: ReadableBackup, scan: BackupScan, years: readonly string[], overwrite?: RestoreOverwrite, full = false): Promise<RestoreResult> {
   await assertNoDemo();
   const want = new Set(years);
-  const plan = await planFor(scan);
+  const plan = await planFor(scan, overwrite?.members);
   // 복원할 달 수(진행 표시용)는 검사(scanBackupFile) 때 센 값을 써서 파일을 따로 한 번 더 읽지 않습니다.
   const total = years.reduce((n, y) => n + (scan.monthCounts[y] ?? 0), 0);
   // 복원한 연도의 헌금 id(고른 연도의 id만 메모리에 둠, 전체 복원은 모으지 않음): 본문을 저장하며 모았다가, 마지막에 다른 연도로 옮겨진 같은 내역을 지웁니다.

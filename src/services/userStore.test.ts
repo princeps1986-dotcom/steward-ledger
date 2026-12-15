@@ -100,6 +100,22 @@ async function addUser(s: Store, email: string, role: Role = 'finance') {
   return s.login({ email, password: PW });
 }
 
+describe('디스크가 꽉 찼을 때', () => {
+  it('비밀번호가 맞으면 기록을 못 써도 로그인·잠금 풀기가 되고, 틀리면 거절한다', async () => {
+    const { s, me } = await withAdmin();
+    const seal = safeStorage.encryptStringAsync;
+    safeStorage.encryptStringAsync = async () => Promise.reject(new Error('ENOSPC'));
+    try {
+      expect(await s.login({ email: ADMIN, password: PW })).toMatchObject({ sub: me.sub, role: 'admin' });
+      await s.verifyPassword(me.sub, PW);
+      await expect(s.login({ email: ADMIN, password: PW2 })).rejects.toThrow();
+      await expect(s.verifyPassword(me.sub, PW2)).rejects.toThrow();
+    } finally {
+      safeStorage.encryptStringAsync = seal;
+    }
+  });
+});
+
 describe('비밀번호 규칙', () => {
   it('8자 이상, 영문자·숫자·특수문자가 모두 있어야 하고 한글·빈칸은 안 된다', () => {
     expect(passwordProblem(PW)).toBeNull();

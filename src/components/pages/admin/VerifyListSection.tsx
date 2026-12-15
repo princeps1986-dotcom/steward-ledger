@@ -44,7 +44,7 @@ export function VerifyListSection() {
         이메일 본인 확인 목록 <span className="ml-1 text-xs font-normal text-gray-500">{status.configured ? '토큰 저장됨' : '아직 넣지 않음'}</span>
       </h2>
       <p className="text-sm text-gray-600">
-        가입을 [승인]하면 그 이메일을 Cloudflare 본인 확인 목록에 넣고, 계정을 [삭제]하면 뺍니다. 목록에 있어야 [이메일로 본인 확인]으로 비밀번호를 만들거나 다시 정할 수 있습니다. Cloudflare에서 만든 API 토큰(Zero Trust 편집 권한)을 넣으세요.
+        가입을 [승인]하거나 사용 중지한 계정을 [다시 사용]하면 그 이메일을 Cloudflare 본인 확인 목록에 넣고, 계정을 [삭제]하면 뺍니다. 목록에 있어야 [이메일로 본인 확인]으로 비밀번호를 만들거나 다시 정할 수 있습니다. Cloudflare에서 만든 API 토큰(Zero Trust 편집 권한)을 넣으세요.
       </p>
       <label className="block">
         <span className="label">Cloudflare API 토큰</span>

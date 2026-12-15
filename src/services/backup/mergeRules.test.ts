@@ -4,6 +4,7 @@ import type { AuditLog, BackupPayload, Donation, Member, OfferingType } from '..
 import { KEYS, getItem, transact } from '../storage/storageService';
 import { planFor } from './streamRestore';
 import { payloadNow, restorePayload } from './testPayload';
+import { applyMemberSave } from '../domain/memberRules';
 import { planMerge, remapAudits, remapDonations, restoredLists } from './mergeRules';
 
 const m = (id: string, name: string, phoneLast4?: string, extra: Partial<Member> = {}): Member =>
@@ -55,6 +56,14 @@ describe('planMerge (다른 PC 백업 합치기 규칙)', () => {
     const here = { members: [m('c0', '김부친', undefined, { familyGroupId: 'c0' }), m('c1', '김영수', '1234', { isFamilyHead: true, familyGroupId: 'c0' })], offeringTypes: [] };
     const p = planMerge(here, { members: [m('b1', '김영수', '1234', { isFamilyHead: true, familyGroupId: 'b1' }), m('b2', '김영희', undefined, { familyGroupId: 'b1' })], offeringTypes: [] });
     expect(p.addMembers.map((x) => [x.id, x.familyGroupId])).toEqual([['b2', 'c0']]);
+  });
+
+  it('최초 대표자가 나간 묶음은 백업의 지금 대표자가 속한 묶음으로 연결한다', () => {
+    const here = { members: [m('c1', '아버지', '1111', { familyGroupId: 'c1' }), m('c2', '아들', '2222', { familyGroupId: 'c2' })], offeringTypes: [] };
+    const backup = [m('b1', '아버지', '1111', { familyGroupId: 'n1' }), m('b2', '아들', '2222', { familyGroupId: 'b1' }), m('b3', '며느리', undefined, { isFamilyHead: false, familyGroupId: 'b1' })];
+    const p = planMerge(here, { members: backup, offeringTypes: [] });
+    expect(p.addMembers.map((x) => [x.id, x.familyGroupId])).toEqual([['b3', 'c2']]);
+    expect(p.groupIdMap.get('n1')).toBe('c1');
   });
 });
 
@@ -153,5 +162,128 @@ describe('restoredLists (복원 시 덮어쓰기 선택)', () => {
     const bk = { members: [m('b1', '김영수', '1234', { familyGroupId: 'b1' }), m('b2', '김영희', '5678', { isFamilyHead: false, familyGroupId: 'b1' })], offeringTypes: [] };
     const r = restoredLists(here, bk, planMerge(here, bk), { members: true });
     expect(r.members.map((x) => [x.id, x.familyGroupId])).toEqual([['c0', 'c0'], ['c1', 'c0'], ['c2', 'c0']]);
+  });
+
+  it('합친 묶음에 대표자가 둘이면 현재 대표자를, 덮어쓰면 백업의 대표자를 남긴다', () => {
+    const father = (head: boolean) => m('a', '아버지', undefined, { isFamilyHead: head, familyGroupId: 'a' });
+    const mother = (head: boolean) => m('b', '어머니', undefined, { isFamilyHead: head, familyGroupId: 'a' });
+    const heads = (here: Member[], from: Member[], members: boolean) => {
+      const [c, b] = [{ members: here, offeringTypes: [] }, { members: from, offeringTypes: [] }];
+      return restoredLists(c, b, planMerge(c, b), { members }).members.filter((x) => x.isFamilyHead).map((x) => x.id);
+    };
+    expect(heads([father(true)], [father(false), mother(true)], false)).toEqual(['a']);
+    expect(heads([father(true)], [father(false), mother(true)], true)).toEqual(['b']);
+    expect(heads([father(false), mother(true)], [father(true)], true)).toEqual(['a']);
+    // 비활성 대표자보다 활성 대표자가 먼저
+    expect(heads([{ ...father(true), isActive: false }], [mother(true)], false)).toEqual(['b']);
+  });
+});
+
+describe('백업에서는 따로, 이 PC에서는 한 묶음인 두 가정(성도 덮어쓰기)', () => {
+  const p = (id: string, name: string, phoneLast4: string, isFamilyHead: boolean, familyGroupId?: string): Member => ({ id, name, phoneLast4, position: '', isFamilyHead, familyGroupId, isActive: true, createdAt: 'c', updatedAt: 'u' });
+  const current = { members: [p('F', '아버지', '1111', true, 'F'), p('S', '아들', '2222', false, 'F')], offeringTypes: [] };
+  const restore = (backup: Member[], members: boolean) => {
+    const b = { members: backup, offeringTypes: [] };
+    const plan = planMerge(current, b, members);
+    return { plan, of: (name: string) => restoredLists(current, b, plan, { members }).members.find((m) => m.name === name)! };
+  };
+  const wife = p('w', '며느리', '3333', false, 's');
+
+  it('목록 순서와 상관없이 현재 대표자가 묶음을 이어받고, 분가한 가정과 그 헌금은 새 묶음으로 간다', () => {
+    const { plan, of } = restore([p('s', '아들', '2222', true, 's'), wife, p('f', '아버지', '1111', true, 'f')], true);
+    expect(of('아버지')).toMatchObject({ familyGroupId: 'F', isFamilyHead: true });
+    expect(of('아들').isFamilyHead).toBe(true);
+    expect(of('아들').familyGroupId).not.toBe('F');
+    expect(of('며느리').familyGroupId).toBe(of('아들').familyGroupId);
+    const [d] = remapDonations([{ memberId: 's', familyGroupIdSnapshot: 's', offeringTypeId: 't' } as Donation], plan);
+    expect(d).toMatchObject({ memberId: 'S', familyGroupIdSnapshot: of('아들').familyGroupId });
+  });
+
+  it('아버지의 id가 두 PC에서 같아도 나누고, 덮어쓰지 않으면 이 PC의 묶음을 그대로 쓴다', () => {
+    const backup = [p('F', '아버지', '1111', true, 'F'), p('s', '아들', '2222', true, 's'), wife];
+    expect(restore(backup, true).of('아들')).toMatchObject({ isFamilyHead: true });
+    expect(restore(backup, true).of('아들').familyGroupId).not.toBe('F');
+    expect(['아버지', '아들', '며느리'].map((n) => restore(backup, false).of(n).familyGroupId)).toEqual(['F', 'F', 'F']);
+  });
+});
+
+describe('묶음 번호의 주인이 묶음을 넘기고 나간 경우(백업 합치기)', () => {
+  const p = (id: string, name: string, phoneLast4: string | undefined, isFamilyHead: boolean, familyGroupId?: string): Member => m(id, name, phoneLast4, { isFamilyHead, familyGroupId });
+  const restore = (here: Member[], from: Member[], members: boolean, snapshot: string) => {
+    const [c, b] = [{ members: here, offeringTypes: [] }, { members: from, offeringTypes: [] }];
+    const plan = planMerge(c, b, members);
+    const list = restoredLists(c, b, plan, { members }).members;
+    const [donation] = remapDonations([{ ...d('1', '2025-01-05', 's', 't'), familyGroupIdSnapshot: snapshot }], plan);
+    return { of: (name: string) => list.find((x) => x.name === name)!, snapshot: donation.familyGroupIdSnapshot };
+  };
+
+  it.each([false, true])('이 PC에서 넘긴 묶음(어머니)에 백업의 아들 가정이 들어가지 않는다(덮어쓰기 %s)', (members) => {
+    const here = [p('S', '아들', '2222', false), p('W', '어머니', undefined, true, 'S')];
+    const r = restore(here, [p('s', '아들', '2222', true, 's'), p('w', '며느리', '3333', false, 's')], members, 's');
+    expect(r.of('어머니')).toMatchObject({ familyGroupId: 'S', isFamilyHead: true });
+    expect(r.of('며느리').familyGroupId).not.toBe('S');
+    expect(r.snapshot).toBe(r.of('며느리').familyGroupId);
+    if (members) expect(r.of('아들')).toMatchObject({ familyGroupId: r.snapshot, isFamilyHead: true });
+  });
+
+  it.each([false, true])('백업에서 아들이 넘긴 묶음(박집사)은 이 PC의 아들이 속한 묶음과 합쳐지지 않는다(덮어쓰기 %s)', (members) => {
+    const here = [p('F', '아버지', '1111', true, 'F'), p('S', '아들', '2222', false, 'F')];
+    const r = restore(here, [p('s', '아들', '2222', false), p('x', '박집사', '4444', true, 's'), p('y', '박집사아내', '5555', false, 's')], members, 's');
+    expect(r.of('아버지')).toMatchObject({ familyGroupId: 'F', isFamilyHead: true });
+    expect(r.of('박집사')).toMatchObject({ familyGroupId: 's', isFamilyHead: true });
+    expect([r.of('박집사아내').familyGroupId, r.snapshot]).toEqual(['s', 's']);
+  });
+});
+
+describe('백업 합치기: 가정이 섞이지 않는다', () => {
+  it('같은 백업을 해마다 나눠 복원해도 헌금의 묶음이 성도의 묶음과 같다', () => {
+    const backup = { members: [m('f', '아버지', '1111', { familyGroupId: 'f' }), m('w', '어머니', undefined, { isFamilyHead: false, familyGroupId: 'f' })], offeringTypes: [] };
+    let current = { members: [m('F', '아버지', '1111', { isFamilyHead: false })], offeringTypes: [] };
+    for (const date of ['2024-01-07', '2025-01-05']) {
+      const plan = planMerge(current, backup);
+      const [donation] = remapDonations([{ ...d('1', date, 'w', 't'), familyGroupIdSnapshot: 'f' }], plan);
+      current = { members: restoredLists(current, backup, plan).members, offeringTypes: [] };
+      expect(donation.familyGroupIdSnapshot).toBe(current.members.find((x) => x.id === 'w')!.familyGroupId);
+    }
+  });
+
+  // 성도 저장 규칙만으로 만든 여러 가족 구성(씨앗 고정이라 늘 같은 값). shared면 일부 성도의 id가 두 PC에서 같음(전에 백업을 합친 PC)
+  let seed = 1;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const any = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)];
+  const ledger = (prefix: string, shared: boolean): Member[] => {
+    let list = [0, 1, 2, 3, 4].map((i) => m(`${shared && rnd() < 0.3 ? 'same' : prefix}${i}`, `사람${i}`, i === 3 ? undefined : `100${i}`, { isFamilyHead: false }));
+    for (let k = 0; k < 10; k++) {
+      const x = any(list);
+      const heads = list.filter((o) => o.isFamilyHead && o.id !== x.id);
+      const isFamilyHead = rnd() < 0.45;
+      const r = applyMemberSave(list, { name: x.name, position: '', phoneLast4: x.phoneLast4 ?? '', isFamilyHead, headMemberId: !isFamilyHead && heads.length && rnd() < 0.7 ? any(heads).id : '', registeredAt: '' }, x.id);
+      if (r.ok) list = r.members;
+    }
+    return list;
+  };
+
+  it.each([false, true])('여러 가족 구성에서 규칙이 지켜진다(덮어쓰기 %s)', (members) => {
+    for (let n = 0; n < 2000; n++) {
+      const [here, from] = [ledger('c', n % 2 === 0), ledger('b', n % 2 === 0)];
+      const b = { members: from, offeringTypes: [] };
+      const apply = (list: Member[]) => {
+        const plan = planMerge({ members: list, offeringTypes: [] }, b, members);
+        return { plan, list: restoredLists({ members: list, offeringTypes: [] }, b, plan, { members }).members };
+      };
+      const first = apply(here);
+      const why = JSON.stringify({ here, from, result: first.list });
+      const groupOf = (x: Member) => first.list.find((o) => o.id === (first.plan.memberIdMap.get(x.id) ?? x.id))!.familyGroupId;
+      const heads = first.list.filter((x) => x.isFamilyHead).map((x) => x.familyGroupId);
+      expect(new Set(heads).size, `대표자가 둘 ${why}`).toBe(heads.length);
+      // 백업에서 한 가정이면 한 묶음, 다른 가정이면 다른 묶음(덮어쓰지 않으면 새로 추가한 성도끼리만)
+      const placed = from.filter((x) => x.familyGroupId && (members || first.plan.addMembers.some((a) => a.id === x.id)));
+      for (const x of placed) for (const y of placed) expect(groupOf(x) === groupOf(y), `가정이 섞임·나뉨 ${why}`).toBe(x.familyGroupId === y.familyGroupId);
+      if (!members) expect(first.list.slice(0, here.length).map((x) => x.familyGroupId), `현재 성도의 묶음이 바뀜 ${why}`).toEqual(here.map((x) => x.familyGroupId));
+      // 같은 백업으로 다른 해를 이어서 복원해도 명단과 묶음 대응이 그대로
+      const second = apply(first.list);
+      expect(second.list, `두 번째 복원에서 달라짐 ${why}`).toEqual(first.list);
+      for (const x of placed) expect(second.plan.groupIdMap.get(x.familyGroupId!) ?? x.familyGroupId, `두 번째 복원의 헌금 묶음 ${why}`).toBe(groupOf(x));
+    }
   });
 });

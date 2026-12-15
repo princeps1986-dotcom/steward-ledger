@@ -82,11 +82,14 @@ function base(d: MemberDraft): Pick<Member, 'name' | 'position' | 'phoneLast4'> 
   };
 }
 
+/** 새 묶음 번호: 본인 id. 대표자를 넘기고 나온 성도는 본인 id를 예전 묶음이 아직 쓰고 있으므로 새 번호를 줍니다(두 가정의 헌금이 합쳐지지 않게). */
+const newGroupId = (list: readonly Member[], m: Member): string => (list.some((o) => o.id !== m.id && o.familyGroupId === m.id) ? newId() : m.id);
+
 /**
  * 성도 저장 규칙 (PRD §3.2 합산 묶음 규칙)
- * - 대표자 지정: 그룹이 없으면 familyGroupId = 본인 id
+ * - 대표자 지정: 그룹이 없으면 familyGroupId = 본인 id(예전 묶음이 쓰고 있으면 새 번호)
  * - 기존 그룹 구성원을 대표자로 지정: 그룹 ID는 유지하고 isFamilyHead만 이전
- * - 구성원이 남아 있는 대표자는 해제 불가
+ * - 구성원이 남아 있는 대표자는 해제 불가(묶음에 다른 활성 대표자가 있으면 가능)
  */
 export function applyMemberSave(members: Member[], draft: MemberDraft, editingId?: string): MemberSaveResult {
   const err = validateDraft(draft);
@@ -102,7 +105,7 @@ export function applyMemberSave(members: Member[], draft: MemberDraft, editingId
   const ensureHeadGroup = (): string => {
     if (list[headIdx].familyGroupId) return list[headIdx].familyGroupId!;
     const h = own(headIdx);
-    h.familyGroupId = h.id;
+    h.familyGroupId = newGroupId(list, h);
     h.updatedAt = now;
     return h.familyGroupId;
   };
@@ -137,13 +140,13 @@ export function applyMemberSave(members: Member[], draft: MemberDraft, editingId
         if (o.id !== m.id && o.familyGroupId === m.familyGroupId && o.isFamilyHead) Object.assign(own(i), { isFamilyHead: false, updatedAt: now });
       });
     } else {
-      m.familyGroupId = m.id;
+      m.familyGroupId = newGroupId(list, m);
     }
     m.isFamilyHead = true;
   } else if (!draft.isFamilyHead && m.isFamilyHead) {
     // 비활성 구성원도 셉니다: 해제하면 그 구성원이 대표자 없는 묶음에 남기 때문입니다.
     const others = list.filter((o) => o.id !== m.id && o.familyGroupId && o.familyGroupId === m.familyGroupId);
-    if (others.length > 0) {
+    if (others.length > 0 && !others.some((o) => o.isFamilyHead && o.isActive)) {
       const hint = others.every((o) => !o.isActive) ? ' 남은 구성원은 비활성 성도입니다. [비활성 성도 포함]을 켜면 보입니다.' : '';
       return { ok: false, error: `구성원이 있는 대표자는 해제할 수 없습니다. 다른 구성원을 대표자로 지정하세요.${hint}` };
     }

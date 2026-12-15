@@ -11,11 +11,7 @@ import {
   AUDIT_KEY_RE,
   KEYS,
   auditKey,
-  clearDirty,
-  dirtyYearsSinceFullBackup,
   getItem,
-  isDirtySinceBackup,
-  restoreDirty,
   getMany,
   listAuditKeys,
   listDonationMonths,
@@ -165,25 +161,10 @@ type BackupProgress = (done: number, total: number) => void;
  * 데스크톱 앱은 password(사용자가 정한 암호)로 잠근 파일만 만듭니다. 웹 브라우저는 지금처럼 일반 파일입니다.
  */
 export const saveBackupFile = (prefix: string, years?: readonly string[], onProgress?: BackupProgress, password?: string): Promise<string> =>
-  withBackupBusy(() => saveBackupFileNow(prefix, years, onProgress, password));
-async function saveBackupFileNow(prefix: string, years?: readonly string[], onProgress?: BackupProgress, password?: string): Promise<string> {
-  await assertNoDemo();
-  // 전체가 담기는 백업이면 변경 표시를 읽기 전에 내립니다: 백업하는 동안 생긴 변경은 표시가 다시 올라가 다음 자동 백업에 담깁니다.
-  const full = !years || (years.length === 1 && (await isCompleteYearBackup(years[0])));
-  // 10분 백업이 일부 연도만 담으면 '변경 있음'은 꺼져도 바뀐 연도 목록이 남으므로, 그것도 비워 종료 때 같은 전체 백업을 다시 하지 않게 합니다.
-  const flag = full && (await isDirtySinceBackup());
-  const prevYears = (full && (await dirtyYearsSinceFullBackup())) || [];
-  const cleared = flag || prevYears.length > 0;
-  if (cleared) await clearDirty();
-  try {
-    return await saveBackupFileTo(prefix, years, onProgress, password);
-  } catch (e) {
-    // 지우기 전 상태로만 되돌립니다(꺼져 있던 '변경 있음'을 켜면 바뀐 것이 없는데 10분 백업이 돎).
-    if (cleared) await restoreDirty(flag, prevYears);
-    throw e;
-  }
-}
+  withBackupBusy(() => saveBackupFileTo(prefix, years, onProgress, password));
 async function saveBackupFileTo(prefix: string, years?: readonly string[], onProgress?: BackupProgress, password?: string): Promise<string> {
+  await assertNoDemo();
+  // 전체를 담아도 변경 표시는 내리지 않습니다: [전체 복원]은 종료 백업(backup_*)만 쓰므로, 내리면 종료 백업이 건너뛰어져 옛 파일로 복원됩니다.
   const api = desktop();
   if (!api) {
     const name = backupFileName(prefix, years);

@@ -174,43 +174,11 @@ describe('desktop save functions use the streaming sessions', () => {
     await expect(saveBackupFile('backup')).rejects.toThrow('저장을 취소');
   });
 
-  it('a full manual backup clears the changed flag before reading, so changes made while it writes stay flagged', async () => {
-    const quiet = fakeSink();
-    fakeDesktop(quiet.sink);
-    expect(await isDirtySinceBackup()).toBe(true);
-    await saveBackupFile('backup');
-    expect(await isDirtySinceBackup()).toBe(false);
-
-    await transact(async () => ({ writes: [rowWrite('2026-03', { puts: [d('x', '2026-03-01')], deletes: [] })], result: 0 }));
-    const busy = fakeSink();
-    const write = busy.sink.write;
-    let saved = false;
-    busy.sink.write = async (id, line) => {
-      if (!saved && line.includes('"t":"donations"')) {
-        saved = true; // 백업이 내역을 쓰는 도중 저장
-        await transact(async () => ({ writes: [rowWrite('2026-03', { puts: [d('late', '2026-03-02')], deletes: [] })], result: 0 }));
-      }
-      return write(id, line);
-    };
-    fakeDesktop(busy.sink);
-    await saveBackupFile('backup');
-    expect(await isDirtySinceBackup()).toBe(true);
-  });
-
-  it('puts the changed flag back when a full manual backup is cancelled', async () => {
-    fakeDesktop(fakeSink({ cancel: true }).sink);
-    expect(await isDirtySinceBackup()).toBe(true);
-    await expect(saveBackupFile('backup')).rejects.toThrow('저장을 취소');
-    expect(await isDirtySinceBackup()).toBe(true);
-  });
-
-  it('10분 백업 뒤(변경 표시 꺼짐) 직접 전체 백업을 취소하면 변경 표시를 켜지 않고 바뀐 연도 목록만 되돌린다', async () => {
+  it('직접 전체 백업은 변경 표시와 바뀐 연도 목록을 그대로 둔다', async () => {
     fakeDesktop(fakeSink().sink);
-    expect(await runPeriodicBackup(DEFAULT_SETTINGS)).toMatchObject({ full: false });
-    fakeDesktop(fakeSink({ cancel: true }).sink);
-    await expect(saveBackupFile('backup', ['2026'], undefined, '교회암호123')).rejects.toThrow('저장을 취소');
-    expect(await isDirtySinceBackup()).toBe(false); // 바뀐 것이 없으니 다음 10분 백업은 건너뜀
-    expect(await dirtyYearsSinceFullBackup()).toEqual(['2026']); // 닫을 때 전체 백업은 그대로 함
+    await saveBackupFile('backup', ['2026'], undefined, '교회암호123');
+    expect(await isDirtySinceBackup()).toBe(true);
+    expect(await dirtyYearsSinceFullBackup()).toEqual(['2026']);
   });
 
   it('desktopSink forwards to the bridge', async () => {
@@ -350,14 +318,13 @@ describe('buildAutoBackup (종료 때 백업)', () => {
     expect(await buildAutoBackup()).toBeNull();
   });
 
-  it('10분 백업이 일부 연도만 담은 뒤 직접 전체 백업을 하면, 닫을 때 같은 전체 백업을 다시 하지 않는다', async () => {
-    const f = fakeSink();
-    const specs = fakeDesktop(f.sink);
-    expect(await runPeriodicBackup(DEFAULT_SETTINGS)).toMatchObject({ full: false });
+  it('직접 전체 백업을 했어도 닫을 때 종료 백업을 한다([전체 복원]은 종료 백업만 쓰므로)', async () => {
+    const specs = fakeDesktop(fakeSink().sink);
+    expect(await buildAutoBackup()).not.toBeNull();
+    await transact(async () => ({ writes: [rowWrite('2026-03', { puts: [d('c', '2026-03-01')], deletes: [] })], result: 0 }));
     await saveBackupFile('backup', ['2026'], undefined, '교회암호123'); // 데이터가 2026년뿐이라 전체 백업
-    expect(await dirtyYearsSinceFullBackup()).toEqual([]);
-    expect(await buildAutoBackup()).toBeNull();
-    expect(specs.map((s) => (s as { kind: string }).kind)).toEqual(['periodic', 'manual']);
+    expect(await buildAutoBackup()).not.toBeNull();
+    expect(specs.map((s) => (s as { kind: string }).kind)).toEqual(['close', 'manual', 'close']);
   });
 
   it('성도·헌금이 하나도 없으면 바뀐 표시가 있어도 종료 백업을 만들지 않는다', async () => {

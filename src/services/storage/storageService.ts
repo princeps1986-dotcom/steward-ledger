@@ -438,22 +438,6 @@ export async function markDirty(): Promise<void> {
   await serialize(() => db.kv.put(true, KEYS.dirty).then(() => undefined));
 }
 
-/**
- * 실패한 전체 백업이 내린 표시를 되돌립니다: flag면 '변경 있음'을 켜고, years를 바뀐 연도 목록에 더합니다.
- * 표시를 내리지는 않으므로 백업하는 동안 생긴 변경 표시는 그대로 남습니다.
- */
-export async function restoreDirty(flag: boolean, years: readonly string[]): Promise<void> {
-  await serialize(() =>
-    db.transaction('rw', db.kv, async () => {
-      if (flag) await db.kv.put(true, KEYS.dirty);
-      if (years.length) {
-        const cur = ((await db.kv.get(KEYS.dirtyYears)) as string[] | undefined) ?? [];
-        await db.kv.put([...new Set([...cur, ...years])].sort(), KEYS.dirtyYears);
-      }
-    }),
-  );
-}
-
 /** [날짜+성도+헌금 종류]가 같은 기존 내역을 색인으로 찾습니다(무명은 중복 없음). 트랜잭션 안에서 부르면 그 시점의 값입니다. */
 export const findDuplicateRow = async (d: Pick<Donation, 'date' | 'memberId' | 'offeringTypeId'>): Promise<Donation | undefined> => {
   if (d.memberId === null) return undefined;

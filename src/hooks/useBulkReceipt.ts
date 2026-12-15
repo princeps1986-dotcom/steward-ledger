@@ -122,8 +122,8 @@ export function useBulkReceipt(f: ReportFilters) {
   // 헌금 종류 목록은 연도 전체에서(아무도 고르지 않아도 켜고 끌 수 있게), 옆 금액은 체크한 사람들만의 합계
   const pickedTypeSums = useMemo(() => new Map(receiptByType(picked.flatMap((r) => r.donations), typeById).map((t) => [t.id, t.amount])), [picked, typeById]);
   const merged = picked.filter((r) => r.byMember.length > 1);
-  // 확인은 지금 고른 대상·종류에만 유효합니다. 기준·종류·체크가 바뀌면 다시 확인해야 합니다.
-  const selectionKey = `${mode}|${[...excludedTypes].sort().join(',')}|${[...checked].sort().join(',')}`;
+  // 확인은 지금 고른 대상·종류에만 유효합니다. 연도·기준·종류·체크가 바뀌면 다시 확인해야 합니다.
+  const selectionKey = `${year}|${mode}|${[...excludedTypes].sort().join(',')}|${[...checked].sort().join(',')}`;
   const confirmed = confirmedFor === selectionKey;
   const missing = missingChurchFields(church);
   const blocked = loadFailed

@@ -17,8 +17,10 @@ const don = (memberId: string | null, amount: number) => ({ id: `${memberId}-${a
 
 // 시험에서 성도·헌금을 덧붙일 수 있게 3월 내역을 배열로 둡니다(afterEach에서 처음 상태로 되돌림).
 const march: Donation[] = [];
+const march2025: Donation[] = [];
 const resetData = () => {
   members.splice(3);
+  march2025.splice(0);
   march.splice(0, march.length, don('a', 100), don('b', 50), don('c', 70), don(null, 999));
 };
 resetData();
@@ -27,7 +29,7 @@ let hold2025: Promise<void> | null = null;
 vi.mock('../../../services/storage/storageService', () => ({
   readMonth: async (ym: string) => {
     if (ym.startsWith('2025') && hold2025) await hold2025;
-    return ym === '2026-03' ? march : [];
+    return ym === '2026-03' ? march : ym === '2025-03' ? march2025 : [];
   },
 }));
 // 메모리에 올라온 달이 없는 상태: 모든 달을 저장소(위 readMonth 모의)에서 읽습니다.
@@ -177,6 +179,21 @@ describe('기부금영수증 일괄 발급 창', () => {
     savePdf();
     expect(await screen.findByText('1건 저장')).toBeTruthy();
     expect(save.mock.calls).toEqual([['documents', '2026_기부금_영수증', '김철수_1234', '기부금영수증_2026_1234_김철수.pdf']]);
+  });
+
+  it('대표자 합산: 연도를 바꾸면 같은 묶음을 골라도 다시 확인해야 한다', async () => {
+    march2025.push(don('a', 10), don('b', 20));
+    setup({});
+    await screen.findByRole('checkbox', { name: '김철수 발급' });
+    fireEvent.click(screen.getByRole('button', { name: '대표자 합산' }));
+    const confirm = () => screen.getByRole('checkbox', { name: /합산되는 1개 묶음/ }) as HTMLInputElement;
+    fireEvent.click(screen.getByRole('checkbox', { name: '김철수 발급' }));
+    fireEvent.click(confirm());
+    expect(confirm().checked).toBe(true);
+    fireEvent.change(screen.getByRole('combobox', { name: '발급 연도' }), { target: { value: '2025' } });
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: '박민수 발급' })).toBeNull()); // 2025년 목록으로 바뀜
+    fireEvent.click(screen.getByRole('checkbox', { name: '김철수 발급' }));
+    expect(confirm().checked).toBe(false);
   });
 
   it('처음에는 아무도 고르지 않고, 헌금 종류 옆 금액은 체크한 사람들만의 합계다', async () => {
