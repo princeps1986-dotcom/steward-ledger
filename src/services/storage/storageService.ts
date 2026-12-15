@@ -149,7 +149,6 @@ async function applyDonationWrite(w: Write, written: Set<string> | null): Promis
     return;
   }
   const ym = DONATION_KEY_RE.exec(w.key)![1];
-  // 방금 저장소를 비웠고 이 달을 아직 쓰지 않았다면 지울 것이 없습니다.
   if (!written || written.has(ym)) await monthRange(ym).delete();
   written?.add(ym);
   const list = w.value as Donation[] | null;
@@ -174,8 +173,12 @@ async function applyWrites(writes: Write[]): Promise<void> {
     if (w.key === CLEAR_DONATIONS_KEY) {
       await db.donations.clear();
       written = new Set();
-    } else if (DONATION_KEY_RE.test(w.key)) await applyDonationWrite(w, written);
-    else if (AUDIT_KEY_RE.test(w.key)) await applyAuditWrite(w); // 이력도 주어진 순서대로(교체 → 덧붙이기)
+    } else if (DONATION_KEY_RE.test(w.key)) {
+      // 방금 저장소를 비웠고 이 달을 아직 쓰지 않았다면 지울 것이 없습니다. await도 하지 않습니다:
+      // 저장소 요청 없는 await가 100번쯤 이어지면 Dexie가 트랜잭션을 놓쳐 PrematureCommitError가 납니다(헌금이 있는 달 100개부터, 2026-12-15).
+      if (written && !w.rowOps && !w.value && !written.has(DONATION_KEY_RE.exec(w.key)![1])) continue;
+      await applyDonationWrite(w, written);
+    } else if (AUDIT_KEY_RE.test(w.key)) await applyAuditWrite(w); // 이력도 주어진 순서대로(교체 → 덧붙이기)
     else last.set(w.key, w);
   }
   const puts: Write[] = [];

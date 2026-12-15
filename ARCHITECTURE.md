@@ -434,12 +434,13 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 16. 테스트
 
-`npm test` (Vitest, 80개 파일, 650건 — 2026-12-09 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
+`npm test` (Vitest, 87개 파일, 691건 — 2026-12-15 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
 
 | 영역 | 파일 | 검증 |
 | :--- | :--- | :--- |
 | 순수 규칙 | `domain/*.test.ts` | 금액·검색·묶음·정렬·월 캐시·월별 행렬 = 주별 합 |
-| 저장소 | `storage/monthly.test.ts`, `donationsTable.test.ts`, `storageErrors.test.ts` | 행 단위 쓰기·롤백, 색인 중복 검사, 연도 백업·복원 왕복, 저장소 오류 안내 |
+| 저장소 | `storage/monthly.test.ts`, `donationsTable.test.ts`, `storageErrors.test.ts`, `wipeMonths.test.ts`(240개월 초기화·전체 복원) | 행 단위 쓰기·롤백, 색인 중복 검사, 연도 백업·복원 왕복, 저장소 오류 안내 |
+| 백업 IPC | `src/services/backupIpc.test.ts` | 백업 파일 쓰기·취소, 쓰는 도중 디스크 오류 때 멈추지 않고 실패 |
 | 백업 | `backup/mergeRules.test.ts`, `testData.test.ts` | 병합 규칙·id 다시 연결, 시험 데이터 무결성 |
 | 화면 상태 | `contexts/DonationContext.test.tsx` | 달 배열 교체·유지, 읽기 경합 재조회, `reloadAll` 무효화, 읽기 실패 재시도, 월·연도 이동 수정과 이력, 이동한 내역 저장 취소, 연도 퇴출(건수 예산·사용 중 유지), 연도 목록 갱신 |
 | 연타 방지 | `hooks/exclusive.test.ts`, `components/shared/ConfirmFooter.test.tsx` | 진행 중 호출 무시, 실패 후 해제, 확인창 [확인]은 작업이 끝날 때까지 한 번만 |

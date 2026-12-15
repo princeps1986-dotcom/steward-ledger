@@ -392,23 +392,20 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
           mergedAfter: [],
           lines: [],
         };
-        // 이번 묶음에서 이미 만들거나 합친 내역(같은 성도·종류가 한 묶음에 또 나오면 그 내역에 합침)
+        // 이번 묶음에서 만들거나 합친 내역. 합산(MERGE)은 입력 화면만 쓰고, 한 묶음에 같은 종류가 두 번 나오지 않습니다.
         const touched = new Map<string, Donation>();
-        const mine = new Map<string, Donation>();
         for (const d of drafts) {
-          const k = d.memberId === null ? null : `${d.memberId}\u0000${d.offeringTypeId}`;
-          const dup = resolution === 'MERGE' && k !== null ? (mine.get(k) ?? (await findDuplicateRow(d))) : undefined;
+          const dup = resolution === 'MERGE' ? await findDuplicateRow(d) : undefined;
           if (dup) {
+            if (touched.has(dup.id)) throw new Error('같은 헌금 종류가 두 번 들어 있습니다. 하나로 합쳐 다시 저장하세요.'); // 두 번째가 첫 금액을 덮지 않게
             const merged = mergeDonation(dup, d);
             touched.set(merged.id, merged);
-            mine.set(k!, merged);
-            if (!batch.mergedBefore.some((b) => b.id === dup.id)) batch.mergedBefore.push(dup);
+            batch.mergedBefore.push(dup);
             logs.push(makeAudit('UPDATE', dup, merged, REASON_MERGE, now));
             batch.lines.push({ offeringTypeId: d.offeringTypeId, amount: d.amount, merged: true });
           } else {
             const created = buildDonation(d, newId(), now);
             touched.set(created.id, created);
-            if (k !== null) mine.set(k, created);
             batch.createdIds.push(created.id);
             batch.lines.push({ offeringTypeId: d.offeringTypeId, amount: d.amount, merged: false });
           }

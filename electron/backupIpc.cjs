@@ -72,9 +72,12 @@ function registerBackupIpc({ app, ipcMain, dialog, BrowserWindow, safeStorage, l
     const gz = zlib.createGzip();
     const enc = createEncryptStream(lock.header, lock.key); // 줄 → gzip → 암호화 → 임시 파일
     const sess = { id: ++sessionCounter, kind, file, tmp, out, gz, enc, lock, hash: crypto.createHash('sha256'), error: null };
-    out.on('error', (e) => (sess.error = e));
-    gz.on('error', (e) => (sess.error = e));
-    enc.on('error', (e) => (sess.error = e));
+    // 한 곳이라도 실패하면(디스크 가득 참 등) 압축도 닫습니다: 닫지 않으면 기다리던 쓰기의 답이 오지 않아 백업이 끝없이 멈춥니다.
+    const onError = (e) => {
+      sess.error ??= e;
+      gz.destroy(e);
+    };
+    for (const s of [out, gz, enc]) s.on('error', onError);
     gz.pipe(enc).pipe(out);
     autoSession = sess;
     return sess.id;
@@ -229,7 +232,7 @@ function registerBackupIpc({ app, ipcMain, dialog, BrowserWindow, safeStorage, l
             message: '자동 백업에 실패했습니다.',
             detail: `${msg}
 
-  백업 폴더(설정 정보 > 자동 백업)를 확인하세요. 데이터는 앱 안에 그대로 있습니다. 종료를 취소하면 앱을 계속 쓸 수 있습니다.`,
+백업 폴더(설정 정보 > 자동 백업)를 확인하세요. 데이터는 앱 안에 그대로 있습니다. 종료를 취소하면 앱을 계속 쓸 수 있습니다.`,
           });
           if (r.response === 1) {
             if (!win.isDestroyed()) win.webContents.send('backup:cancelled');
