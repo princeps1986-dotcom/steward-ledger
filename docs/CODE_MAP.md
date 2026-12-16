@@ -22,7 +22,7 @@
 ## 성도 정보
 - 화면: `src/components/pages/members/MembersPage.tsx`, `MemberEditModal.tsx`, 성도 명단 불러오기 `MemberImportModal.tsx`(바깥 틀·파일 선택·붙여넣기 칸은 헌금 불러오기와 함께 쓰는 `src/components/shared/ImportModal.tsx`)
 - 로직: `src/hooks/useMembersPage.ts`, `useMemberForm.ts`, `useMemberImport.ts`(미리보기 행 수정·제외)
-- 규칙·상태: `src/services/domain/memberRules.ts`(이름 비교 `compact`·`cleanText`), `memberSort.ts`, `src/contexts/MemberContext.tsx`, CSV·붙여넣은 이름 열(`parsePastedTable`) `src/services/import/memberImportService.ts`
+- 규칙·상태: `src/services/domain/memberRules.ts`(이름 비교 `compact`·`cleanText`, 묶음의 대표자 `currentHeadOf` — 무작위 시험 `familyRules.test.ts`), `memberSort.ts`, `src/contexts/MemberContext.tsx`, CSV·붙여넣은 이름 열(`parsePastedTable`) `src/services/import/memberImportService.ts`
 
 ## 헌금 종류
 - `src/components/pages/offerings/OfferingsPage.tsx`, `src/hooks/useOfferingsPage.ts`, `src/contexts/OfferingTypeContext.tsx`

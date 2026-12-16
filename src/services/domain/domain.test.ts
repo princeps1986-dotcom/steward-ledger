@@ -226,6 +226,17 @@ describe('memberRules', () => {
   });
 });
 
+describe('비활성 성도의 대표자 지정', () => {
+  const m = (id: string, isActive: boolean, isFamilyHead = false) => ({ id, name: id, position: '', isFamilyHead, familyGroupId: 'g', isActive, createdAt: '', updatedAt: '' });
+  const makeHead = (list: ReturnType<typeof m>[]) => applyMemberSave(list, { ...EMPTY_MEMBER_DRAFT, name: 'b', isFamilyHead: true }, 'b').ok;
+
+  it('활성 구성원이 있는 묶음이면 막고, 활성 성도이거나 활성 구성원이 없으면 된다', () => {
+    expect(makeHead([m('a', true, true), m('b', false)])).toBe(false);
+    expect(makeHead([m('a', true, true), m('b', true)])).toBe(true);
+    expect(makeHead([m('a', false, true), m('b', false)])).toBe(true);
+  });
+});
+
 describe('대표자를 넘기고 나온 성도', () => {
   const save = (list: Member[], draft: Partial<typeof EMPTY_MEMBER_DRAFT>, id?: string) => {
     const r = applyMemberSave(list, { ...EMPTY_MEMBER_DRAFT, ...draft }, id);

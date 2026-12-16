@@ -49,13 +49,15 @@ export function stripBirthDate(members: Member[]): { members: Member[]; changed:
   return { members: changed ? out : members, changed };
 }
 
-/** 그룹의 현재 대표자 (없으면 그룹 ID와 같은 id의 성도) */
+/**
+ * 묶음의 현재 대표자. 화면·영수증 명의는 모두 여기서 정합니다.
+ * 활성 구성원이 있는데 활성 대표자가 없으면 다른 사람을 대신 고르지 않고 '대표자 없음'(undefined)으로 둡니다: 명의는 사람이 정해야 하고, 어떤 길(수정·복원·옛 데이터)로 생겼든 틀린 명의가 나가지 않게.
+ * 모두 비활성인 묶음은 지난 영수증을 낼 수 있게 비활성 대표자를 씁니다.
+ */
 export function currentHeadOf(members: Member[], groupId: string): Member | undefined {
-  return (
-    members.find((m) => m.familyGroupId === groupId && m.isFamilyHead && m.isActive) ??
-    members.find((m) => m.familyGroupId === groupId && m.isFamilyHead) ??
-    members.find((m) => m.id === groupId)
-  );
+  const family = members.filter((m) => m.familyGroupId === groupId);
+  const heads = family.filter((m) => m.isFamilyHead);
+  return heads.find((m) => m.isActive) ?? (family.some((m) => m.isActive) ? undefined : heads[0]);
 }
 
 /** 편집 폼 초기값으로 쓰는 현재 연결 대표자 id */
@@ -88,7 +90,7 @@ const newGroupId = (list: readonly Member[], m: Member): string => (list.some((o
 /**
  * 성도 저장 규칙 (PRD §3.2 합산 묶음 규칙)
  * - 대표자 지정: 그룹이 없으면 familyGroupId = 본인 id(예전 묶음이 쓰고 있으면 새 번호)
- * - 기존 그룹 구성원을 대표자로 지정: 그룹 ID는 유지하고 isFamilyHead만 이전
+ * - 기존 그룹 구성원을 대표자로 지정: 그룹 ID는 유지하고 isFamilyHead만 이전(비활성 성도는 활성 구성원이 있으면 불가)
  * - 구성원이 남아 있는 대표자는 해제 불가(묶음에 다른 활성 대표자가 있으면 가능)
  */
 export function applyMemberSave(members: Member[], draft: MemberDraft, editingId?: string): MemberSaveResult {
@@ -135,6 +137,8 @@ export function applyMemberSave(members: Member[], draft: MemberDraft, editingId
 
   if (draft.isFamilyHead && !m.isFamilyHead) {
     if (m.familyGroupId) {
+      // 활성 구성원이 있는 대표자를 비활성화하지 못하는 것과 같은 규칙(canDeactivate)
+      if (!m.isActive && canDeactivate(list, { ...m, isFamilyHead: true })) return { ok: false, error: '비활성 성도는 활성 구성원이 있는 묶음의 대표자가 될 수 없습니다. 먼저 성도를 복구하세요.' };
       // 대표자 변경: 그룹 ID 유지, 기존 대표자 플래그 해제
       list.forEach((o, i) => {
         if (o.id !== m.id && o.familyGroupId === m.familyGroupId && o.isFamilyHead) Object.assign(own(i), { isFamilyHead: false, updatedAt: now });
@@ -152,7 +156,8 @@ export function applyMemberSave(members: Member[], draft: MemberDraft, editingId
     }
     m.isFamilyHead = false;
     m.familyGroupId = head ? ensureHeadGroup() : undefined;
-  } else if (!draft.isFamilyHead) {
+  } else if (!draft.isFamilyHead && draft.headMemberId !== linkedHeadIdOf(members, m)) {
+    // 연결을 그대로 둔 수정은 묶음을 건드리지 않습니다(대표자 없는 묶음의 성도가 이름만 고쳐도 묶음에서 빠지지 않게).
     m.familyGroupId = head ? ensureHeadGroup() : undefined;
   }
   return { ok: true, members: list, saved: m };

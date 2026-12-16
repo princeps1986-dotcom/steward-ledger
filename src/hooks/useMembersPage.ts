@@ -28,12 +28,15 @@ export function useMembersPage() {
     () =>
       members
         .filter((m) => (showInactive || m.isActive) && (deferredQuery.trim() === '' || matchMember(m, deferredQuery)))
-        .map((m) => ({
-          member: m,
-          familyLabel: m.familyGroupId ? `대표 ${currentHeadOf(members, m.familyGroupId)?.name ?? '?'}` : '-',
-          stateLabel: m.isActive ? '활성' : '비활성',
-          registeredLabel: registeredDateOf(m) || '-',
-        }))
+        .map((m) => {
+          const head = m.familyGroupId ? currentHeadOf(members, m.familyGroupId) : undefined;
+          return {
+            member: m,
+            familyLabel: !m.familyGroupId ? '-' : head ? `대표 ${head.name}` : '대표자 없음',
+            stateLabel: m.isActive ? '활성' : '비활성',
+            registeredLabel: registeredDateOf(m) || '-',
+          };
+        })
         .sort(memberComparator(sort.key, sort.dir)),
     [members, deferredQuery, showInactive, sort],
   );
