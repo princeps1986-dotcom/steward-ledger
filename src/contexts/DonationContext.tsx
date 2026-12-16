@@ -260,6 +260,7 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
           // 읽는 사이 저장이 커밋됐다면(staleMonths) 오래된 값이 될 수 있으므로 다시 읽습니다.
           do {
             staleMonths.current.delete(ym);
+            got.delete(ym); // 다시 읽기에 실패하면 옛 목록을 쓰지 않게
             got.set(ym, await readMonth(ym));
           } while (staleMonths.current.has(ym) && gen === generation.current);
         }),
@@ -269,6 +270,7 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
       for (let again = todo.filter((ym) => staleMonths.current.has(ym)); again.length && gen === generation.current; again = todo.filter((ym) => staleMonths.current.has(ym))) {
         for (const ym of again) {
           staleMonths.current.delete(ym);
+          got.delete(ym);
           got.set(ym, await readMonth(ym));
         }
       }
@@ -286,7 +288,7 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
     for (const ym of todo) loadingMonths.current.delete(ym);
     if (ready.length) setMonths((prev) => ({ ...prev, ...Object.fromEntries(ready) }));
     // 읽지 못한 달은 실패로 표시하고, 이번에 읽은 달은 이전 실패 표시를 지웁니다.
-    const failed = todo.filter((ym) => !got.has(ym));
+    const failed = todo.filter((ym) => !loadedMonths.current.has(ym));
     setFailedMonths((prev) => {
       if (!failed.length && !todo.some((ym) => prev[ym])) return prev;
       const next = { ...prev };

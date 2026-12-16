@@ -9,12 +9,12 @@ import { DonationProvider, useDonationMonths, useDonationSelector, useMonthReade
 import type { AuditLog, Donation, DonationDraft } from './types';
 
 // 읽기 실패를 흉내 내기 위해 readMonth만 바꿔 끼웁니다(나머지는 실제 저장소 그대로).
-const failing = vi.hoisted(() => ({ keys: new Set<string>() }));
+const failing = vi.hoisted(() => ({ keys: new Set<string>(), gate: undefined as Promise<void> | undefined, slow: new Map<string, Promise<never>>() }));
 vi.mock('../services/storage/storageService', async (orig) => {
   const real = await orig<typeof import('../services/storage/storageService')>();
   return {
     ...real,
-    readMonth: (ym: string) => (failing.keys.has(`donations_${ym}`) ? Promise.reject(new Error('읽기 실패')) : real.readMonth(ym)),
+    readMonth: (ym: string) => (failing.keys.has(`donations_${ym}`) ? Promise.reject(new Error('읽기 실패')) : (failing.slow.get(ym) ?? real.readMonth(ym).then(async (list) => (await failing.gate, list)))),
   };
 });
 
@@ -49,6 +49,8 @@ async function seed(byMonth: Record<string, Donation[]>) {
 
 beforeEach(async () => {
   failing.keys.clear();
+  failing.gate = undefined;
+  failing.slow.clear();
   await resetAllData();
 });
 
@@ -101,6 +103,42 @@ describe('DonationContext', () => {
     await act(() => result.current.actions.ensureMonths(['2025-05']));
     expect(result.current.months['2025-05']).toHaveLength(1);
     expect(result.current.failedMonths['2025-05']).toBeUndefined();
+  });
+
+  it('읽는 사이 저장이 있어 다시 읽다가 실패하면 옛 목록을 쓰지 않고 실패로 알린다', async () => {
+    await seed({ '2025-05': [don('a', '2025-05-04')] });
+    const { result } = setup();
+    let open = () => {};
+    failing.gate = new Promise((ok) => (open = ok));
+    await act(async () => {
+      const load = result.current.actions.ensureMonths(['2025-05']);
+      await result.current.actions.saveBatch([draft('2025-05-11', 300, 't2')], 'MERGE');
+      failing.keys.add(donationKey('2025-05'));
+      open();
+      await load;
+    });
+    expect(result.current.months['2025-05']).toBeUndefined();
+    expect(result.current.failedMonths['2025-05']).toBe(true);
+  });
+
+  it('여러 달을 읽는 중 한 달이 실패하고 다른 달은 다시 읽어야 하면, 둘 다 실패로 알리고 다시 불러올 수 있다', async () => {
+    await seed({ '2025-01': [don('a', '2025-01-05')], '2025-02': [don('b', '2025-02-02')] });
+    const { result } = setup();
+    let fail = () => {};
+    failing.slow.set('2025-02', new Promise((_, no) => (fail = () => no(new Error('읽기 실패')))));
+    await act(async () => {
+      const load = result.current.actions.ensureMonths(['2025-01', '2025-02']);
+      await new Promise((ok) => setTimeout(ok, 50)); // 1월 읽기가 끝난 뒤에 저장되게
+      await result.current.actions.saveBatch([draft('2025-01-12', 300, 't2')], 'MERGE');
+      fail();
+      await load;
+    });
+    expect(result.current.failedMonths).toMatchObject({ '2025-01': true, '2025-02': true });
+    failing.slow.clear();
+    await act(() => result.current.actions.ensureMonths(['2025-01', '2025-02']));
+    expect(result.current.months['2025-01']).toHaveLength(2);
+    expect(result.current.months['2025-02']).toHaveLength(1);
+    expect(result.current.failedMonths).toEqual({});
   });
 
   it('수정으로 달·연도를 옮기면 두 달이 함께 갱신되고 새 연도에 이력이 남는다', async () => {

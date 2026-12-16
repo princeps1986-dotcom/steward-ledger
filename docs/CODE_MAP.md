@@ -8,7 +8,7 @@
 - 화면: `src/components/pages/donation-input/DonationInputPage.tsx` (성도 찾기 `MemberSearchBox.tsx`, 금액 `AmountRow.tsx`, 합계 대조 `DailyTotalsBar.tsx`, 최근 입력 `HistoryPanel.tsx`, 중복 확인 `DuplicateModal.tsx`, 큰 금액 확인 `LargeAmountModal.tsx`, 빠른 등록 `QuickRegisterModal.tsx`, 처음 안내 `FirstRunGuide.tsx`)
 - 로직: `src/hooks/useDonationInput.ts`, `useDailyTotals.ts`, `useHistoryItems.ts`, `useDatePicker.ts`
 - 규칙: `src/services/domain/amount.ts`(금액), `search.ts`(찾기), `anonymous.ts`(무명·방문자), `donationOps.ts`(같은 헌금 합산·복구하기), `offeringDefaults.ts`
-- 저장: `src/contexts/DonationContext.tsx` → `src/services/storage/storageService.ts`
+- 저장: `src/contexts/DonationContext.tsx` → `src/services/storage/storageService.ts`(정답 장부와 비교하는 무작위 시험 `src/contexts/donationLedger.test.tsx`)
 
 ## 보고서(일별·주별·월별·분기별·연도별·개인별)
 - 화면: `src/components/pages/reports/ReportsPage.tsx`, 탭 `SummaryTab.tsx`·`ListTab.tsx`·`PersonalTab.tsx`·`AuditTab.tsx`, 수정 `DonationEditModal.tsx`, 인쇄 머리글 `PrintHeader.tsx`

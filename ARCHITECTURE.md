@@ -434,7 +434,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 16. 테스트
 
-`npm test` (Vitest, 87개 파일, 704건 — 2026-12-15 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
+`npm test` (Vitest, 89개 파일, 711건 — 2026-12-16 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
 
 | 영역 | 파일 | 검증 |
 | :--- | :--- | :--- |
@@ -442,6 +442,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | 저장소 | `storage/monthly.test.ts`, `donationsTable.test.ts`, `storageErrors.test.ts`, `wipeMonths.test.ts`(240개월 초기화·전체 복원) | 행 단위 쓰기·롤백, 색인 중복 검사, 연도 백업·복원 왕복, 저장소 오류 안내 |
 | 백업 IPC | `src/services/backupIpc.test.ts` | 백업 파일 쓰기·취소, 쓰는 도중 디스크 오류 때 멈추지 않고 실패 |
 | 백업 | `backup/mergeRules.test.ts`, `testData.test.ts` | 병합 규칙·id 다시 연결, 시험 데이터 무결성 |
+| 헌금 전체 흐름 | `contexts/donationLedger.test.tsx` | 저장·합산·수정·삭제·복구하기·기간 삭제·백업 복원을 무작위로 섞고 저장소·화면·이력·보고서·영수증 합계를 단순한 정답 장부와 비교. 헌금을 바꾸는 새 기능은 여기에 동작을 더함 |
 | 화면 상태 | `contexts/DonationContext.test.tsx` | 달 배열 교체·유지, 읽기 경합 재조회, `reloadAll` 무효화, 읽기 실패 재시도, 월·연도 이동 수정과 이력, 이동한 내역 저장 취소, 연도 퇴출(건수 예산·사용 중 유지), 연도 목록 갱신 |
 | 연타 방지 | `hooks/exclusive.test.ts`, `components/shared/ConfirmFooter.test.tsx` | 진행 중 호출 무시, 실패 후 해제, 확인창 [확인]은 작업이 끝날 때까지 한 번만 |
 | 백업 | `backup/autoBackupService.test.ts`, `backup/backupCrypto.test.ts`, `backupVerify.test.ts`, `dataPaths.test.ts`, `pcKey.test.ts` | 주기 백업(변경 표시 처리·실패 복구), 스트리밍 줄 = 스냅샷, 달을 넘는 이동 시 재시도, 직접 백업 세션, 백업 파일 검증(변조·잘림), 암호화 왕복·틀린 암호·다른 PC·조각 변조/순서/잘림, 백업 폴더 허용, PC 키(처음 만들기·재사용·읽기 실패·풀 수 없는 키 .old·다시 잠그기 실패) |
