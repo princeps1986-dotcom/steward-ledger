@@ -31,5 +31,5 @@ export default defineConfig({
   optimizeDeps: { include: ['papaparse'] },
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 2000 },
   // globals: @testing-library/react가 시험마다 그린 화면을 자동으로 내리게(안 내리면 시험 환경이 닫힌 뒤 React가 일해 CI에서 'window is not defined')
-  test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'], globals: true },
+  test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'], globals: true, setupFiles: ['src/testSetup.ts'] },
 });
