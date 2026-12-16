@@ -310,7 +310,14 @@ function registerBackupIpc({ app, ipcMain, dialog, BrowserWindow, safeStorage, l
   handle('backup:read', backupReaders.read);
   handle('backup:close-reader', backupReaders.close);
   // 전체 복원용: 백업 폴더에 보관 중인 종료 전체 백업, 최근 것부터
-  handle('backup:list-auto', async () => fullBackups(await fs.readdir(defaultBackupDir()).catch(() => [])).map((name) => ({ path: AUTO_PREFIX + name, name })));
+  // 폴더가 아직 없으면 '없음', 다른 실패(권한 등)는 화면이 '확인하지 못함'으로 알리도록 그대로 던집니다.
+  handle('backup:list-auto', async () => {
+    const names = await fs.readdir(defaultBackupDir()).catch((err) => {
+      if (err.code === 'ENOENT') return [];
+      throw err;
+    });
+    return fullBackups(names).map((name) => ({ path: AUTO_PREFIX + name, name }));
+  });
   handle('backup:get-status', async () => {
     try {
       return JSON.parse(await fs.readFile(statusFile(), 'utf8'));

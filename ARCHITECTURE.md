@@ -293,7 +293,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 ## 9. PDF 저장
 
 * [PDF 저장]은 데스크톱 앱에서 `report:save-pdf`(main의 `printToPDF`, `@page` 크기 사용)로 저장 창을 거쳐 저장하고, 웹은 `window.print()`로 대신합니다. 인쇄 전용 렌더링(`useIsPrinting`)을 위해 호출 전후에 `beforeprint`/`afterprint`를 직접 보냅니다.
-* 기부금영수증 일괄 발급의 [성도별 PDF 저장]은 영수증을 한 장씩 그린 뒤 `receipt:save-pdf-to`로 저장 창 없이 씁니다. 경로는 main이 `문서`(또는 `receipt:pick-base`로 고른 폴더의 표식)와 이름 조각으로 만들고(`electron/receiptFiles.cjs`가 조각·경로 검사, 덮어쓰지 않고 `_2`), OneDrive 안이면 거절합니다(헌금 자료가 클라우드로 나가지 않게). 화면은 `receipt:base-info`로 먼저 OneDrive 여부를 물어 경고합니다.
+* 기부금영수증 일괄 발급의 [성도별 PDF 저장]은 영수증을 한 장씩 그린 뒤 `receipt:save-pdf-to`로 저장 창 없이 씁니다. 경로는 main이 `문서`(또는 `receipt:pick-base`로 고른 폴더의 표식)와 이름 조각으로 만들고(`electron/receiptFiles.cjs`가 조각·경로 검사, 덮어쓰지 않고 `_2`), OneDrive 안이면 거절합니다(헌금 자료가 클라우드로 나가지 않게). 화면은 `receipt:base-info`로 먼저 OneDrive 여부를 물어 경고합니다. 한 장이 그려지기를 기다리므로, 창을 최소화해도 멈추지 않게 본창은 `backgroundThrottling: false`로 띄웁니다.
 * 데스크톱 앱에서는 저장 완료(`download:done`) 시 `showInFolder`로 저장 폴더를 자동으로 열고 [파일 열기]/[폴더 열기]도 보여 줍니다. `recipientEmail` 설정 필드는 저장 데이터 호환을 위해 남겨 두고 화면에서는 쓰지 않습니다.
 
 ## 10. 백업 · 복원 · 초기화
@@ -370,7 +370,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 * **저장 취소:** `SaveBatch { createdIds, mergedBefore, lines }`를 메모리에 최대 10개 보관. `undoLast`는 생성분 삭제 + 합산 전 스냅샷 복원을 한 트랜잭션으로 하며 사유 “입력 직후 저장 취소”를 기록합니다. Ctrl+Z는 입력 칸이 모두 비어 있을 때만 가로챕니다.
 * **최근 입력:** `useHistoryItems`가 저장 묶음의 id로 **현재 값**을 찾아 줄을 만들어(수정·월 이동 반영) 못 찾으면 저장 당시 내용을 읽기 전용으로 보입니다. [수정]은 보고서와 같은 `useDonationEditor`(사유 필수)를 씁니다. 찾아본 결과는 달 배열마다 기억해(`WeakMap`, 달 배열은 바뀌면 새 배열로 교체됨) 다른 곳에서 삭제된 줄이 있어도 저장할 때마다 메모리의 모든 달을 다시 훑지 않습니다.
 * **무명 번호:** 선택일의 `무명#N`(예전 표기 `무명N` 포함) 최댓값 + 1(`nextAnonymousName`). 카운터를 저장하지 않으므로 삭제·저장 취소·날짜 변경과 항상 맞습니다. 문자열만 구독해 번호가 바뀔 때만 다시 그립니다.
-* **금액:** `parseAmount`(쉼표 제거 후 양의 정수, 10원 단위(`AMOUNT_UNIT`), 한 건 최대 `MAX_AMOUNT` 1조 원 — 파일 불러오기도 같은 상수), `addQuickAmount`(1조 원 초과 시 무시), `amountToKorean`(표시 전용).
+* **금액:** `parseAmount`(쉼표 제거 후 양의 정수, 10원 단위(`AMOUNT_UNIT`), 한 건 최대 `MAX_AMOUNT` 1조 원 — 파일 불러오기도 같은 상수), `addQuickAmount`(1조 원 초과 시 무시), `amountToKorean`(표시 전용). 직접 넣는 금액 칸(주요·기타 헌금, 현금 계수, 수정 창, 큰 금액 기준)은 모두 `formatAmountInput`으로 숫자만 받습니다. 다른 글자가 섞인 입력은 통째로 받지 않고 앞의 값을 둔 채 `amountInputProblem`의 안내를 보입니다(그 글자만 빼면 붙여넣은 '10만원'이 10원, '15000.00'이 1,500,000원이 됨). 앞뒤 공백은 받고 숫자 사이의 공백은 다른 글자로 봅니다(엑셀의 두 칸이 한 금액으로 붙지 않게). 만·천·억 단위 계산은 파일 불러오기에서만 합니다.
 * **단축키:** 전역 keydown에서 처리하되 열린 대화상자(`[role=dialog][data-state=open]`)가 있으면 무시합니다. 한글 조합 중 Enter(`isComposing`)는 무시하고, 금액 단추는 `tabIndex={-1}` + `onMouseDown preventDefault`로 포커스를 유지합니다. 진입 시에는 어느 칸에도 포커스를 두지 않습니다.
 * **처음 사용 안내:** `isFirstRun = members.length === 0`이면 `FirstRunGuide`가 맨 위에 렌더되며, `App`이 넘기는 `onNavigate`(`useAppNav.setPage`)로 해당 메뉴로 이동합니다.
 * **브라우저 안내:** `desktop()`이 없으면(데스크톱 앱이 아닌 브라우저·모바일) 입력 카드 위에 빨간 시연용 안내를 그립니다.
@@ -437,7 +437,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 16. 테스트
 
-`npm test` (Vitest, 91개 파일, 732건 — 2026-12-17 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
+`npm test` (Vitest, 95개 파일, 743건 — 2026-12-17 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
 
 | 영역 | 파일 | 검증 |
 | :--- | :--- | :--- |
@@ -451,7 +451,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | 백업 | `backup/autoBackupService.test.ts`, `backup/backupCrypto.test.ts`, `backupVerify.test.ts`, `dataPaths.test.ts`, `pcKey.test.ts` | 주기 백업(변경 표시 처리·실패 복구), 스트리밍 줄 = 스냅샷, 달을 넘는 이동 시 재시도, 직접 백업 세션, 백업 파일 검증(변조·잘림), 암호화 왕복·틀린 암호·다른 PC·조각 변조/순서/잘림, 백업 폴더 허용, PC 키(처음 만들기·재사용·읽기 실패·풀 수 없는 키 .old·다시 잠그기 실패) |
 | 오류 복구 | `shared/ErrorBoundary.test.tsx`, `monthly.test.ts` | 화면 오류 안내와 다시 시도, 트랜잭션 전체 취소·같은 키 마지막 쓰기 우선 |
 
-**Electron 스모크:** `npm run build` 후 `npm run smoke`가 임시 데이터 폴더로 앱을 띄워 시작·저장소·보안(Node 접근 불가, CSP, 권한 거부)·백업 IPC(쓰기·검증·허용 폴더)를 확인합니다. `SMOKE_EXE=release\win-unpacked\StewardLedger.exe`를 주면 포장된 앱이 원격 디버깅 옵션을 거절하고 바로 끝나는지만 확인합니다(포장된 앱에는 디버깅 포트로 붙을 수 없으므로 다른 검사는 개발 실행으로 합니다).
+**Electron 스모크:** `npm run build` 후 `npm run smoke`가 임시 데이터 폴더로 앱을 띄워 시작·저장소·보안(Node 접근 불가, CSP, 권한 거부)·백업 IPC(쓰기·검증·허용 폴더), 최소화한 창의 화면 그리기를 확인합니다. `SMOKE_EXE=release\win-unpacked\StewardLedger.exe`를 주면 포장된 앱이 원격 디버깅 옵션을 거절하고 바로 끝나는지만 확인합니다(포장된 앱에는 디버깅 포트로 붙을 수 없으므로 다른 검사는 개발 실행으로 합니다).
 
 **자동으로 확인하지 못하는 것:** 실제 프린터 출력, 설치본(NSIS) 설치·제거 흐름. 이 부분은 직접 확인해야 합니다.
 

@@ -4,7 +4,7 @@ import { useSettings, useSettingsActions } from '../contexts/SettingsContext';
 import type { OfferingType } from '../contexts/types';
 import { useExclusive } from './exclusive';
 import { useUnsavedChanges } from './unsavedChanges';
-import { AMOUNT_UNIT, formatAmountInput, formatNumber, parseAmount } from '../services/domain/amount';
+import { AMOUNT_UNIT, amountInputProblem, formatAmountInput, formatNumber, parseAmount } from '../services/domain/amount';
 
 interface FormState {
   id?: string;
@@ -23,14 +23,15 @@ const emptyForm = (nextOrder: number): FormState => ({
   isActive: true,
 });
 
-/** 금액은 '/'로 구분합니다. 쉼표는 천 단위 표기로 간주해 제거합니다. "10,000 / 50000" → [10000, 50000] */
+/** 금액은 '/'로 구분합니다. 쉼표는 천 단위 자리에서만 받습니다('10,000, 50,000'이 한 금액으로 붙지 않게). "10,000 / 50000" → [10000, 50000] */
 function parseQuickAmounts(text: string): number[] | string {
-  const parts = text.split('/').map((p) => p.replace(/[,\s]/g, '')).filter(Boolean);
+  const parts = text.split('/').map((p) => p.trim()).filter(Boolean);
   const nums: number[] = [];
   for (const p of parts) {
-    if (!/^\d+$/.test(p) || Number(p) <= 0) return `금액 단추 값이 올바르지 않습니다: ${p}`;
-    if (Number(p) % AMOUNT_UNIT !== 0) return `금액 단추 값은 10원 단위로 적으세요: ${p}`;
-    nums.push(Number(p));
+    const n = /^(\d+|\d{1,3}(,\d{3})+)$/.test(p) ? Number(p.replace(/,/g, '')) : 0;
+    if (n <= 0) return `금액 단추 값이 올바르지 않습니다: ${p} (숫자만 적고, 여러 금액은 /로 나눠 적으세요)`;
+    if (n % AMOUNT_UNIT !== 0) return `금액 단추 값은 10원 단위로 적으세요: ${p}`;
+    nums.push(n);
   }
   return nums;
 }
@@ -179,8 +180,9 @@ export function useOfferingsPage() {
   return {
     threshold,
     setThreshold: (v: string) => {
-      setThreshold(formatAmountInput(v));
-      setThresholdMessage(null); // 다시 고치기 시작하면 앞의 저장 안내는 지웁니다.
+      setThreshold((prev) => formatAmountInput(v, prev));
+      const text = amountInputProblem(v);
+      setThresholdMessage(text ? { kind: 'error', text } : null); // 다시 고치기 시작하면 앞의 저장 안내는 지웁니다.
     },
     saveThreshold,
     cancelThreshold,

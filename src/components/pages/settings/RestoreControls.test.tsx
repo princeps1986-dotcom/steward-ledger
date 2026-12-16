@@ -29,3 +29,10 @@ it('전체 복원은 가장 최근 백업이 골라져 있고, 고른 날짜의 
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '전체 복원' })));
   expect(inspectBackupFile).toHaveBeenCalledWith(`auto:${names[1]}`);
 });
+
+it('자동 백업 폴더를 읽지 못하면 없다고 하지 않고 읽지 못했다고 알린다', async () => {
+  window.desktop = { listAutoBackups: async () => Promise.reject(new Error('EPERM')) } as unknown as DesktopApi;
+  render(<Page />, { wrapper: AppProviders });
+  fireEvent.click(screen.getByRole('button', { name: '백업 파일 복원' }));
+  expect(await screen.findByText(/폴더를 읽지 못했습니다/)).toBeTruthy();
+});

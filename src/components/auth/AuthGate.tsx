@@ -26,7 +26,7 @@ interface LockProps {
  * 모두 지우기 전에 이 PC에서 정말 열리는 종료 백업이 있는지 확인해 알려 줍니다.
  */
 function KeyLostHelp() {
-  const [found, setFound] = useState<string | null | undefined>(undefined); // undefined = 확인 중, null = 없음
+  const [found, setFound] = useState<string | null | undefined | false>(undefined); // undefined = 확인 중, null = 없음, false = 확인하지 못함
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -36,7 +36,7 @@ function KeyLostHelp() {
       return null;
     })().then(
       (v) => alive && setFound(v),
-      () => alive && setFound(null),
+      () => alive && setFound(false),
     );
     return () => {
       alive = false;
@@ -46,7 +46,9 @@ function KeyLostHelp() {
     <p className="mt-4 text-sm text-gray-700">
       {found === undefined
         ? '이 PC의 자동 백업을 열 수 있는지 확인하는 중…'
-        : found
+        : found === false
+          ? '자동 백업 폴더를 읽지 못해 쓸 수 있는 자동 백업이 있는지 확인하지 못했습니다. 새로 시작하기 전에 앱을 닫았다가 다시 실행해 보세요.'
+          : found
           ? `이 PC에서 열 수 있는 자동 백업이 있습니다(${autoBackupLabel(found)}). 새로 시작한 뒤 [설정 정보] → [백업 파일 복원] → [전체 복원]에서 이 날짜를 고르면 그때 내용으로 되살릴 수 있습니다. 교회 정보와 도장은 다시 입력하세요.`
           : '이 PC에서 열 수 있는 자동 백업이 없습니다. 수동 백업 파일(백업 암호로 만든 파일)이 있으면 새로 시작한 뒤 [설정 정보]에서 복원할 수 있습니다.'}
     </p>
@@ -89,7 +91,7 @@ function LockScreen({ email, hasPin, reloaded = false, unlockWithPin, unlockWith
     <div data-lock-screen className="pointer-events-auto fixed inset-0 z-[100] overflow-auto" role="dialog" aria-modal="true" aria-label="잠금">
       <AuthCard
         title="잠겨 있습니다"
-        lead={reloaded ? `${email ?? ''} 계정의 화면을 다시 불러와 잠갔습니다. 저장하지 않은 입력은 사라졌습니다.` : `${email ?? ''} 계정이 15분 동안 쓰이지 않아 화면을 잠갔습니다. 입력하던 내용은 그대로입니다.`}
+        lead={reloaded ? `${email ?? ''} 계정의 화면을 다시 불러와 잠갔습니다. 저장하지 않은 입력은 사라졌습니다.` : `${email ?? ''} 계정의 화면을 잠갔습니다. 입력하던 내용은 그대로입니다.`}
       >
         {closing ? (
           <div className="space-y-3" role="status">

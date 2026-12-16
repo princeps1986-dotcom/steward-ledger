@@ -24,7 +24,7 @@ const KO_UNIT = /[억만천]/;
  * 만·천·억 단위로 적은 금액을 계산합니다('10만원' → 100000, '1억 2천만' → 120000000, '3만5천' → 35000, '1.5만' → 15000).
  * 단위가 없으면 null, 단위가 있는데 이 모양이 아니면 NaN('약 10만'처럼 알아볼 수 없음).
  */
-export function koreanUnitAmount(raw: string): number | null {
+function koreanUnitAmount(raw: string): number | null {
   const t = stripMarks(halfWidth(raw));
   if (!KO_UNIT.test(t)) return null;
   if (!/^(?:\d+(?:\.\d+)?)?(?:[억만천](?:\d+(?:\.\d+)?)?)+$/.test(t)) return NaN;
@@ -42,14 +42,17 @@ export function koreanUnitAmount(raw: string): number | null {
   return Math.round(total + group);
 }
 
+/** 금액 칸에 숫자·쉼표 말고 다른 글자를 넣으려 하면 알릴 말(괜찮으면 null). 앞뒤 공백은 되지만 가운데 공백은 안 됩니다(엑셀의 두 칸 '50000 30000'이 한 금액으로 붙음). */
+export const amountInputProblem = (raw: string): string | null =>
+  /^[\d,]*$/.test(halfWidth(raw).trim()) ? null : '금액 칸에는 숫자만 넣을 수 있습니다. 지금 들어 있는 금액을 확인하세요.';
+
 /**
- * 입력 중인 문자열에서 숫자만 남기고 천 단위 쉼표로 다시 표기합니다. 소수점 뒤는 버립니다('15,000.00'을 붙여넣어도 100배가 되지 않게).
- * 만·천·억 단위는 계산하고('10만원'이 10원이 되지 않게), 알아볼 수 없는 단위 표기는 빈칸으로 돌려 잘못된 금액이 남지 않게 합니다.
+ * 금액 칸은 숫자만 받아 천 단위 쉼표로 표기합니다. 다른 글자가 섞인 입력은 통째로 받지 않고 앞의 값(prev)을 그대로 둡니다:
+ * 그 글자만 빼고 받으면 붙여넣은 '10만원'이 10원, '15000.00'이 1,500,000원이 되기 때문입니다.
  */
-export function formatAmountInput(raw: string): string {
-  const unit = koreanUnitAmount(raw);
-  if (unit !== null) return Number.isSafeInteger(unit) && unit > 0 ? KO_NUMBER.format(unit) : '';
-  const digits = halfWidth(raw).split('.')[0].replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '').slice(0, MAX_DIGITS);
+export function formatAmountInput(raw: string, prev = ''): string {
+  if (amountInputProblem(raw)) return prev;
+  const digits = halfWidth(raw).replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '').slice(0, MAX_DIGITS);
   if (digits === '') return '';
   return KO_NUMBER.format(Number(digits));
 }

@@ -22,6 +22,8 @@ import { createExclusive } from './exclusive';
 
 const STATUS_LABEL = { OK: '저장', WARN: '확인', ERROR: '오류', SAVED: '이미 저장' } as const;
 
+const READ_FAILED = '이미 저장된 헌금을 읽지 못해 미리보기를 만들지 못했습니다. 자료를 다시 불러오세요. 계속 같으면 앱을 닫았다가 다시 실행하세요.';
+
 export function useDonationImport(onDone: () => void) {
   const members = useMembers();
   const allTypes = useOfferingTypes();
@@ -77,12 +79,19 @@ export function useDonationImport(onDone: () => void) {
   useEffect(() => {
     const id = ++requestRef.current;
     if (!rows || needsDate) return;
-    void classify(rows, defaultDate).then((m) => {
-      if (id === requestRef.current) {
+    void classify(rows, defaultDate).then(
+      (m) => {
+        if (id !== requestRef.current) return;
         setMatched(m);
         setLargeConfirmed(false);
-      }
-    });
+        setError((e) => (e === READ_FAILED ? null : e));
+      },
+      () => {
+        if (id !== requestRef.current) return;
+        setMatched([]); // 앞 날짜로 만든 미리보기를 남기지 않습니다.
+        setError(READ_FAILED);
+      },
+    );
   }, [rows, defaultDate, classify, needsDate]);
 
   const load = useCallback(async (name: string, read: () => Record<string, string>[] | Promise<Record<string, string>[]>) => {

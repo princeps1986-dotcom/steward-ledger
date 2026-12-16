@@ -147,14 +147,16 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
   // [백업 파일 복원]을 누르면 먼저 복원 방식(전체/연도별)을 고릅니다. 전체 복원은 데스크톱 앱이 보관 중인 종료 전체 백업 가운데 하나를 씁니다(가장 최근 것이 이미 잘못된 내용일 수 있어 날짜로 고름).
   const [restoreChoiceOpen, setRestoreChoiceOpen] = useState(false);
   const [autoBackups, setAutoBackups] = useState<SavedFileInfo[] | undefined>(undefined); // 최근 것부터, undefined = 확인 중
+  const [autoFailed, setAutoFailed] = useState(false); // 폴더를 읽지 못함('없음'과 구별)
   const [autoPick, setAutoPick] = useState('');
   const auto = autoBackups?.find((b) => b.path === autoPick) ?? autoBackups?.[0];
   const openRestoreChoice = useCallback(() => {
     if (backupBlocked) return;
     setRestoreChoiceOpen(true);
     setAutoBackups(undefined);
+    setAutoFailed(false);
     setAutoPick('');
-    void (desktop()?.listAutoBackups() ?? Promise.resolve([])).then(setAutoBackups, () => setAutoBackups([]));
+    void (desktop()?.listAutoBackups() ?? Promise.resolve([])).then(setAutoBackups, () => setAutoFailed(true));
   }, [backupBlocked]);
   const startFullRestore = useCallback(async () => {
     const api = desktop();
@@ -241,6 +243,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
     closeRestoreChoice: () => setRestoreChoiceOpen(false),
     /** 전체 복원에 쓸 수 있는 종료 자동 백업(최근 것부터, undefined = 확인 중) */
     autoBackups: autoBackups?.map((b) => ({ path: b.path, label: autoBackupLabel(b.name) })),
+    autoFailed,
     autoPicked: auto?.path ?? '',
     setAutoPick,
     startFullRestore,

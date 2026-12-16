@@ -20,5 +20,13 @@ describe('useDailyTotals', () => {
     const { result } = renderHook(() => useDailyTotals('2025-03-02'), { wrapper: AppProviders });
     act(() => result.current.onCashChange('12345'));
     expect(result.current.diff).toBe(12345 - result.current.total);
+    // 숫자가 아닌 글자는 들어가지 않고, 안내는 칸을 비울 때까지 남습니다.
+    act(() => result.current.onCashChange('10'));
+    act(() => result.current.onCashChange('10만'));
+    expect(result.current).toMatchObject({ cashInput: '10', cashProblem: expect.stringContaining('숫자만') });
+    act(() => result.current.onCashChange('105'));
+    expect(result.current.cashProblem).toContain('숫자만');
+    act(() => result.current.onCashChange(''));
+    expect(result.current.cashProblem).toBeNull();
   });
 });

@@ -68,7 +68,9 @@ export function usePersonalReport(f: ReportFilters) {
     };
     void load()
       .then((list) => {
-        if (!stop) setFound({ key: queryKey, memberId: who.id, list: list.sort((a, b) => compareFixed(b.date, a.date) || compareFixed(b.createdAt, a.createdAt)) }); // 최신순([전체 입력 내역]과 같음)
+        if (stop) return;
+        setFound({ key: queryKey, memberId: who.id, list: list.sort((a, b) => compareFixed(b.date, a.date) || compareFixed(b.createdAt, a.createdAt)) }); // 최신순([전체 입력 내역]과 같음)
+        setFailedKey('');
       })
       .catch(() => {
         if (!stop) setFailedKey(`${queryKey}#${versionKey}`); // 읽기 실패: '불러오는 중'을 끝내고 알립니다(선택·데이터가 바뀌면 다시 시도).
@@ -77,7 +79,8 @@ export function usePersonalReport(f: ReportFilters) {
       stop = true;
     };
   }, [queryKey, versionKey, readMonth]);
-  const failed = !!selected && found?.key !== queryKey && failedKey === `${queryKey}#${versionKey}`;
+  // 앞서 읽은 내역이 있어도 다시 읽기에 실패했으면 실패입니다(고치기 전 금액으로 영수증이 나가지 않게).
+  const failed = !!selected && failedKey === `${queryKey}#${versionKey}`;
   const loading = !!selected && found?.key !== queryKey && !failed;
   // 새 결과를 기다리는 동안에도 같은 성도의 마지막 결과를 남깁니다(기준 전환 때 표가 비었다 채워지며 깜박이지 않게).
   // 성도가 바뀌거나 읽기가 실패하면 버립니다.

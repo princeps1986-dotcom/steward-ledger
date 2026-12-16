@@ -123,13 +123,17 @@ export class ListPager {
     const crit = this.crit;
     void this.read(ym)
       .then((list) => {
-        if (this.critKey !== critKeyOf(crit) || this.slices.get(ym)?.version !== version) return;
+        this.pending.delete(ym);
+        // 읽는 사이 달이나 조건이 바뀌었으면 버리고, 다시 그려 새로 읽게 합니다(알리지 않으면 줄이 빈 채로 남음).
+        if (this.critKey !== critKeyOf(crit) || this.slices.get(ym)?.version !== version) return this.onChange();
         this.demand.delete(ym);
         this.demand.set(ym, { version, rows: select(list, crit) });
         while (this.demand.size > 3) this.demand.delete(this.demand.keys().next().value as string);
         this.onChange();
       })
-      .catch(() => this.onFail()) // 읽기 실패를 알립니다. 다시 읽지는 않고 다음에 그릴 때 한 번 더 시도합니다(무한 반복 방지).
-      .finally(() => this.pending.delete(ym));
+      .catch(() => {
+        this.pending.delete(ym);
+        this.onFail(); // 읽기 실패를 알립니다. 다시 읽지는 않고 다음에 그릴 때 한 번 더 시도합니다(무한 반복 방지).
+      });
   }
 }

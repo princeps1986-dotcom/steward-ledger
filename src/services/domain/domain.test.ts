@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Donation, DonationDraft, Member } from '../../contexts/types';
 import { setCurrentUser } from '../auth/currentUser';
-import { formatAmountInput, formatNumber, formatWon, koreanUnitAmount, onlyDigits, parseAmount } from './amount';
+import { amountInputProblem, formatAmountInput, formatNumber, formatWon, onlyDigits, parseAmount } from './amount';
 import { compact } from './memberRules';
 import { bulkReceiptPaths } from './receipt';
 import { formatDateTime, lastSunday, monthsOfPeriod, todayString, withWeekday } from './dates';
@@ -32,13 +32,25 @@ const draft = (p: Partial<DonationDraft> = {}): DonationDraft => ({
 });
 
 describe('amount', () => {
-  it('formats digits with commas and strips other characters', () => {
+  it('입력 칸은 숫자만 받아 쉼표로 표기하고, 다른 글자는 들어가지 않는다', () => {
     expect(formatAmountInput('1234567')).toBe('1,234,567');
-    expect(formatAmountInput('00-12a3')).toBe('123');
+    expect(formatAmountInput('0012')).toBe('12');
+    expect(formatAmountInput(' 15,000 ')).toBe('15,000');
     expect(formatAmountInput('')).toBe('');
-    // 소수점 뒤는 버림(붙여넣은 '15,000.00'이 1,500,000이 되지 않게)
-    expect(formatAmountInput('15,000.00')).toBe('15,000');
-    expect(formatAmountInput('1234.5')).toBe('1,234');
+    for (const v of ['10만', '10ㅁ', '15,000.00', '1.5', '-500', '5000원', '12a3']) {
+      expect(formatAmountInput(v)).toBe('');
+      expect(formatAmountInput(v, '7,000')).toBe('7,000'); // 있던 금액은 그대로
+      expect(amountInputProblem(v)).toContain('숫자만');
+    }
+    expect(amountInputProblem('15,000')).toBeNull();
+    // 엑셀에서 두 칸을 함께 붙여넣어도 한 금액으로 붙지 않음
+    for (const v of ['50000 30000', '50000\t30000', '50000\r\n30000', '50000\u00a030000']) expect(formatAmountInput(v)).toBe('');
+    expect(formatAmountInput('50000\t\r\n')).toBe('50,000');
+    // 한 글자씩 치면 숫자만 들어간다
+    const type = (t: string) => [...t].reduce((v, c) => formatAmountInput(v + c, v), '');
+    expect(type('3만5000')).toBe('35,000');
+    expect(type('10만')).toBe('10');
+    expect(type('1234567')).toBe('1,234,567');
   });
   it('parses and validates', () => {
     expect(parseAmount('')).toEqual({ kind: 'empty' });
@@ -54,21 +66,19 @@ describe('amount', () => {
     expect(parseAmount('１０，０００')).toEqual({ kind: 'ok', value: 10000 });
     expect(onlyDigits('０１０-１２３４')).toBe('0101234');
   });
-  it('만·천·억 단위와 원·₩은 계산해 받고, 알아볼 수 없는 단위 표기는 비운다(10만원이 10원이 되지 않게)', () => {
-    expect(formatAmountInput('10만원')).toBe('100,000');
-    expect(formatAmountInput('1억 2천만')).toBe('120,000,000');
-    expect(formatAmountInput('3만5천')).toBe('35,000');
-    expect(formatAmountInput('1.5만')).toBe('15,000');
-    expect(formatAmountInput('천만 원')).toBe('10,000,000');
-    expect(formatAmountInput('10만500')).toBe('100,500');
-    expect(formatAmountInput('약 10만')).toBe('');
+  it('파일 불러오기: 만·천·억 단위와 원·₩은 계산해 받고, 알아볼 수 없는 단위 표기는 거절한다', () => {
+    expect(parseAmount('10만원')).toEqual({ kind: 'ok', value: 100000 });
+    expect(parseAmount('1억 2천만')).toEqual({ kind: 'ok', value: 120000000 });
+    expect(parseAmount('3만5천')).toEqual({ kind: 'ok', value: 35000 });
+    expect(parseAmount('1.5만')).toEqual({ kind: 'ok', value: 15000 });
+    expect(parseAmount('천만 원')).toEqual({ kind: 'ok', value: 10000000 });
+    expect(parseAmount('10만500')).toEqual({ kind: 'ok', value: 100500 });
     expect(parseAmount('100,000원')).toEqual({ kind: 'ok', value: 100000 });
     expect(parseAmount('₩ 50,000')).toEqual({ kind: 'ok', value: 50000 });
     expect(parseAmount('5만')).toEqual({ kind: 'ok', value: 50000 });
     expect(parseAmount('약 10만').kind).toBe('invalid');
     expect(parseAmount('2조').kind).toBe('invalid');
     expect(parseAmount('20000억').kind).toBe('invalid'); // 1조 넘음
-    expect(koreanUnitAmount('10000')).toBe(null);
     expect(parseAmount('1₩000').kind).toBe('invalid'); // 가운데 낀 원화 기호는 잘못 적은 값
   });
   it('보이지 않는 글자(폭 없는 공백 등)가 섞인 이름도 같은 이름으로 본다', () => {

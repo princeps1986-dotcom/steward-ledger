@@ -71,6 +71,12 @@ it('쓰다가 취소하면 임시 파일을 지우고 그 백업에는 더 쓸 �
   await expect(call('backup:write', id, 'x\n')).rejects.toThrow('취소');
 });
 
+it('백업 폴더가 없으면 빈 목록, 있는데 읽지 못하면 오류로 알린다', async () => {
+  expect(await call('backup:list-auto')).toEqual([]);
+  fs.writeFileSync(path.join(dir, 'backup'), ''); // 폴더 자리에 파일: 읽기 실패
+  await expect(call('backup:list-auto')).rejects.toThrow();
+});
+
 it('전체 복원용 목록은 최근 것부터 표식으로만 주고, 표식으로는 백업 폴더의 종료 백업만 열린다', async () => {
   const id = await call('backup:begin', { kind: 'close' });
   await call('backup:write', id, '{"t":"members","data":[]}\n');

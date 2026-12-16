@@ -43,4 +43,13 @@ describe('useDonationEditor 금액 단위', () => {
     await act(() => result.current.submit());
     expect(result.current.error).toContain('10원 단위');
   });
+
+  it('금액 칸에 숫자가 아닌 글자는 들어가지 않는다', () => {
+    const { result } = renderHook(() => useDonationEditor(), { wrapper: AppProviders });
+    act(() => result.current.open(old, 'EDIT'));
+    act(() => result.current.setField('amount')(''));
+    for (const c of '3만5000') act(() => result.current.setField('amount')(result.current.draft!.amount + c));
+    expect(result.current.draft!.amount).toBe('35,000');
+    expect(result.current.error).toContain('숫자만');
+  });
 });

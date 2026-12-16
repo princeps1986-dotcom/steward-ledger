@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { useSettings, useSettingsActions } from '../contexts/SettingsContext';
 import type { ChurchInfo } from '../contexts/types';
 import { EMPTY_CHURCH_INFO } from '../services/domain/receipt';
@@ -15,9 +15,11 @@ export function useChurchInfoForm() {
   const { update } = useSettingsActions();
   const [draft, setDraft] = useState<ChurchInfo>(saved ?? EMPTY_CHURCH_INFO);
   const [message, setMessage] = useState<Message>(null);
+  // 다른 설정이 저장돼도 saved는 내용이 같은 새 객체로 바뀌므로, 내용이 바뀌었을 때만 칸을 다시 채웁니다(입력하던 내용이 지워지지 않게).
+  const savedText = useMemo(() => JSON.stringify(saved ?? EMPTY_CHURCH_INFO), [saved]);
   useEffect(() => {
-    setDraft(saved ?? EMPTY_CHURCH_INFO);
-  }, [saved]);
+    setDraft(JSON.parse(savedText) as ChurchInfo);
+  }, [savedText]);
 
   const set = useCallback((k: keyof ChurchInfo, v: string | undefined) => setDraft((d) => ({ ...d, [k]: v })), []);
   const pickSeal = useCallback(

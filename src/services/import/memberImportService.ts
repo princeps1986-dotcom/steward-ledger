@@ -219,12 +219,19 @@ export function buildPreview(rows: ImportRow[], existing: Member[]): PreviewRow[
   }
 
   // 기존 성도와 중복
+  const rowByMember = new Map<string, PreviewRow>();
   for (const row of preview) {
     if (row.status === 'ERROR') continue;
     // 연락처가 없는 동명이인도 같은 사람 후보가 되므로, 연락처까지 같은 성도를 먼저 고릅니다(덮어쓰기가 엉뚱한 성도를 고치지 않게).
     const cands = existingByName.get(compact(row.name))?.filter((m) => isSamePerson(m, row)) ?? [];
     const dup = cands.find((m) => row.phoneLast4 && m.phoneLast4 === row.phoneLast4) ?? cands[0];
-    if (dup) {
+    const first = dup && rowByMember.get(dup.id);
+    if (first) {
+      // 둘 다 덮어쓰면 뒤 행이 앞 행을 지워 한 사람이 빠지므로 막습니다.
+      row.status = 'ERROR';
+      row.messages.push(`${first.line}행과 같은 기존 성도를 가리켜 구분할 수 없습니다. 동명이인이면 성도 화면에서 기존 성도의 연락처를 먼저 넣고 다시 가져오세요. 이 행이 기존 성도이면 ${first.line}행을 [제외]하세요.`);
+    } else if (dup) {
+      rowByMember.set(dup.id, row);
       row.duplicateOfId = dup.id;
       row.status = 'DUPLICATE';
       // 기존 성도에 연락처가 없으면 행에 연락처를 넣어도 구별되지 않습니다(isSamePerson).

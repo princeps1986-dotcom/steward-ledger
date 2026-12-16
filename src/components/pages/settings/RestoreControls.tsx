@@ -51,7 +51,9 @@ export function RestoreControls({ s }: { s: ReturnType<typeof useSettingsPage> }
             <p className="text-gray-600">
               {!s.isDesktop
                 ? '자동 백업은 PC(데스크톱 앱)에서만 쓸 수 있습니다.'
-                : s.autoBackups
+                : s.autoFailed
+                  ? '자동 백업 폴더를 읽지 못했습니다. 잠시 뒤 다시 열어 보세요.'
+                  : s.autoBackups
                   ? '앱을 닫을 때 저장된 전체 자동 백업 파일이 없습니다.'
                   : '자동 백업 파일을 찾는 중…'}
             </p>

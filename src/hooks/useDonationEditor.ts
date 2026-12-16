@@ -3,7 +3,7 @@ import { useDonationActions } from '../contexts/DonationContext';
 import { useMemberById, useMembers } from '../contexts/MemberContext';
 import { useOfferingTypes } from '../contexts/OfferingTypeContext';
 import type { Donation } from '../contexts/types';
-import { formatAmountInput, formatNumber, formatWon, parseAmount } from '../services/domain/amount';
+import { amountInputProblem, formatAmountInput, formatNumber, formatWon, parseAmount } from '../services/domain/amount';
 import { isDateInRange, isValidDateString, withWeekday } from '../services/domain/dates';
 import { validateReason } from '../services/domain/donationOps';
 import { currentHeadOf } from '../services/domain/memberRules';
@@ -50,8 +50,11 @@ export function useDonationEditor() {
 
   const setField = useCallback(
     <K extends keyof EditDraft>(k: K) =>
-      (v: EditDraft[K]) =>
-        setDraft((d) => (d ? { ...d, [k]: k === 'amount' ? formatAmountInput(String(v)) : v } : d)),
+      (v: EditDraft[K]) => {
+        const problem = k === 'amount' && amountInputProblem(String(v));
+        if (problem) setError(problem);
+        setDraft((d) => (d ? { ...d, [k]: k === 'amount' ? formatAmountInput(String(v), d.amount) : v } : d));
+      },
     [],
   );
 

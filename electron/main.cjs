@@ -110,6 +110,8 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
         nodeIntegration: false,
         sandbox: true,
         spellcheck: false,
+        // 최소화해도 화면을 계속 그립니다. 안 그리면 영수증 일괄 저장이 한 장을 그리기를 기다리다 멈춥니다(useBulkReceipt의 painted).
+        backgroundThrottling: false,
         // 설치한 앱에서는 개발자 도구(F12·Ctrl+Shift+I 등)를 열 수 없게 해 저장소 열람·조작을 막습니다. 개발 실행에서만 열림.
         devTools: !app.isPackaged,
       },

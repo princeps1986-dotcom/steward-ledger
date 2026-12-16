@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useDonationActions, useDonationMonths, useMonthsLoadFailed } from '../contexts/DonationContext';
 import { useOfferingTypeById } from '../contexts/OfferingTypeContext';
-import { formatAmountInput } from '../services/domain/amount';
+import { amountInputProblem, formatAmountInput } from '../services/domain/amount';
 
 /** 선택일 합계 대조: 총액·건수·종류별 소계 + 현금 계수 차액 (계수 금액은 화면 임시 값) */
 export function useDailyTotals(date: string) {
@@ -10,7 +10,7 @@ export function useDailyTotals(date: string) {
   const failed = useMonthsLoadFailed([ym]);
   const { ensureMonths } = useDonationActions();
   const typeById = useOfferingTypeById();
-  const [cash, setCash] = useState({ date, value: '' });
+  const [cash, setCash] = useState<{ date: string; value: string; problem?: string | null }>({ date, value: '' });
   // 날짜를 바꾸면 계수 금액을 지웁니다(숨기기만 하면 원래 날짜로 돌아왔을 때 다시 세지 않은 금액이 나타남).
   if (cash.date !== date) setCash({ date, value: '' });
   const cashInput = cash.value;
@@ -42,7 +42,8 @@ export function useDailyTotals(date: string) {
     failed,
     retry: () => void ensureMonths([ym]),
     cashInput,
-    onCashChange: (v: string) => setCash({ date, value: formatAmountInput(v) }),
+    cashProblem: cash.problem,
+    onCashChange: (v: string) => setCash((c) => ({ date, value: formatAmountInput(v, c.value), problem: amountInputProblem(v) ?? (v ? c.problem : null) })), // 안내는 칸을 비울 때까지 남깁니다.
     diff,
     matched: diff === 0,
   };

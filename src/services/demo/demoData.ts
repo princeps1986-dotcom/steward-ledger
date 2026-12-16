@@ -1,4 +1,4 @@
-import type { AuditLog, BackupPayload, Donation, Member } from '../../contexts/types';
+import type { AuditLog, Donation, Member, OfferingType } from '../../contexts/types';
 import { DEFAULT_OFFERING_TYPES } from '../domain/offeringDefaults';
 import { lastSunday, seoulNow } from '../domain/dates';
 import { addDays, GIVEN, pad2, parseYmd, rngOf, SURNAMES, ymd } from './demoPrimitives';
@@ -111,7 +111,7 @@ function buildMembers(rnd: () => number, count: number): Member[] {
 
 interface DemoPlan {
   members: Member[];
-  offeringTypes: BackupPayload['offeringTypes'];
+  offeringTypes: OfferingType[];
   /** 헌금이 있는 달('YYYY-MM', 오래된 순) */
   months: string[];
   /** 헌금 총 건수 */
@@ -229,16 +229,4 @@ export function buildDemoAudits(recent: readonly Donation[], seed = 20261116): R
     (out[d.date.slice(0, 4)] ??= []).push(log);
   }
   return out;
-}
-
-/** 전체를 한 번에 만든 백업 형태(작은 규모의 시험용). 큰 규모는 planDemo로 한 달씩 처리하세요. */
-export function buildDemoPayload(spec: DemoSpec = DEMO_SPEC_BROWSER, today: Date = seoulNow()): BackupPayload {
-  const plan = planDemo(spec, today);
-  const donationsByYear: Record<string, Donation[]> = {};
-  let last: Donation[] = [];
-  for (const { donations } of plan.generate()) {
-    if (last.length === 0) last = donations; // 첫 달 = 가장 최근 달
-    for (const d of donations) (donationsByYear[d.date.slice(0, 4)] ??= []).push(d);
-  }
-  return { members: plan.members, offeringTypes: plan.offeringTypes, donationsByYear, auditLogsByYear: buildDemoAudits(last) };
 }

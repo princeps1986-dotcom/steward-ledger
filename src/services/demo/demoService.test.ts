@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Donation, Member } from '../../contexts/types';
+import type { BackupPayload, Donation, Member } from '../../contexts/types';
 import { setCurrentUser } from '../auth/currentUser';
 import type { DesktopApi } from '../desktopBridge';
 import { db } from '../storage/db';
@@ -11,12 +11,24 @@ import { buildAutoBackup, runPeriodicBackup } from '../backup/autoBackupService'
 import { saveBackupFile } from '../backup/backupService';
 import { restorePayload } from '../backup/testPayload';
 import { createDemoData, removeDemoData } from './demoService';
-import { allocate, allocateCapped, buildDemoPayload, DEMO_PREFIX, DEMO_SPEC_BROWSER, type DemoSpec } from './demoData';
+import { allocate, allocateCapped, buildDemoAudits, DEMO_PREFIX, DEMO_SPEC_BROWSER, planDemo, type DemoSpec } from './demoData';
 import { hasDemoData, isDemoBusy } from './demoState';
 
 const NOW = new Date(2026, 10, 17); // 2026-11-17(화)
 /** 서비스 시험용 작은 규격(주 6개, 성도 30명) */
 const SMALL: DemoSpec = { members: 30, weeks: 6, total: 600, weekMean: 100, weekMin: 50, weekMax: 200, spikeCount: 40 };
+
+/** 시연 데이터 전체를 한 번에 만든 백업 형태(앱은 planDemo로 한 달씩 처리) */
+function buildDemoPayload(spec: DemoSpec, today: Date): BackupPayload {
+  const plan = planDemo(spec, today);
+  const donationsByYear: Record<string, Donation[]> = {};
+  let last: Donation[] = [];
+  for (const { donations } of plan.generate()) {
+    if (last.length === 0) last = donations; // 첫 달 = 가장 최근 달
+    for (const d of donations) (donationsByYear[d.date.slice(0, 4)] ??= []).push(d);
+  }
+  return { members: plan.members, offeringTypes: plan.offeringTypes, donationsByYear, auditLogsByYear: buildDemoAudits(last) };
+}
 
 describe.each([
   ['browser (18 months)', DEMO_SPEC_BROWSER, 63_000, 500, 1333, 3333, 78, 2],

@@ -176,6 +176,13 @@ async function runChecks() {
     look.shown && look.heights.every((h) => h > 1000 && h <= 1122) && look.breaks[0] !== 'page' && look.breaks.slice(1).every((b) => b === 'page') && look.pages.every((n) => n === 'receipt') && look.app === 'none' && appAfter !== 'none',
     JSON.stringify({ ...look, appAfter }),
   );
+  // 최소화해도 화면을 그려야 영수증 일괄 저장이 멈추지 않습니다(main.cjs의 backgroundThrottling: false). CDP로는 최소화할 수 없어 Windows 함수로 합니다.
+  if (process.platform === 'win32') {
+    const ps = `$w = Add-Type -PassThru -Name W -Namespace S -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c); [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr h);'; $h = (Get-Process -Id ${child.pid}).MainWindowHandle; [void]$w::ShowWindow($h, 6); Start-Sleep -Milliseconds 800; $w::IsIconic($h)`;
+    const minimized = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8' }).stdout.trim();
+    const drawn = await ev('new Promise((ok) => { setTimeout(() => ok(false), 4000); requestAnimationFrame(() => requestAnimationFrame(() => ok(true))); })');
+    check('최소화한 창도 화면을 계속 그림', minimized === 'True' && drawn === true, `최소화 ${minimized}, 그림 ${drawn}`);
+  }
   ws.close();
 }
 

@@ -59,6 +59,7 @@ export const DailyTotalsBar = memo(function DailyTotalsBar({ date, flashKey = 0 
         />
         <KoreanAmount value={t.cashInput} />
         <div className="mt-2 text-sm" aria-live="polite">
+          {t.cashProblem ? <p className="mb-1 text-xs text-red-700">{t.cashProblem}</p> : null}
           {t.diff === null ? (
             <span className="text-xs text-gray-500">센 금액과 입력 합계를 비교합니다.</span>
           ) : t.matched ? (

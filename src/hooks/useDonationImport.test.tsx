@@ -7,6 +7,7 @@ import { AppProviders } from '../contexts/AppProviders';
 import { useMemberActions } from '../contexts/MemberContext';
 import { EMPTY_MEMBER_DRAFT } from '../services/domain/memberRules';
 import { readImportFile } from '../services/import/memberImportService';
+import { db } from '../services/storage/db';
 import { readMonth } from '../services/storage/storageService';
 import { useDonationImport } from './useDonationImport';
 
@@ -51,6 +52,24 @@ describe('useDonationImport 저장 흐름', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ date: '2026-09-06', amount: 1000 });
     expect(result.current.imp.result).toContain('1건 저장');
+  });
+
+  it('날짜를 바꿨는데 저장된 헌금을 읽지 못하면 앞 날짜의 미리보기를 남기지 않고 알리며, 다시 읽히면 안내를 지웁니다', async () => {
+    const result = await setup('오세라', '7788');
+    await act(() => result.current.imp.onPaste('성도이름\t헌금종류\t금액\n오세라(7788)\t십일조\t5000'));
+    act(() => result.current.imp.setDefaultDate('2026-08-02'));
+    await waitFor(() => expect(result.current.imp.canSave).toBe(true));
+    const broken = vi.spyOn(db.donations, 'where').mockImplementation(() => {
+      throw new Error('읽기 실패');
+    });
+    act(() => result.current.imp.setDefaultDate('2026-08-09'));
+    await waitFor(() => expect(result.current.imp.error).toContain('읽지 못해'));
+    expect(result.current.imp.preview).toEqual([]);
+    expect(result.current.imp.canSave).toBe(false);
+    broken.mockRestore();
+    act(() => result.current.imp.setDefaultDate('2026-08-16'));
+    await waitFor(() => expect(result.current.imp.canSave).toBe(true));
+    expect(result.current.imp.error).toBeNull();
   });
 
   it('오류 줄을 제거하면 남은 줄(확인 포함)만 저장합니다', async () => {

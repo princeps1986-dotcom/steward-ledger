@@ -63,7 +63,9 @@ function useMonthSums(yms: readonly string[]): { sums: ReadonlyMap<string, Month
         cache.current.set(ym, { version: vs[i], sums });
         out.set(ym, sums);
       }
-      if (!stop) setResult({ key, sums: out });
+      if (stop) return;
+      setResult({ key, sums: out });
+      setFailedKey('');
     })().catch(() => {
       if (!stop) setFailedKey(`${key}#${versionKey}`); // 읽기 실패: '불러오는 중'을 끝내고 알립니다(기간·데이터가 바뀌면 다시 시도).
     });
@@ -71,8 +73,9 @@ function useMonthSums(yms: readonly string[]): { sums: ReadonlyMap<string, Month
       stop = true;
     };
   }, [key, versionKey, readMonth]);
-  const ready = !!key && result?.key === key;
-  const failed = !!key && !ready && failedKey === `${key}#${versionKey}`;
+  // 앞서 구한 합계가 있어도 다시 읽기에 실패했으면 실패입니다(고치기 전 금액을 맞는 것처럼 보여 주지 않게).
+  const failed = !!key && failedKey === `${key}#${versionKey}`;
+  const ready = !!key && result?.key === key && !failed;
   return { sums: ready ? result!.sums : null, loading: !!key && !ready && !failed, failed };
 }
 

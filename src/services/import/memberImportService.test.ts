@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyImport, buildPreview, LINE_KEY, normalizeRows, parsePastedTable } from './memberImportService';
+import { applyMemberSave, EMPTY_MEMBER_DRAFT } from '../domain/memberRules';
 
 describe('성도 명단 붙여넣기(이름만 읽음)', () => {
   it('이름 한 열을 읽고 미리보기까지 이어진다', () => {
@@ -55,5 +56,23 @@ describe('성도 명단 붙여넣기(이름만 읽음)', () => {
   it('이름 제목이 없으면 안내 오류', () => {
     expect(() => parsePastedTable('')).toThrow('제목 줄');
     expect(() => parsePastedTable('김철수\n이영희')).toThrow('이름·성명·성도명·성도');
+  });
+
+  it('같은 기존 성도를 가리키는 두 번째 행은 막아, 둘 다 덮어써도 한 사람이 빠지지 않는다', () => {
+    const saved = applyMemberSave([], { ...EMPTY_MEMBER_DRAFT, name: '김철수', position: '집사' });
+    if (!saved.ok) throw new Error('준비 실패');
+    const rows = normalizeRows([
+      { 이름: '김철수', 직분: '집사', 연락처뒷4자리: '1111' },
+      { 이름: '김철수', 직분: '장로', 연락처뒷4자리: '2222' },
+    ]);
+    const preview = buildPreview(rows, saved.members);
+    expect(preview.map((r) => r.status)).toEqual(['DUPLICATE', 'ERROR']);
+    expect(preview[1].messages[0]).toContain('2행과 같은 기존 성도');
+    const { members, stats } = applyImport(preview, new Set([2, 3]), saved.members);
+    expect(members.map((m) => m.phoneLast4)).toEqual(['1111']);
+    expect(stats).toMatchObject({ overwritten: 1, errors: 1 });
+    // 앞 행을 제외하면 뒤 행을 덮어쓸 수 있고, 기존 성도에 연락처를 넣으면 뒤 행은 새 성도가 됩니다.
+    expect(buildPreview(rows.slice(1), saved.members)[0].status).toBe('DUPLICATE');
+    expect(buildPreview(rows, [{ ...saved.members[0], phoneLast4: '1111' }]).map((r) => r.status)).toEqual(['DUPLICATE', 'OK']);
   });
 });

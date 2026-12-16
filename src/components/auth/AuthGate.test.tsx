@@ -260,6 +260,11 @@ describe('AuthGate', () => {
     prepare.mockResolvedValueOnce({ ok: false, keyLost: true, error: '풀 수 없음' });
     render(app);
     expect(await screen.findByText(/열 수 있는 자동 백업이 없습니다/)).toBeTruthy();
+    cleanup();
+    setDesktop({ email: 'a@b.c' }).listAutoBackups.mockRejectedValue(new Error('EPERM'));
+    prepare.mockResolvedValueOnce({ ok: false, keyLost: true, error: '풀 수 없음' });
+    render(app);
+    expect(await screen.findByText(/확인하지 못했습니다/)).toBeTruthy();
   });
 
   it('열쇠를 잃었으면 안내하고, 두 번 확인한 뒤에만 모두 지우고 새로 시작한다', async () => {

@@ -90,4 +90,18 @@ describe('ListPager', () => {
     await p.refresh(months, ver(), { query: '', range: null }, () => stop);
     expect(p.count).toBe(0);
   });
+
+  it('읽는 사이 달이 바뀌면 버린 결과 대신 새로 읽어 줄을 채운다', async () => {
+    const waiting: ((list: Donation[]) => void)[] = [];
+    const draw = () => p.rowAt(['2026-01'], 0);
+    const p: ListPager = new ListPager(() => new Promise((ok) => waiting.push(ok)), 10, () => void draw());
+    const known = () => ({ count: 1, total: 1 });
+    const row = (id: string) => ({ id, date: '2026-01-04', amount: 1, createdAt: 'c', donorDisplayName: 'x' }) as Donation;
+    for (const v of ['v1', 'v2']) await p.refresh(['2026-01'], () => v, { query: '', range: null }, () => false, known);
+    waiting[0]([row('옛 내용')]);
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    waiting[1]([row('새 내용')]);
+    await vi.waitFor(() => expect(draw()?.id).toBe('새 내용'));
+    expect(waiting).toHaveLength(2);
+  });
 });

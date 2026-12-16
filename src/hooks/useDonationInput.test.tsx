@@ -54,6 +54,18 @@ describe('useDonationInput 저장 흐름', () => {
     expect(result.current.amounts[typeId] ?? '').toBe(''); // 저장 뒤 입력 칸을 비움
   });
 
+  it('금액 칸에 숫자가 아닌 글자는 들어가지 않고, 있던 금액은 그대로 두며 알립니다', async () => {
+    const { result } = renderHook(() => useDonationInput(), { wrapper: AppProviders });
+    await waitFor(() => expect(result.current.primaryTypes.length).toBeGreaterThan(0));
+    const typeId = result.current.primaryTypes[0].id;
+    for (const c of '3만5000') act(() => result.current.onAmountChange(typeId, (result.current.amounts[typeId] ?? '') + c));
+    act(() => result.current.onExtraAmountChange('15000'));
+    act(() => result.current.onExtraAmountChange('15,000.'));
+    expect(result.current.amounts[typeId]).toBe('35,000');
+    expect(result.current.extraAmount).toBe('15,000');
+    expect(result.current.message?.text).toContain('숫자만');
+  });
+
   it('잠금 화면이 떠 있으면 Ctrl+Z로 마지막 저장을 되돌리지 않습니다', async () => {
     const { result } = renderHook(() => useDonationInput(), { wrapper: AppProviders });
     await waitFor(() => expect(result.current.primaryTypes.length).toBeGreaterThan(0));
