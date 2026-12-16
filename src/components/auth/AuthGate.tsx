@@ -4,6 +4,7 @@ import { useAuthGate } from '../../hooks/useAuthGate';
 import { SessionContext, type Session } from '../../hooks/useSession';
 import { useClosingNotice } from '../../services/auth/closing';
 import { can } from '../../services/auth/roles';
+import { autoBackupLabel } from '../../services/domain/dates';
 import { onlyDigits } from '../../services/domain/amount';
 import { desktop } from '../../services/desktopBridge';
 import { Notice } from '../shared/Notice';
@@ -18,6 +19,38 @@ interface LockProps {
   unlockWithPin(pin: string): Promise<string | null>;
   unlockWithPassword(password: string): Promise<string | null>;
   logout(): void;
+}
+
+/**
+ * 데이터 열쇠를 잃었을 때 되살릴 방법. 자동 백업은 다른 열쇠 파일로 잠겨 있어, 데이터 열쇠 파일만 깨졌으면 열립니다.
+ * 모두 지우기 전에 이 PC에서 정말 열리는 종료 백업이 있는지 확인해 알려 줍니다.
+ */
+function KeyLostHelp() {
+  const [found, setFound] = useState<string | null | undefined>(undefined); // undefined = 확인 중, null = 없음
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const api = desktop();
+      // verifyBackupFile의 ''만 통과: 열쇠가 맞고 끝까지 온전한 파일
+      for (const b of (await api?.listAutoBackups()) ?? []) if ((await api?.verifyBackupFile?.(b.path)) === '') return b.name;
+      return null;
+    })().then(
+      (v) => alive && setFound(v),
+      () => alive && setFound(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return (
+    <p className="mt-4 text-sm text-gray-700">
+      {found === undefined
+        ? '이 PC의 자동 백업을 열 수 있는지 확인하는 중…'
+        : found
+          ? `이 PC에서 열 수 있는 자동 백업이 있습니다(${autoBackupLabel(found)}). 새로 시작한 뒤 [설정 정보] → [백업 파일 복원] → [전체 복원]에서 이 날짜를 고르면 그때 내용으로 되살릴 수 있습니다. 교회 정보와 도장은 다시 입력하세요.`
+          : '이 PC에서 열 수 있는 자동 백업이 없습니다. 수동 백업 파일(백업 암호로 만든 파일)이 있으면 새로 시작한 뒤 [설정 정보]에서 복원할 수 있습니다.'}
+    </p>
+  );
 }
 
 /** 자동 잠금 화면: PIN(6자리)이나 비밀번호로 풉니다. 아래 앱은 지우지 않고 가려만 두어 입력 중이던 내용이 남습니다. */
@@ -161,8 +194,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (g.phase === 'keyLost') {
     return (
-      <AuthCard title="데이터를 열 수 없습니다" lead="이 PC나 Windows 계정이 바뀌어 저장된 데이터를 열 수 없습니다. 수동 백업 파일(백업 암호로 만든 파일)이 있으면 새로 시작한 뒤 [설정 정보]에서 복원할 수 있습니다.">
+      <AuthCard title="데이터를 열 수 없습니다" lead="Windows 계정이 바뀌었거나 열쇠 파일이 깨져 저장된 데이터를 열 수 없습니다.">
         <Notice message={{ kind: 'error', text: g.error ?? '데이터 열쇠를 풀 수 없습니다.' }} />
+        <KeyLostHelp />
         <div className="mt-5">
           {!can(g.role, 'data:reset') ? (
             <p className="text-sm font-semibold text-gray-700">모든 데이터를 지우는 일은 관리자만 할 수 있습니다. 관리자에게 문의하세요.</p>

@@ -70,3 +70,14 @@ it('쓰다가 취소하면 임시 파일을 지우고 그 백업에는 더 쓸 �
   expect(files()).toEqual([]);
   await expect(call('backup:write', id, 'x\n')).rejects.toThrow('취소');
 });
+
+it('전체 복원용 목록은 최근 것부터 표식으로만 주고, 표식으로는 백업 폴더의 종료 백업만 열린다', async () => {
+  const id = await call('backup:begin', { kind: 'close' });
+  await call('backup:write', id, '{"t":"members","data":[]}\n');
+  await call('backup:end', id);
+  fs.copyFileSync(path.join(dir, 'backup', files()[0]), path.join(dir, 'backup', 'backup_20261214_120000.slbk'));
+  expect(await call('backup:list-auto')).toEqual(['backup_20261215_120000.slbk', 'backup_20261214_120000.slbk'].map((name) => ({ path: `auto:${name}`, name })));
+  expect(await call('backup:verify-file', 'auto:backup_20261214_120000.slbk')).toBe('');
+  expect(await call('backup:verify-file', 'auto:../backup-key.bin')).toBeNull();
+  expect(await call('backup:verify-file', 'auto:C:/x/backup_20261214_120000.slbk')).toBeNull();
+});

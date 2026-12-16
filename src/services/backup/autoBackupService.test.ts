@@ -5,7 +5,7 @@ import type { Donation } from '../../contexts/types';
 import { setCurrentUser } from '../auth/currentUser';
 import type { DesktopApi } from '../desktopBridge';
 import { db } from '../storage/db';
-import { dirtyYearsSinceFullBackup, isDirtySinceBackup, KEYS, monthWrite, rowWrite, transact } from '../storage/storageService';
+import { dirtyYearsSinceFullBackup, isDirtySinceBackup, KEYS, manualDirtyYears, monthWrite, rowWrite, transact } from '../storage/storageService';
 import { backupLines, desktopSink, saveBackupFile, streamBackup, type BackupSink } from './backupService';
 import { buildAutoBackup, runPeriodicBackup } from './autoBackupService';
 import { withBackupBusy } from './backupBusy';
@@ -335,5 +335,32 @@ describe('buildAutoBackup (종료 때 백업)', () => {
     const specs = fakeDesktop(f.sink);
     expect(await buildAutoBackup()).toBeNull();
     expect(specs).toEqual([]);
+  });
+
+  it('헌금 없이 성도만 바뀌면 10분 백업은 건너뛰고 종료 백업이 담는다', async () => {
+    await db.donations.clear();
+    const f = fakeSink();
+    fakeDesktop(f.sink);
+    const members = (names: string[]) => transact(async () => ({ writes: [{ key: KEYS.members, value: names.map((name) => ({ id: name, name })) }], result: 0 }));
+    await members(['김']);
+    expect(await buildAutoBackup()).not.toBeNull();
+    await members(['김', '이']);
+    expect(await runPeriodicBackup({ ...DEFAULT_SETTINGS, autoBackupEnabled: true })).toBeNull();
+    expect(await buildAutoBackup()).not.toBeNull();
+    expect(f.final().join('')).toContain('"이"');
+  });
+
+  it('직접 백업하면 그 연도를 바뀐 연도에서 빼고, 실패하거나 취소하면 그대로 둔다', async () => {
+    expect(await manualDirtyYears()).toEqual(['2026']);
+    fakeDesktop(fakeSink({ cancel: true }).sink);
+    await expect(saveBackupFile('backup', ['2026'], undefined, '1234567890')).rejects.toThrow('취소');
+    fakeDesktop(fakeSink({ failAtLine: 1 }).sink);
+    await expect(saveBackupFile('backup', ['2026'], undefined, '1234567890')).rejects.toThrow();
+    expect(await manualDirtyYears()).toEqual(['2026']);
+    fakeDesktop(fakeSink().sink);
+    await saveBackupFile('backup', ['2026'], undefined, '1234567890');
+    expect(await manualDirtyYears()).toEqual([]);
+    await transact(async () => ({ writes: [rowWrite('2026-01', { puts: [d('z', '2026-01-05')], deletes: [] })], result: 0 }));
+    expect(await manualDirtyYears()).toEqual(['2026']);
   });
 });

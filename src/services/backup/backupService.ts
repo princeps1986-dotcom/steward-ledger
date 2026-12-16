@@ -20,6 +20,7 @@ import {
   monthOfDate,
   monthWrite,
   readMonth,
+  setManualDirty,
   structuralCommitCount,
   transact,
   type Write,
@@ -175,7 +176,22 @@ async function saveBackupFileTo(prefix: string, years?: readonly string[], onPro
   const want = years ? new Set(years) : null;
   const months = onProgress ? (await listDonationMonths()).filter((m) => !want || want.has(m.slice(0, 4))) : [];
   const onMonthRead = onProgress ? async (ym: string) => onProgress(months.indexOf(ym) + 1, months.length) : undefined;
-  const saved = await streamBackup(desktopSink(api, { kind: 'manual', name: slbkName(backupFileName(prefix, years)), password }), { years, onMonthRead });
+  // 저장 위치를 고른 뒤, 읽기 전에 '직접 백업 뒤 바뀐 연도'에서 뺍니다(백업하는 동안 생긴 변경은 다시 올라감). 실패하면 되돌립니다.
+  const sink = desktopSink(api, { kind: 'manual', name: slbkName(backupFileName(prefix, years)), password });
+  const cleared = years ?? (await listDonationYears());
+  let begun = false;
+  const begin = async () => {
+    const id = await sink.begin();
+    if (id !== null) {
+      await setManualDirty(cleared, false);
+      begun = true;
+    }
+    return id;
+  };
+  const saved = await streamBackup({ ...sink, begin }, { years, onMonthRead }).catch(async (e) => {
+    if (begun) await setManualDirty(cleared, true);
+    throw e;
+  });
   if (!saved) throw new Error('저장을 취소했습니다.');
   return saved;
 }

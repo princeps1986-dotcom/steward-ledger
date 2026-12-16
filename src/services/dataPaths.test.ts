@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
-const { resolveUserDataDir, backupsToPrune, oldPcKeyFiles } = createRequire(import.meta.url)('../../electron/dataPaths.cjs') as {
+const { resolveUserDataDir, staleTemps, backupsToPrune, fullBackups, oldPcKeyFiles } = createRequire(import.meta.url)('../../electron/dataPaths.cjs') as {
   resolveUserDataDir(appData: string): string;
-  backupsToPrune(names: string[], withTemps?: boolean): string[];
+  staleTemps(names: string[]): string[];
+  backupsToPrune(names: string[], made: string): string[];
+  fullBackups(names: string[]): string[];
   oldPcKeyFiles(names: string[]): string[];
 };
 const { parseRestoreLog } = createRequire(import.meta.url)('../../electron/restoreLog.cjs') as {
@@ -19,16 +21,28 @@ describe('자동 백업 보관 개수 정리', () => {
     const periodic = Array.from({ length: 5 }, (_, i) => `autosave_2026010${i + 1}_000000.slbk`);
     const keep = ['backup_20200101_000000.json', 'backup_20200102_000000.json.gz', 'backup_2025_20260101_000000.slbk', 'emergency_before_reset_20260101_000000.slbk'];
     const names = [...keep, ...close, ...periodic, 'autosave_20260101_000000.slbk.tmp'];
-    expect(backupsToPrune(names, true).sort()).toEqual(['autosave_20260101_000000.slbk', 'autosave_20260101_000000.slbk.tmp', 'autosave_20260102_000000.slbk', close[0], close[1]].sort());
-    // 실행 중 정리(백업이 끝날 때)는 다른 백업이 쓰고 있을 수 있는 임시 파일을 건드리지 않는다
-    expect(backupsToPrune(names)).not.toContain('autosave_20260101_000000.slbk.tmp');
+    // 같은 종류만 정리하고, 임시 파일은 다른 백업이 쓰고 있을 수 있어 앱 시작 때만 지운다
+    expect(backupsToPrune(names, close[11]).sort()).toEqual([close[0], close[1]]);
+    expect(backupsToPrune(names, periodic[4]).sort()).toEqual([periodic[0], periodic[1]]);
+    expect(staleTemps(names)).toEqual(['autosave_20260101_000000.slbk.tmp']);
+    expect(fullBackups(names)).toEqual([...close].reverse());
+  });
+
+  it('PC 시계가 과거로 돌아가도 방금 만든 백업은 지우지 않는다', () => {
+    const close = ['06', '07', '08', '09', '10', '11'].map((m) => `backup_2026${m}28_000000.slbk`);
+    const recent = Array.from({ length: 10 }, (_, i) => `backup_202612${String(i + 1).padStart(2, '0')}_000000.slbk`);
+    const periodic = ['1', '2', '3'].map((n) => `autosave_2026120${n}_000000.slbk`);
+    const [made, madePeriodic] = ['backup_20200101_000000.slbk', 'autosave_20200101_000000.slbk'];
+    const names = [...close, ...recent, ...periodic, made, madePeriodic];
+    expect(backupsToPrune(names, made)).not.toContain(made);
+    expect(backupsToPrune(names, madePeriodic)).toEqual([]);
   });
 
   it('최근 10개가 모두 이번 달이어도 최근 6개월의 달마다 마지막 종료 백업은 남긴다', () => {
     const months = ['202604', '202605', '202606', '202607', '202608', '202609', '202610'];
     const old = months.flatMap((m) => [`backup_${m}01_000000.slbk`, `backup_${m}20_000000.slbk`]);
     const recent = Array.from({ length: 10 }, (_, i) => `backup_202611${String(i + 1).padStart(2, '0')}_000000.slbk`);
-    const out = backupsToPrune([...old, ...recent]);
+    const out = backupsToPrune([...old, ...recent], recent[9]);
     // 11월(최근 10개에 포함)과 6~10월의 20일 백업이 남고, 4·5월과 달마다 1일 백업은 지운다
     const kept = [...old, ...recent].filter((n) => !out.includes(n));
     expect(kept.sort()).toEqual([...['202606', '202607', '202608', '202609', '202610'].map((m) => `backup_${m}20_000000.slbk`), ...recent].sort());

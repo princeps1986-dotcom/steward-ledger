@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { demoClearButton, useDemoActive, useDemoCreating } from '../services/demo/demoState';
 import { useDonationYears } from '../contexts/DonationContext';
 import { useSettings, useSettingsActions, useSettingsSelector } from '../contexts/SettingsContext';
-import { interruptedRestore } from '../services/backup/streamRestore';
+import { interruptedRestore, unfinishedNotice } from '../services/backup/streamRestore';
 import { buildAutoBackup, PERIODIC_BACKUP_INTERVAL_MS, runPeriodicBackup } from '../services/backup/autoBackupService';
 import { saveBackupFile } from '../services/backup/backupService';
 import { isRestoring } from '../services/backup/backupBusy';
 import { formatDateTime } from '../services/domain/dates';
+import { manualDirtyYears } from '../services/storage/storageService';
 import { allowed } from '../services/auth/access';
 import { setClosingNotice, useClosingNotice } from '../services/auth/closing';
 import type { Action } from '../services/auth/roles';
@@ -142,7 +143,7 @@ export function useAutoBackupBridge(): { failure: string | null; closing: boolea
   useEffect(() => {
     if (!loaded) return;
     void interruptedRestore()
-      .then((m) => m && setFailure(m.kind === 'demo' ? `시연 데이터 생성이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). 설정에서 ${demoClearButton()}로 정리하세요.` : `지난 복원(${m.years.join(', ')}년)이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). 데이터가 일부만 복원되었을 수 있습니다. 설정에서 같은 백업 파일로 다시 복원하세요.`))
+      .then((m) => m && setFailure(m.kind === 'demo' ? `시연 데이터 생성이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). 설정에서 ${demoClearButton()}로 정리하세요.` : `지난 복원이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). ${unfinishedNotice(m)}`))
       .catch(() => setFailure('지난 복원이 끝까지 되었는지 확인하지 못했습니다. 필요하면 설정에서 같은 백업 파일로 다시 복원하세요.'));
   }, [loaded]);
 
@@ -161,6 +162,17 @@ export function manualBackupReminder(year: string, lastAt: string | undefined, n
   return days >= MANUAL_BACKUP_DAYS ? `${year}년 백업 파일을 마지막으로 직접 저장한 지 ${days}일 지났습니다. 설정에서 백업 파일을 새로 저장해 USB 등에 보관하세요.` : null;
 }
 
+/**
+ * 지난 연도 가운데 직접 저장한 파일이 지금 내용을 다 담지 않은 해가 있으면 권고 문구, 아니면 null.
+ * 해가 바뀌면 최근 연도만 봐서는 지난해 12월에 백업한 뒤 입력한 내용을 놓칩니다. changed(직접 백업 뒤 바뀐 연도)는 나중에 생긴 기록이라,
+ * 그 전에 저장한 파일은 그 해가 끝나기 전에 저장했는지로도 판단합니다.
+ */
+export function pastYearsReminder(years: readonly string[], manualBackupAt: Readonly<Record<string, string>>, changed: readonly string[]): string | null {
+  const latest = [...years].sort().pop();
+  const stale = years.filter((y) => y !== latest && (!manualBackupAt[y] || changed.includes(y) || new Date(manualBackupAt[y]).getFullYear() <= Number(y))).sort();
+  return stale.length ? `지난 연도(${stale.join(', ')}년)의 백업 파일이 없거나, 저장한 뒤에 내용이 바뀌었을 수 있습니다. 설정에서 그 연도의 백업 파일을 저장해 USB 등에 보관하세요.` : null;
+}
+
 /** 백업 권고 배너 */
 export function useBackupReminder(autoBackupFailure: string | null, goSettings: () => void) {
   const settings = useSettings();
@@ -173,6 +185,11 @@ export function useBackupReminder(autoBackupFailure: string | null, goSettings: 
   const demoActive = useDemoActive();
   const demoCreating = useDemoCreating() !== null;
   const demoBlocked = demoActive || demoCreating;
+  // 직접 백업한 뒤 바뀐 연도(시작할 때와 연도 목록·백업 기록이 바뀔 때 다시 읽음). 읽지 못하면 다음에 다시 봅니다.
+  const [changedYears, setChangedYears] = useState<string[]>([]);
+  useEffect(() => {
+    if (desktop() && loaded) void manualDirtyYears().then(setChangedYears, () => undefined);
+  }, [loaded, years, settings.manualBackupAt]);
 
   let text: string | null = null;
   let tone: 'warn' | 'error' = 'warn';
@@ -182,9 +199,9 @@ export function useBackupReminder(autoBackupFailure: string | null, goSettings: 
   } else if (demoBlocked) {
     text = null;
   } else if (desktop() && allowed('backup:create') && loaded && years.length > 0) {
-    // 직접 백업은 한 해씩 저장하므로, 지금 입력하는 가장 최근 연도의 백업 시각으로 판단합니다(헌금이 없으면 백업할 연도가 없어 권하지 않음).
+    // 직접 백업은 한 해씩 저장하므로, 가장 최근 연도는 백업 시각으로, 지난 연도는 저장한 뒤 바뀌었는지로 판단합니다(헌금이 없으면 백업할 연도가 없어 권하지 않음).
     const latestYear = [...years].sort().pop()!;
-    text = manualBackupReminder(latestYear, settings.manualBackupAt[latestYear], Date.now());
+    text = [manualBackupReminder(latestYear, settings.manualBackupAt[latestYear], Date.now()), pastYearsReminder(years, settings.manualBackupAt, changedYears)].filter(Boolean).join(' ') || null;
   }
 
   const backupNow = useCallback(async () => {

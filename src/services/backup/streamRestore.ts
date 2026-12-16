@@ -236,6 +236,10 @@ export interface RestoreMarker {
   kind?: 'demo';
 }
 
+/** 복원이 끝나지 않은 동안 자동 백업이 멈춰 있음을 알리는 문구(시작할 때의 안내와 복원 결과 안내가 함께 씀) */
+export const unfinishedNotice = (m: RestoreMarker): string =>
+  `${m.years.length ? `${m.years.join(', ')}년은 일부만 복원되었을 수 있습니다. ` : ''}다시 복원을 마칠 때까지 자동 백업을 하지 않습니다. [전체 복원]을 하거나 해당 연도를 모두 [연도별 복원]하세요.`;
+
 /** 이전 복원이 끝나지 않고 중단됐다면 그 정보, 아니면 null */
 export const interruptedRestore = (): Promise<RestoreMarker | null> => getItem<RestoreMarker>(KEYS.restoreMarker);
 
@@ -281,8 +285,11 @@ async function restoreFromFileNow(file: ReadableBackup, scan: BackupScan, years:
   let done = 0;
   setRestoreProgress({ done, total });
   // 시작: 표시를 남기고, 선택한 연도의 기존 헌금·이력을 지우며, 백업에만 있는 성도·종류를 추가합니다(한 트랜잭션).
+  // 앞서 끊긴 복원이 있으면 그때 남은 연도를 이어 둡니다: 한 해만 복원하고 표시를 지우면 나머지 해가 반쪽인 채 자동 백업됩니다. 전체 복원은 모두 새로 쓰므로 잇지 않습니다.
+  const prev = full ? null : await interruptedRestore();
+  const left = (prev?.years ?? []).filter((y) => !want.has(y));
   await transact(async (read) => {
-    const writes: Write[] = [{ key: KEYS.restoreMarker, value: { startedAt: new Date().toISOString(), years: [...years] } satisfies RestoreMarker }];
+    const writes: Write[] = [{ key: KEYS.restoreMarker, value: { startedAt: new Date().toISOString(), years: [...left, ...years].sort() } satisfies RestoreMarker }];
     if (full) {
       writes.push(...(await wipeDonationsWrites()));
       for (const k of await listAuditKeys()) writes.push({ key: k, value: null });
@@ -334,11 +341,11 @@ async function restoreFromFileNow(file: ReadableBackup, scan: BackupScan, years:
     }
   }
   if (!ended) throw changedSince('끝 표시가 없음');
-  // 끝: 다른 연도에 남은 같은 내역을 지우고 '복원 중' 표시를 내립니다(한 트랜잭션). 중간에 꺼지면 표시가 남아 다시 복원하게 됩니다.
+  // 끝: 다른 연도에 남은 같은 내역을 지우고 '복원 중' 표시를 내립니다(한 트랜잭션, 앞서 끊긴 복원의 다른 연도가 남았으면 그 연도만 남김). 중간에 꺼지면 표시가 남아 다시 복원하게 됩니다.
   // 잠근 연도의 내역은 지우지 않습니다(조작한 백업에 그 해의 id를 넣어 확인 창에 보이지 않게 지우는 것을 막음).
   const locked = (await getItem<Partial<AppSettings>>(KEYS.settings))?.lockedYears ?? [];
   const keep = new Set([...want, ...locked]);
-  await transact(async () => ({ writes: [...(await strayRowWrites(ids, keep)), { key: KEYS.restoreMarker, value: null }], result: undefined }), { ignoreYearLocks: true });
+  await transact(async () => ({ writes: [...(await strayRowWrites(ids, keep)), { key: KEYS.restoreMarker, value: prev && left.length ? ({ ...prev, years: left } satisfies RestoreMarker) : null }], result: undefined }), { ignoreYearLocks: true });
   if (full) return { addedMembers: scan.members.length, addedTypes: scan.offeringTypes.length, updatedMembers: 0, updatedTypes: 0 };
   return { addedMembers: plan.addMembers.length, addedTypes: plan.addTypes.length, updatedMembers: updated.members, updatedTypes: updated.types };
 }

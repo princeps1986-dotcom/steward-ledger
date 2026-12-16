@@ -78,3 +78,6 @@ export function monthsBetween(fromYm: string, toYm: string): string[] {
     if (++m > 12) [y, m] = [y + 1, 1];
   }
 }
+
+/** 종료 백업 파일 이름을 날짜로: 'backup_20261121_153045.slbk' → '2026-11-21 15:30:45' */
+export const autoBackupLabel = (name: string): string => name.replace(/^backup_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.slbk$/, '$1-$2-$3 $4:$5:$6');

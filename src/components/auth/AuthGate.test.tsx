@@ -24,6 +24,8 @@ function setDesktop(o: { email?: string | null; login?: () => Promise<Login>; lo
     authVerifyEmail: vi.fn(async (): Promise<{ ok: true } | { error: string }> => ({ ok: true })),
     onBackupRequest: vi.fn((_handler: () => Promise<unknown>) => () => undefined),
     onSystemLock: vi.fn(() => () => undefined),
+    listAutoBackups: vi.fn(async (): Promise<{ path: string; name: string }[]> => []),
+    verifyBackupFile: vi.fn(async (path: string) => (path === 'auto:b' ? '' : '다른 PC')),
   };
   window.desktop = api as unknown as DesktopApi;
   return api;
@@ -245,6 +247,19 @@ describe('AuthGate', () => {
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(await screen.findByText('앱 내용')).toBeTruthy();
     expect(prepare).toHaveBeenCalledTimes(2);
+  });
+
+  it('열쇠를 잃었을 때 이 PC에서 열리는 자동 백업이 있으면 그 날짜를, 없으면 수동 백업을 안내한다', async () => {
+    const api = setDesktop({ email: 'a@b.c' });
+    api.listAutoBackups.mockResolvedValue([{ path: 'auto:a', name: 'backup_20261202_120000.slbk' }, { path: 'auto:b', name: 'backup_20261201_120000.slbk' }]);
+    prepare.mockResolvedValueOnce({ ok: false, keyLost: true, error: '풀 수 없음' });
+    const { unmount } = render(app);
+    expect(await screen.findByText(/열 수 있는 자동 백업이 있습니다\(2026-12-01 12:00:00\)/)).toBeTruthy();
+    unmount();
+    setDesktop({ email: 'a@b.c' });
+    prepare.mockResolvedValueOnce({ ok: false, keyLost: true, error: '풀 수 없음' });
+    render(app);
+    expect(await screen.findByText(/열 수 있는 자동 백업이 없습니다/)).toBeTruthy();
   });
 
   it('열쇠를 잃었으면 안내하고, 두 번 확인한 뒤에만 모두 지우고 새로 시작한다', async () => {

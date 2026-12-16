@@ -254,8 +254,10 @@ export function transact<R>(
           // 마지막 전체 백업 이후 바뀐 연도(주기 백업이 그 연도만 담음). 새 연도가 생길 때만 씁니다.
           const touched = new Set(writes.flatMap((w) => DONATION_KEY_RE.exec(w.key)?.[1].slice(0, 4) ?? AUDIT_KEY_RE.exec(w.key)?.[1] ?? []));
           if (touched.size) {
-            const cur = (await getItem<string[]>(KEYS.dirtyYears)) ?? [];
-            if ([...touched].some((y) => !cur.includes(y))) all.push({ key: KEYS.dirtyYears, value: [...new Set([...cur, ...touched])].sort() });
+            for (const key of [KEYS.dirtyYears, KEYS.manualDirtyYears]) {
+              const cur = (await getItem<string[]>(key)) ?? [];
+              if ([...touched].some((y) => !cur.includes(y))) all.push({ key, value: [...new Set([...cur, ...touched])].sort() });
+            }
           }
         }
         if (all.length > 0) await applyWrites(all);
@@ -429,6 +431,19 @@ export async function clearDirty(full = true, keepYears: readonly string[] = [])
         const cur = ((await db.kv.get(KEYS.dirtyYears)) as string[] | undefined) ?? [];
         await db.kv.put([...new Set([...cur, ...keepYears])].sort(), KEYS.dirtyYears);
       }
+    }),
+  );
+}
+
+/** 직접 백업한 뒤 바뀐 연도 */
+export const manualDirtyYears = async (): Promise<string[]> => (await getItem<string[]>(KEYS.manualDirtyYears)) ?? [];
+
+/** 직접 백업할 연도를 '바뀐 연도'에서 빼거나(dirty=false, 읽기 전에), 백업이 실패하면 되돌립니다. */
+export async function setManualDirty(years: readonly string[], dirty: boolean): Promise<void> {
+  await serialize(() =>
+    db.transaction('rw', db.kv, async () => {
+      const rest = (((await db.kv.get(KEYS.manualDirtyYears)) as string[] | undefined) ?? []).filter((y) => !years.includes(y));
+      await db.kv.put(dirty ? [...rest, ...years].sort() : rest, KEYS.manualDirtyYears);
     }),
   );
 }

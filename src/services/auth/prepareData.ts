@@ -10,7 +10,7 @@ import { dataKeyOpensStorage, encryptAllPlaintext, encryptionPending, storageHas
 /** keyLost: 열쇠를 풀 수 없는데 저장소에 데이터가 있어 자동으로 새로 시작할 수 없음(사용자가 새로 시작을 고르거나 수동 백업 복원) */
 export type PrepareOutcome = { ok: true } | { ok: false; keyLost: boolean; error: string };
 
-export const KEY_MISMATCH = '데이터 열쇠가 저장된 데이터와 맞지 않습니다(열쇠 파일이 지워졌거나 바뀌었습니다). 수동 백업 파일이 있으면 새로 시작한 뒤 복원하세요.';
+export const KEY_MISMATCH = '데이터 열쇠가 저장된 데이터와 맞지 않습니다(열쇠 파일이 지워졌거나 바뀌었습니다).';
 
 /** 이 열쇠로 저장된 데이터가 풀리는지 확인하고, 맞으면 열쇠를 넣어 둔 채 true */
 async function tryDataKey(b64: string): Promise<boolean> {

@@ -10,7 +10,7 @@ import { db } from '../services/storage/db';
 import { KEYS } from '../services/storage/keys';
 import { monthWrite, transact } from '../services/storage/storageService';
 import { useUnsavedChanges } from './unsavedChanges';
-import { manualBackupReminder, useAutoBackupBridge } from './useAppShell';
+import { manualBackupReminder, pastYearsReminder, useAutoBackupBridge } from './useAppShell';
 
 type Status = { ok: boolean; at: string; error?: string } | null;
 
@@ -130,5 +130,13 @@ describe('직접 백업 권고', () => {
     expect(manualBackupReminder('2026', undefined, now)).toContain('2026년 헌금을 백업 파일로 직접 저장한 적이 없습니다');
     expect(manualBackupReminder('2026', '2026-10-01T00:00:00.000Z', now)).toContain('59일');
     expect(manualBackupReminder('2026', '2026-11-20T00:00:00.000Z', now)).toBeNull();
+  });
+
+  it('지난 연도는 저장한 적이 없거나, 그 해 안에 저장했거나, 저장한 뒤 바뀌었으면 권하고 최근 연도는 보지 않는다', () => {
+    const years = ['2023', '2024', '2025', '2026', '2027'];
+    const at = { '2024': '2025-02-01T00:00:00.000Z', '2025': '2026-02-01T00:00:00.000Z', '2026': '2026-12-10T00:00:00.000Z' };
+    expect(pastYearsReminder(years, at, ['2025', '2027'])).toContain('(2023, 2025, 2026년)');
+    expect(pastYearsReminder(['2024', '2027'], at, [])).toBeNull();
+    expect(pastYearsReminder(['2027'], {}, ['2027'])).toBeNull();
   });
 });

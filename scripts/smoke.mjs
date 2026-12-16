@@ -111,7 +111,7 @@ async function runChecks() {
   check('계정 관리 IPC: 로그인 없이는 모두 거절', userCalls.every((r) => r?.error === '로그인이 필요합니다.'), JSON.stringify(userCalls));
   const stale = await ev('window.desktop.backupWrite(999, "x").then(() => "통과됨", (e) => "거부")');
   check('백업 IPC: 모르는 세션의 쓰기는 거부', stale === '거부', stale);
-  const peek = await ev('window.desktop.openBackupReader("auto:latest").then(() => "통과됨", (e) => e.message)');
+  const peek = await ev('window.desktop.openBackupReader("auto:backup_20200101_000000.slbk").then(() => "통과됨", (e) => e.message)');
   check('백업 IPC: 로그인 없이는 백업 내용을 읽을 수 없음', peek.includes('권한이 없습니다'), peek);
   check('백업: 쓰다 끊긴 임시 파일은 앱 시작 때 지워짐', !existsSync(join(backupDir, STALE_TMP)));
   // 포장하지 않은 실행에서는 백업 폴더를 임시 폴더로 바꿀 수 있어, 백업 쓰기·검증·이름 바꾸기·보관 정리를 끝까지 시험합니다.
@@ -139,10 +139,10 @@ async function runChecks() {
   check('백업: 마무리 중인 백업 뒤에 시작한 종료 백업도 저장됨', typeof overlap === 'string' && /backup_\d{8}_\d{6}\.slbk$/.test(overlap) && existsSync(overlap), String(overlap));
   const keyDir = join(appData, 'StewardLedger');
   check('PC 키: 키 파일이 만들어지고 임시 파일은 남지 않음', existsSync(join(keyDir, 'backup-key.bin')) && readdirSync(keyDir).every((n) => !/^backup-key\.bin\.tmp$/.test(n)), readdirSync(keyDir).filter((n) => n.startsWith('backup-key')).join(','));
-  const latest = await ev('window.desktop.latestAutoBackup()');
-  check('PC 키: 최신 종료 백업이 [전체 복원] 대상으로 잡힘', latest?.path === 'auto:latest' && /^backup_/.test(latest?.name ?? ''), JSON.stringify(latest));
-  check('PC 키: 같은 키로 검증됨(체크섬 통과)', (await ev('window.desktop.verifyBackupFile("auto:latest")')) === '');
-  check('PC 키: 이 PC의 키로 잠긴 백업으로 인식됨', JSON.stringify(await ev('window.desktop.inspectBackupFile("auto:latest")')) === '{"kind":"pc"}');
+  const latest = await ev('window.desktop.listAutoBackups().then((l) => l[0])');
+  check('PC 키: 최신 종료 백업이 [전체 복원] 대상으로 잡힘', /^backup_/.test(latest?.name ?? '') && latest.path === `auto:${latest.name}`, JSON.stringify(latest));
+  check('PC 키: 같은 키로 검증됨(체크섬 통과)', (await ev(`window.desktop.verifyBackupFile(${JSON.stringify(latest?.path)})`)) === '');
+  check('PC 키: 이 PC의 키로 잠긴 백업으로 인식됨', JSON.stringify(await ev(`window.desktop.inspectBackupFile(${JSON.stringify(latest?.path)})`)) === '{"kind":"pc"}');
 
   // 기부금영수증 성도별 PDF: 로그인 없이는 저장 위치도 알려 주지 않고 쓰지도 않습니다(관리자·재정담당만).
   const receiptCalls = await ev('Promise.all([window.desktop.receiptBaseInfo(), window.desktop.receiptSavePdfTo("documents", "2026_기부금_영수증", "a", "a.pdf")])');

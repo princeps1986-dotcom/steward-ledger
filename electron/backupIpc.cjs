@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
-const { backupsToPrune, latestFullBackup } = require('./dataPaths.cjs');
+const { staleTemps, backupsToPrune, isFullBackup, fullBackups } = require('./dataPaths.cjs');
 const { createPcKeyStore } = require('./pcKey.cjs');
 const { verifyBackupFile, isEncryptedFile } = require('./backupVerify.cjs');
 const { createBackupReaders } = require('./backupReader.cjs');
@@ -26,11 +26,12 @@ function registerBackupIpc({ app, ipcMain, dialog, BrowserWindow, safeStorage, l
     }
   }
 
-  async function pruneBackups(dir, withTemps = false) {
-    for (const n of backupsToPrune(await fs.readdir(dir), withTemps)) await fs.unlink(path.join(dir, n)).catch(() => undefined);
+  /** pick(파일 이름들)이 고른 파일을 지웁니다. */
+  async function removeFiles(dir, pick) {
+    for (const n of pick(await fs.readdir(dir))) await fs.unlink(path.join(dir, n)).catch(() => undefined);
   }
   // 쓰다 끊긴 임시 파일은 백업이 시작되기 전인 지금만 지웁니다(실행 중 정리는 다른 백업이 쓰는 .tmp를 지울 수 있음).
-  void pruneBackups(defaultBackupDir(), true).catch(() => undefined);
+  void removeFiles(defaultBackupDir(), staleTemps).catch(() => undefined);
 
   // 자동 백업은 렌더러가 월 단위 줄(NDJSON)을 하나씩 보내면 main이 해시를 이어 계산하며 gzip 파일로 바로 씁니다.
   // 전체 JSON을 메모리에 만들지 않으므로 데이터가 커도 메모리가 한 달치 수준에 머뭅니다.
@@ -163,7 +164,7 @@ function registerBackupIpc({ app, ipcMain, dialog, BrowserWindow, safeStorage, l
     }
     await fs.rename(s.tmp, s.file);
     // 오래된 파일 정리는 종료·주기 백업만(직접 백업과 예전 긴급 백업 파일은 지우지 않음). 정리 실패로 이미 저장된 백업을 실패로 알리지 않습니다.
-    if (s.kind === 'close' || s.kind === 'periodic') await pruneBackups(path.dirname(s.file)).catch(() => undefined);
+    if (s.kind === 'close' || s.kind === 'periodic') await removeFiles(path.dirname(s.file), (names) => backupsToPrune(names, path.basename(s.file))).catch(() => undefined);
     return s.file;
   });
 
@@ -259,11 +260,13 @@ function registerBackupIpc({ app, ipcMain, dialog, BrowserWindow, safeStorage, l
   }
 
   // 화면이 선택한 백업 파일 경로: 정규화한 뒤 드라이브 문자 경로만 읽는다. UNC(\\서버\공유, \/서버/공유 같은 혼합 구분자)·장치 경로는 막는다(원격 인증 정보가 나가는 것을 막음)
-  // 전체 복원: 화면은 경로를 모르고 이 표식만 주고받습니다(화면이 임의 경로를 넘기지 못하게). 실제 경로는 backup:latest-auto가 정해 둡니다.
-  const AUTO_LATEST = 'auto:latest';
-  let latestAutoPath = null;
+  // 전체 복원: 화면은 경로를 모르고 표식('auto:' + 종료 백업 파일 이름)만 주고받습니다(화면이 임의 경로를 넘기지 못하게). 이름 형식이 맞을 때만 백업 폴더 안의 파일로 봅니다.
+  const AUTO_PREFIX = 'auto:';
   const backupFilePath = (file) => {
-    if (file === AUTO_LATEST) return latestAutoPath;
+    if (typeof file === 'string' && file.startsWith(AUTO_PREFIX)) {
+      const name = file.slice(AUTO_PREFIX.length);
+      return isFullBackup(name) ? path.join(defaultBackupDir(), name) : null;
+    }
     if (typeof file !== 'string' || !/\.(json|gz|slbk)$/i.test(file)) return null;
     const resolved = path.resolve(file);
     return /^[A-Za-z]:[\\/]/.test(resolved) ? resolved : null;
@@ -306,13 +309,8 @@ function registerBackupIpc({ app, ipcMain, dialog, BrowserWindow, safeStorage, l
   handle('backup:open-reader', backupReaders.open);
   handle('backup:read', backupReaders.read);
   handle('backup:close-reader', backupReaders.close);
-  // 전체 복원용: 백업 폴더의 가장 최근 종료 전체 백업(없으면 null)
-  handle('backup:latest-auto', async () => {
-    const d = defaultBackupDir();
-    const name = latestFullBackup(await fs.readdir(d).catch(() => []));
-    latestAutoPath = name ? path.join(d, name) : null;
-    return name ? { path: AUTO_LATEST, name } : null;
-  });
+  // 전체 복원용: 백업 폴더에 보관 중인 종료 전체 백업, 최근 것부터
+  handle('backup:list-auto', async () => fullBackups(await fs.readdir(defaultBackupDir()).catch(() => [])).map((name) => ({ path: AUTO_PREFIX + name, name })));
   handle('backup:get-status', async () => {
     try {
       return JSON.parse(await fs.readFile(statusFile(), 'utf8'));

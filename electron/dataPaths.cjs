@@ -46,33 +46,36 @@ const TEMP_BACKUP_FILE_RE = /^(backup|autosave)_\d{8}_\d{6}\.(slbk|json(\.gz)?)\
 
 const MONTHLY_BACKUP_KEEP = 6;
 
+/** 백업 폴더에 남은, 쓰다 중단된 임시 파일. 실행 중에는 다른 백업이 쓰고 있을 수 있으므로 앱 시작 때만 지웁니다. */
+const staleTemps = (names) => names.filter((n) => TEMP_BACKUP_FILE_RE.test(n));
+
 /**
- * 백업 폴더의 파일 이름 중 지울 것: 쓰다 중단된 임시 파일, 주기 백업은 최근 3개를 넘는 것,
+ * made(방금 만든 백업 파일)를 저장한 뒤 지울 것. 같은 종류만 정리합니다: 주기 백업은 최근 3개를 넘는 것,
  * 종료 백업은 최근 10개와 최근 6개월의 달마다 마지막 것을 뺀 나머지
- * (실수로 지운 뒤 모르고 여러 번 열고 닫아도 지난달 백업은 남도록)
- * 임시 파일은 withTemps일 때만 지웁니다(앱 시작 때). 실행 중에는 다른 백업이 쓰고 있는 .tmp일 수 있습니다.
+ * (실수로 지운 뒤 모르고 여러 번 열고 닫아도 지난달 백업은 남도록).
+ * 순서는 파일 이름의 시각이라, PC 시계가 과거로 돌아가 있으면 방금 만든 것이 가장 오래돼 보입니다: made는 언제나 남깁니다.
  */
-function backupsToPrune(names, withTemps = false) {
-  const out = withTemps ? names.filter((n) => TEMP_BACKUP_FILE_RE.test(n)) : [];
-  const periodic = names.filter((n) => PERIODIC_BACKUP_FILE_RE.test(n)).sort();
-  out.push(...periodic.slice(0, Math.max(0, periodic.length - PERIODIC_BACKUP_KEEP)));
-  const close = names.filter((n) => AUTO_BACKUP_FILE_RE.test(n)).sort();
-  const keep = new Set(close.slice(-AUTO_BACKUP_KEEP));
+function backupsToPrune(names, made) {
+  if (PERIODIC_BACKUP_FILE_RE.test(made)) {
+    const periodic = names.filter((n) => PERIODIC_BACKUP_FILE_RE.test(n)).sort();
+    return periodic.slice(0, Math.max(0, periodic.length - PERIODIC_BACKUP_KEEP)).filter((n) => n !== made);
+  }
+  const close = fullBackups(names).reverse();
+  const keep = new Set([...close.slice(-AUTO_BACKUP_KEEP), made]);
   // 이름순 = 시각순이라 같은 달(backup_YYYYMM…)에서는 마지막 값이 남습니다.
   const lastOfMonth = new Map(close.map((n) => [n.slice(7, 13), n]));
   for (const n of [...lastOfMonth.values()].slice(-MONTHLY_BACKUP_KEEP)) keep.add(n);
-  out.push(...close.filter((n) => !keep.has(n)));
-  return out;
+  return close.filter((n) => !keep.has(n));
 }
 
-/** 백업 폴더의 파일 이름 중 가장 최근 종료 전체 백업(backup_*.slbk). 없으면 null. 10분 주기 autosave_*는 바뀐 연도만 담으므로 제외 */
-function latestFullBackup(names) {
-  return names.filter((n) => AUTO_BACKUP_FILE_RE.test(n)).sort().pop() ?? null;
-}
+/** 이름이 종료 전체 백업(backup_*.slbk)인지. 10분 주기 autosave_*는 바뀐 연도만 담으므로 아님 */
+const isFullBackup = (name) => AUTO_BACKUP_FILE_RE.test(name);
+/** 백업 폴더의 종료 전체 백업, 최근 것부터 */
+const fullBackups = (names) => names.filter(isFullBackup).sort().reverse();
 
 /** 앱 데이터 폴더의 파일 이름 중 풀지 못해 남겨 둔 예전 PC 키(backup-key.bin.<시각>.old), 최근 것부터 */
 function oldPcKeyFiles(names) {
   return names.filter((n) => /^backup-key\.bin\.\d{8}_\d{6}\.old$/.test(n)).sort().reverse();
 }
 
-module.exports = { resolveUserDataDir, backupsToPrune, latestFullBackup, oldPcKeyFiles };
+module.exports = { resolveUserDataDir, staleTemps, backupsToPrune, isFullBackup, fullBackups, oldPcKeyFiles };

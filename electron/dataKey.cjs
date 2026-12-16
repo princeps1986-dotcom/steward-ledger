@@ -1,6 +1,6 @@
 // 저장 데이터를 잠그는 데이터 열쇠(무작위 256비트): 처음 쓸 때 만들어 Windows 보안 저장소(DPAPI)로 잠가 둡니다. 같은 PC·같은 Windows 계정에서만 풀립니다.
 // 백업 키(pcKey.cjs)와 달리 풀 수 없다고 새로 만들지 않습니다: 새 열쇠로는 기존 데이터를 영구히 열 수 없기 때문입니다.
-// 풀 수 없으면 code가 DATA_KEY_UNREADABLE인 오류를 던지고 파일은 그대로 둡니다(복구는 수동 백업 복원).
+// 풀 수 없으면 code가 DATA_KEY_UNREADABLE인 오류를 던지고 파일은 그대로 둡니다(복구는 새로 시작한 뒤 백업 복원).
 // 형식 2: 잠긴 문자열이 {"v":2,"key","admins","sealed"} JSON입니다. 계정 목록(userStore.cjs)이 없어졌을 때 다시 관리자가 될 수 있는 계정(admins)과
 // 계정 목록을 잠가 두기 시작했는지(sealed), 예전 버전이 남긴 기본 관리자 복구 코드의 해시(recovery, 이제는 "이 PC에 관리자가 있었음" 표시로만 씀)를 함께 둡니다. 이 파일을 지우면 데이터도 못 여니, 지워서 관리자가 되는 길이 막힙니다.
 // 예전 형식(base64 열쇠 하나)도 그대로 읽습니다. 예전 형식 사본은 남기지 않습니다: 같은 열쇠에 앵커가 없는 파일로 되돌려 놓으면 보호를 건너뛸 수 있기 때문입니다.
@@ -58,7 +58,7 @@ function createDataKeyStore({ safeStorage, dir, log, stamp }) {
     }
     const state = parse(result);
     if (!state) {
-      throw coded('DATA_KEY_UNREADABLE', '데이터 열쇠를 풀 수 없습니다(Windows 계정이 바뀌었거나 다시 설치됨). 수동 백업으로 복원하세요.');
+      throw coded('DATA_KEY_UNREADABLE', '데이터 열쇠를 풀 수 없습니다(Windows 계정이 바뀌었거나 다시 설치됐거나, 열쇠 파일이 깨짐).');
     }
     if (shouldReEncrypt) {
       try {

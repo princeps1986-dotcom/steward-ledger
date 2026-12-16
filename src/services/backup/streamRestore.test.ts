@@ -172,6 +172,22 @@ describe('restoreFromFile', () => {
     expect((await readMonth('2025-03')).map((x) => x.id).sort()).toEqual(['a', 'b']); // 잠근 해는 그대로
   });
 
+  it('전체 복원이 끊긴 뒤 한 해만 복원하면 나머지 해가 표시에 남고, 모두 복원해야 지워진다', async () => {
+    const file = await makeBackup();
+    const scan = await scanBackupFile(file);
+    if (!scan.ok) throw new Error(scan.error);
+    const cut = new File([(await file.text()).split(NL).slice(0, 3).join(NL) + NL], 'x.json');
+    await expect(restoreFromFile(cut, scan, ['2025', '2026'], {}, true)).rejects.toThrow();
+    expect((await interruptedRestore())?.years).toEqual(['2025', '2026']);
+    await expect(restoreFromFile(cut, scan, ['2026'])).rejects.toThrow(); // 한 해 복원이 또 끊겨도 앞의 해를 잊지 않음
+    expect((await interruptedRestore())?.years).toEqual(['2025', '2026']);
+    await restoreFromFile(file, scan, ['2026']);
+    expect((await interruptedRestore())?.years).toEqual(['2025']);
+    await restoreFromFile(file, scan, ['2025']);
+    expect(await interruptedRestore()).toBeNull();
+    expect(await listDonationMonths()).toEqual(['2025-03', '2026-01']);
+  });
+
   it('stops with the marker left when the file changed after it was checked', async () => {
     const file = await makeBackup();
     const scan = await scanBackupFile(file);

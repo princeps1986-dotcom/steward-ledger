@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type Dispatch, type SetStateAction } from 'react';
-import { formatDateTime } from '../services/domain/dates';
-import { decryptedBackup, isNdjsonFile, payloadBackup, restoreFromFile, scanBackupFile, planFor, yearRowsOf, type BackupScan, type ReadableBackup } from '../services/backup/streamRestore';
+import { autoBackupLabel, formatDateTime } from '../services/domain/dates';
+import { decryptedBackup, interruptedRestore, isNdjsonFile, payloadBackup, restoreFromFile, scanBackupFile, planFor, unfinishedNotice, yearRowsOf, type BackupScan, type ReadableBackup } from '../services/backup/streamRestore';
 import { setRestoreProgress, withCheckingBackup, withRestoring } from '../services/backup/backupBusy';
 import { countYearDonations } from '../services/storage/storageService';
 import { parseAndValidateBackup } from '../services/backup/validation';
-import { desktop } from '../services/desktopBridge';
+import { desktop, type SavedFileInfo } from '../services/desktopBridge';
 import type { MergePlan, RestoreOverwrite } from '../services/backup/mergeRules';
 import { useReloadAllData } from './useReloadAllData';
 
@@ -20,12 +20,9 @@ interface RestoreCandidate {
   mergeNotice: string;
   /** 백업 파일에 들어 있는 연도와 그 연도의 헌금 건수 */
   yearRows: { year: string; count: number }[];
-  /** 전체 복원(가장 최근 자동 백업으로 현재 데이터를 모두 지우고 교체) */
+  /** 전체 복원(고른 종료 자동 백업으로 현재 데이터를 모두 지우고 교체) */
   full?: boolean;
 }
-
-/** 'backup_20261121_153045.slbk' → '2026-11-21 15:30:45' */
-const autoBackupLabel = (name: string): string => name.replace(/^backup_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.slbk$/, '$1-$2-$3 $4:$5:$6');
 
 /** 복원이 아무리 빨리 끝나도 덮개(조작 막기)를 보여 두는 최소 시간 */
 const RESTORE_MIN_MS = 5000;
@@ -38,6 +35,13 @@ function mergeNoticeOf(plan: MergePlan): string {
   if (plan.sameNameAdded > 0) parts.push(`새로 추가되는 성도 중 ${plan.sameNameAdded}명은 현재 데이터에 이름이 같은 성도가 있습니다(연락처 뒷4자리가 달라 같은 사람으로 보지 않음). 같은 사람이면 복원 후 성도 화면에서 확인해 주세요.`);
   return parts.join(' ');
 }
+
+/** 복원이 끝나지 않은 연도가 남아 있으면 결과 문구 뒤에 붙일 안내(읽지 못하면 다음 시작 때 알리므로 빈 문자열) */
+const unfinishedText = (): Promise<string> =>
+  interruptedRestore().then(
+    (m) => (m ? ` ${unfinishedNotice(m)}` : ''),
+    () => '',
+  );
 
 /**
  * 설정 화면의 백업 파일 복원(전체·연도별): 파일 검사 → 암호 입력 → 확인 창 → 복원 실행.
@@ -139,30 +143,33 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
     }
   }, [backupBlocked, checkStreamBackup, setMessage]);
 
-  // [백업 파일 복원]을 누르면 먼저 복원 방식(전체/연도별)을 고릅니다. 전체 복원은 데스크톱 앱의 최신 종료 전체 백업을 씁니다.
+  // [백업 파일 복원]을 누르면 먼저 복원 방식(전체/연도별)을 고릅니다. 전체 복원은 데스크톱 앱이 보관 중인 종료 전체 백업 가운데 하나를 씁니다(가장 최근 것이 이미 잘못된 내용일 수 있어 날짜로 고름).
   const [restoreChoiceOpen, setRestoreChoiceOpen] = useState(false);
-  const [latestAuto, setLatestAuto] = useState<{ path: string; name: string } | null | undefined>(undefined); // undefined = 확인 중
+  const [autoBackups, setAutoBackups] = useState<SavedFileInfo[] | undefined>(undefined); // 최근 것부터, undefined = 확인 중
+  const [autoPick, setAutoPick] = useState('');
+  const auto = autoBackups?.find((b) => b.path === autoPick) ?? autoBackups?.[0];
   const openRestoreChoice = useCallback(() => {
     if (backupBlocked) return;
     setRestoreChoiceOpen(true);
-    setLatestAuto(undefined);
-    void (desktop()?.latestAutoBackup() ?? Promise.resolve(null)).then(setLatestAuto, () => setLatestAuto(null));
+    setAutoBackups(undefined);
+    setAutoPick('');
+    void (desktop()?.listAutoBackups() ?? Promise.resolve([])).then(setAutoBackups, () => setAutoBackups([]));
   }, [backupBlocked]);
   const startFullRestore = useCallback(async () => {
     const api = desktop();
-    if (!api || !latestAuto || backupBlocked) return;
+    if (!api || !auto || backupBlocked) return;
     setRestoreChoiceOpen(false);
     try {
       await withCheckingBackup(async () => {
         setMessage(null);
-        const info = await api.inspectBackupFile(latestAuto.path);
-        const fail = info?.error ? info.error.replace(/^백업 파일 검증 실패: /, '') : await checkStreamBackup(latestAuto.path, decryptedBackup(api, latestAuto.path), undefined, latestAuto.name, true);
+        const info = await api.inspectBackupFile(auto.path);
+        const fail = info?.error ? info.error.replace(/^백업 파일 검증 실패: /, '') : await checkStreamBackup(auto.path, decryptedBackup(api, auto.path), undefined, auto.name, true);
         if (fail) setMessage({ kind: 'error', text: `복원 불가: ${fail}` });
       });
     } catch (err) {
       setMessage({ kind: 'error', text: `복원 불가: ${(err as Error).message}` });
     }
-  }, [latestAuto, backupBlocked, checkStreamBackup, setMessage]);
+  }, [auto, backupBlocked, checkStreamBackup, setMessage]);
 
   /** 암호 입력 창의 [확인]: 틀리면 창에 사유를 보여 주고, 맞으면 복원 창으로 넘어갑니다(암호는 복원할 때 파일을 다시 읽으려고 래퍼 안에만 둡니다). */
   const confirmRestorePassword = useCallback(async () => {
@@ -213,13 +220,14 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
       });
       log?.({ stage: 'done', file: restore.fileName, years: picked, count, addedMembers: result.addedMembers, addedTypes: result.addedTypes });
       if (full) return setMessage({ kind: 'info', text: `전체 복원을 마쳤습니다. (${autoBackupLabel(restore.fileName)} 백업 · 성도 ${result.addedMembers}명 · 헌금 ${count.toLocaleString('ko-KR')}건)` });
+      const unfinished = await unfinishedText(); // 앞서 끊긴 복원의 다른 연도가 남았을 때
       setMessage({
-        kind: 'info',
-        text: `${restoreYear}년 헌금 ${count.toLocaleString('ko-KR')}건을 복원했습니다. 다른 연도는 그대로입니다. 새로 추가된 성도 ${result.addedMembers}명·헌금 종류 ${result.addedTypes}개.${result.updatedMembers + result.updatedTypes > 0 ? ` 백업 내용으로 덮어쓴 성도 ${result.updatedMembers}명·헌금 종류 ${result.updatedTypes}개.` : ''}${restore.migratedFrom ? ` (v${restore.migratedFrom} → v2 자동 변환)` : ''}`,
+        kind: unfinished ? 'error' : 'info',
+        text: `${restoreYear}년 헌금 ${count.toLocaleString('ko-KR')}건을 복원했습니다. 다른 연도는 그대로입니다. 새로 추가된 성도 ${result.addedMembers}명·헌금 종류 ${result.addedTypes}개.${result.updatedMembers + result.updatedTypes > 0 ? ` 백업 내용으로 덮어쓴 성도 ${result.updatedMembers}명·헌금 종류 ${result.updatedTypes}개.` : ''}${restore.migratedFrom ? ` (v${restore.migratedFrom} → v2 자동 변환)` : ''}${unfinished}`,
       });
     } catch (err) {
       log?.({ stage: 'fail', file: restore.fileName, years: picked, error: (err as Error).message });
-      setMessage({ kind: 'error', text: `복원 실패: ${(err as Error).message}` });
+      setMessage({ kind: 'error', text: `복원 실패: ${(err as Error).message}${await unfinishedText()}` });
     } finally {
       setBusy(false);
     }
@@ -230,8 +238,10 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
     restoreChoiceOpen,
     openRestoreChoice,
     closeRestoreChoice: () => setRestoreChoiceOpen(false),
-    /** 전체 복원에 쓸 최신 자동 백업 날짜(undefined = 확인 중, null = 없음) */
-    latestAutoLabel: latestAuto === undefined ? undefined : latestAuto && autoBackupLabel(latestAuto.name),
+    /** 전체 복원에 쓸 수 있는 종료 자동 백업(최근 것부터, undefined = 확인 중) */
+    autoBackups: autoBackups?.map((b) => ({ path: b.path, label: autoBackupLabel(b.name) })),
+    autoPicked: auto?.path ?? '',
+    setAutoPick,
     startFullRestore,
     restorePw,
     setRestorePwInput: (input: string) => setRestorePw((r) => (r ? { ...r, input } : r)),

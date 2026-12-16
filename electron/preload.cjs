@@ -1,8 +1,8 @@
 // contextBridge로 렌더러에 최소 API만 노출합니다 (src/services/desktopBridge.ts의 DesktopApi).
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-// 문자열은 main이 알려 준 전체 복원 표식('auto:latest')만 받습니다. 임의 경로 문자열은 넘기지 못합니다.
-const pathOf = (file) => (file === 'auto:latest' ? file : webUtils.getPathForFile(file));
+// 문자열은 main이 알려 준 전체 복원 표식('auto:…')만 받습니다. 임의 경로 문자열은 넘기지 못합니다.
+const pathOf = (file) => (typeof file === 'string' && file.startsWith('auto:') ? file : webUtils.getPathForFile(file));
 
 contextBridge.exposeInMainWorld('desktop', {
   getAutoBackupStatus: () => ipcRenderer.invoke('backup:get-status'),
@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('desktop', {
   backupAbort: (id) => ipcRenderer.invoke('backup:abort', id),
   backupEnd: (id) => ipcRenderer.invoke('backup:end', id),
   // 선택한 파일의 경로를 main에 넘겨 체크섬을 확인합니다(경로를 모르는 파일이면 null: 화면 쪽에서 확인).
-  // file은 선택한 File 또는 경로 문자열(전체 복원이 main이 알려 준 경로를 그대로 씀)
+  // file은 선택한 File 또는 전체 복원 표식(listAutoBackups가 준 path)
   verifyBackupFile: (file, password) => {
     const path = pathOf(file);
     return path ? ipcRenderer.invoke('backup:verify-file', path, password) : Promise.resolve(null);
@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('desktop', {
     const path = pathOf(file);
     return path ? ipcRenderer.invoke('backup:inspect-file', path) : Promise.resolve(null);
   },
-  latestAutoBackup: () => ipcRenderer.invoke('backup:latest-auto'),
+  listAutoBackups: () => ipcRenderer.invoke('backup:list-auto'),
   openBackupReader: (file, password) => ipcRenderer.invoke('backup:open-reader', pathOf(file), password),
   readBackup: (id) => ipcRenderer.invoke('backup:read', id),
   closeBackupReader: (id) => ipcRenderer.invoke('backup:close-reader', id),

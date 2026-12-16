@@ -27,18 +27,35 @@ export function RestoreControls({ s }: { s: ReturnType<typeof useSettingsPage> }
       >
         <div className="space-y-3 text-sm">
           <div className="flex items-start gap-3">
-          <button className="btn-primary w-28 shrink-0" onClick={() => void s.startFullRestore()} disabled={!s.isDesktop || !s.latestAutoLabel}>
+          <button className="btn-primary w-28 shrink-0" onClick={() => void s.startFullRestore()} disabled={!s.autoPicked}>
             전체 복원
           </button>
-          <p className="text-gray-600">
-            {!s.isDesktop
-              ? '자동 백업은 PC(데스크톱 앱)에서만 쓸 수 있습니다.'
-              : s.latestAutoLabel === undefined
-                ? '자동 백업 파일을 찾는 중…'
-                : s.latestAutoLabel
-                  ? <>백업 일시 <b>{s.latestAutoLabel}</b>. 현재 성도·헌금·이력을 <b className="text-red-700">모두 지우고</b> 이 백업으로 바꿉니다.</>
-                  : '앱을 닫을 때 저장된 전체 자동 백업 파일이 없습니다.'}
-          </p>
+          {s.autoPicked ? (
+            <div className="space-y-1 text-gray-600">
+              <label className="flex flex-wrap items-center gap-2">
+                백업 일시
+                <select className="input w-56" value={s.autoPicked} onChange={(e) => s.setAutoPick(e.target.value)}>
+                  {s.autoBackups?.map((b, i) => (
+                    <option key={b.path} value={b.path}>
+                      {b.label}
+                      {i === 0 ? ' (가장 최근)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                현재 성도·헌금·이력을 <b className="text-red-700">모두 지우고</b> 이 백업으로 바꿉니다. 실수로 지운 뒤 앱을 닫았다면 그 전 날짜를 고르세요.
+              </p>
+            </div>
+          ) : (
+            <p className="text-gray-600">
+              {!s.isDesktop
+                ? '자동 백업은 PC(데스크톱 앱)에서만 쓸 수 있습니다.'
+                : s.autoBackups
+                  ? '앱을 닫을 때 저장된 전체 자동 백업 파일이 없습니다.'
+                  : '자동 백업 파일을 찾는 중…'}
+            </p>
+          )}
           </div>
           <div className="flex items-start gap-3">
           <button

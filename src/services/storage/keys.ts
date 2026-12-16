@@ -7,6 +7,8 @@ export const KEYS = {
   dirty: 'meta_dirty_since_backup',
   /** 마지막 전체 백업 이후 헌금·이력이 바뀐 연도 목록(주기 백업이 그 연도만 담음) */
   dirtyYears: 'meta_dirty_years',
+  /** 연도별 직접 백업([백업 파일 저장]) 뒤에 헌금·이력이 바뀐 연도 목록(그 연도를 다시 저장하라고 권하는 데 씀) */
+  manualDirtyYears: 'meta_manual_dirty_years',
   /** 줄 단위 복원이 진행 중이면 시작 시각 등이 들어 있고, 끝나면 지워집니다(남아 있으면 복원이 중간에 중단된 것). */
   restoreMarker: 'meta_restore_in_progress',
   /** 기존 평문 데이터를 건별 암호화로 옮기는 일을 끝냈다는 표식(없으면 이전이 필요하거나 중간에 멈춘 것) */
