@@ -35,7 +35,7 @@ describe('헌금 종류 화면의 큰 금액 확인 기준', () => {
     renderPage(<OfferingsPage />);
     await waitFor(() => expect(input().value).toBe('999,999'));
     expect((box().getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(hasUnsavedChanges()).toBe(false); // 메뉴를 옮기거나 앱을 닫을 때 묻지 않음
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(false)); // 메뉴를 옮기거나 앱을 닫을 때 묻지 않음(표시는 화면보다 한 박자 늦게 지워짐)
   });
 
   it('값을 바꾸고 [저장]을 누르면 설정에 반영되고, [입력 취소]는 되돌린다', async () => {

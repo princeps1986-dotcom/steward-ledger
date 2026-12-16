@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 configure({ asyncUtilTimeout: 5000 });
 import type { Donation } from '../contexts/types';
 import { AppProviders } from '../contexts/AppProviders';
+import { useOfferingTypes } from '../contexts/OfferingTypeContext';
+import { useSettingsSelector } from '../contexts/SettingsContext';
 import { setCurrentUser } from '../services/auth/currentUser';
 import { KEYS, transact } from '../services/storage/storageService';
 import type { DesktopApi } from '../services/desktopBridge';
@@ -30,7 +32,9 @@ describe('useCloudUpload', () => {
     window.desktop = { cloudUpload } as unknown as DesktopApi;
     setCurrentUser({ email: 'a@b.c', role: 'finance' });
     const first = filters(gift(10000));
-    const { result, rerender } = renderHook(({ f }) => useCloudUpload(f), { wrapper: AppProviders, initialProps: { f: first } });
+    const { result, rerender } = renderHook(({ f }) => ({ ...useCloudUpload(f), settingsLoaded: useSettingsSelector((s) => s.loaded), types: useOfferingTypes() }), { wrapper: AppProviders, initialProps: { f: first } });
+    // 헌금 종류·설정을 다 읽기 전에 올리면 뒤늦게 읽은 값으로 표와 표시가 바뀝니다(느린 PC에서 시험이 실패하던 원인).
+    await waitFor(() => expect(result.current.settingsLoaded && result.current.types.length > 0).toBe(true));
 
     await waitFor(() => expect(result.current.disabled).toBe(false));
     expect(result.current.visible).toBe(true);
