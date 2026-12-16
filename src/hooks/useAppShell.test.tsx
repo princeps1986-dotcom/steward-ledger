@@ -6,11 +6,14 @@ import type { Donation } from '../contexts/types';
 import { AppProviders } from '../contexts/AppProviders';
 import { useSettings, useSettingsActions, useSettingsSelector } from '../contexts/SettingsContext';
 import type { DesktopApi } from '../services/desktopBridge';
+import { setCurrentUser } from '../services/auth/currentUser';
+import { withRestoring } from '../services/backup/backupBusy';
+import { resetAllData } from '../services/backup/backupService';
 import { db } from '../services/storage/db';
 import { KEYS } from '../services/storage/keys';
 import { monthWrite, transact } from '../services/storage/storageService';
 import { useUnsavedChanges } from './unsavedChanges';
-import { manualBackupReminder, pastYearsReminder, useAutoBackupBridge } from './useAppShell';
+import { manualBackupReminder, pastYearsReminder, useAutoBackupBridge, useBackupReminder } from './useAppShell';
 
 type Status = { ok: boolean; at: string; error?: string } | null;
 
@@ -52,11 +55,30 @@ beforeEach(async () => {
   await db.donations.clear();
 });
 afterEach(() => {
+  setCurrentUser(null);
   vi.restoreAllMocks();
   delete (window as { desktop?: unknown }).desktop;
 });
 
 describe('useAutoBackupBridge 백업 시각 기록', () => {
+  it('10분 백업 파일을 저장했으면 백업 시각을 적지 못해도 실패로 알리지 않는다', async () => {
+    setCurrentUser({ email: 'a@b.c', role: 'admin' });
+    stubDesktop(Promise.resolve(null));
+    const tick = captureInterval();
+    await transact(async () => ({ writes: [monthWrite('2026-03', [d])], result: 0 })); // 바뀐 연도 목록이 없어 전체를 담는 백업
+    await db.kv.delete(KEYS.dirtyYears);
+    const { result } = render();
+    await until(() => result.current.loaded);
+    const put = db.kv.bulkPut.bind(db.kv) as (v: unknown[], k: string[]) => Promise<unknown>;
+    const spy = vi.spyOn(db.kv, 'bulkPut').mockImplementation(((v: unknown[], k: string[]) => (k.includes(KEYS.settings) ? Promise.reject(new Error('디스크 가득')) : put(v, k))) as unknown as typeof db.kv.bulkPut);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    act(() => tick());
+    await until(() => result.current.bridge.autoSave?.state === 'done');
+    expect(spy).toHaveBeenCalled();
+    expect(log).toHaveBeenCalled();
+    expect(result.current.bridge.failures).toEqual([null, null]);
+  });
+
   it('지난 종료 백업이 성공했으면 종료 백업 시각을 남기고, 전체 백업 시각은 더 새로울 때만 바꾼다', async () => {
     let resolve!: (s: Status) => void;
     stubDesktop(new Promise((r) => (resolve = r)));
@@ -78,7 +100,7 @@ describe('useAutoBackupBridge 백업 시각 기록', () => {
 
     stubDesktop(Promise.resolve({ ok: false, at: '2026-11-22T09:00:00.000Z', error: '사용자가 백업 없이 종료함' }));
     const second = render();
-    await until(() => !!second.result.current.bridge.failure);
+    await until(() => second.result.current.bridge.failures.some(Boolean));
     expect(second.result.current.settings.lastCloseBackupAt).toBe('2026-11-20T09:00:00.000Z');
     expect(second.result.current.settings.lastBackupAt).toBe('2026-11-20T09:00:00.000Z');
   });
@@ -102,12 +124,42 @@ describe('useAutoBackupBridge 백업 시각 기록', () => {
   });
 });
 
-describe('useAutoBackupBridge 중단된 복원 확인', () => {
+describe('위쪽 안내 배너', () => {
+  const marker = { startedAt: '2026-12-16T00:00:00.000Z', years: ['2025'] };
+  const setMarker = (value: unknown) => transact(async () => ({ writes: [{ key: KEYS.restoreMarker, value }], result: 0 }));
+  const banner = (failures: (string | null)[] = []) => renderHook((p: { failures: (string | null)[] }) => useBackupReminder(p.failures, () => undefined), { wrapper: AppProviders, initialProps: { failures } });
+
   it('복원 표시를 읽지 못하면 확인하지 못했다고 알린다', async () => {
     const get = db.kv.get.bind(db.kv);
     vi.spyOn(db.kv, 'get').mockImplementation(((key: string) => (key === KEYS.restoreMarker ? Promise.reject(new Error('읽기 실패')) : get(key))) as typeof db.kv.get);
-    const { result } = render();
-    await until(() => !!result.current.bridge.failure?.startsWith('지난 복원이 끝까지 되었는지 확인하지 못했습니다'));
+    const { result } = banner();
+    await until(() => !!result.current.text?.startsWith('지난 복원이 끝까지 되었는지 확인하지 못했습니다'));
+  });
+
+  it('앱을 쓰는 중에 복원이 끊기면 바로 알리고, 복원하는 동안과 복원·초기화를 마친 뒤에는 알리지 않는다', async () => {
+    const { result } = banner();
+    let end!: () => void;
+    let run!: Promise<void>;
+    act(() => void (run = withRestoring(() => new Promise<void>((ok) => (end = ok)))));
+    await act(() => setMarker(marker));
+    await act(() => new Promise((ok) => setTimeout(ok, 50)));
+    expect(result.current.text).toBeNull(); // 복원하는 중의 표시는 정상
+    await act(async () => (end(), run));
+    await until(() => !!result.current.text?.includes('2025년은 일부만'));
+    await act(() => resetAllData());
+    await until(() => result.current.text === null);
+  });
+
+  it('안내를 하나 닫아도 나중에 생긴 다른 실패는 보여 주고, 실패가 겹치면 하나씩 보여 준다', async () => {
+    await setMarker(marker);
+    const { result, rerender } = banner();
+    await until(() => !!result.current.text?.includes('2025년'));
+    act(() => result.current.dismiss());
+    expect(result.current.visible).toBe(false);
+    rerender({ failures: ['주기 백업 실패', '종료 백업 실패'] });
+    expect(result.current).toMatchObject({ visible: true, text: '주기 백업 실패', tone: 'error' });
+    act(() => result.current.dismiss());
+    expect(result.current.text).toBe('종료 백업 실패');
   });
 });
 

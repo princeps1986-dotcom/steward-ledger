@@ -3,6 +3,7 @@ import { createContext, useContextSelector } from 'use-context-selector';
 import { nowIso } from '../services/domain/ids';
 import { applyMemberSave, canDeactivate, stripBirthDate, type MemberDraft, type MemberSaveResult } from '../services/domain/memberRules';
 import { getItem, KEYS, transact } from '../services/storage/storageService';
+import { reportReadFailure } from '../services/errorMessage';
 import { subscribeExternalChanges } from '../services/storage/tabSyncChannel';
 import type { Member } from './types';
 
@@ -48,7 +49,7 @@ export function MemberProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void reload();
+    reload().catch(reportReadFailure('성도 명단을'));
     return subscribeExternalChanges((keys) => {
       if (keys.includes(KEYS.members)) void reload();
     });

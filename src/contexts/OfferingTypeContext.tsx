@@ -5,6 +5,7 @@ import { compact } from '../services/domain/memberRules';
 import { DEFAULT_OFFERING_TYPES, type OfferingTypeDraft } from '../services/domain/offeringDefaults';
 import { isNotAllowed } from '../services/auth/access';
 import { countDonationsOfType, getItem, KEYS, transact } from '../services/storage/storageService';
+import { reportReadFailure } from '../services/errorMessage';
 import { subscribeExternalChanges } from '../services/storage/tabSyncChannel';
 import type { OfferingType } from './types';
 
@@ -59,7 +60,7 @@ export function OfferingTypeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void reload();
+    reload().catch(reportReadFailure('헌금 종류를'));
     return subscribeExternalChanges((keys) => {
       if (keys.includes(KEYS.offeringTypes)) void reload();
     });

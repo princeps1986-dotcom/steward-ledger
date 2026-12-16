@@ -3,6 +3,7 @@ import { createContext, useContextSelector } from 'use-context-selector';
 import { assertAllowed } from '../services/auth/access';
 import { applyTheme, PRINT_THEME_OPTIONS, THEME_OPTIONS } from '../services/theme';
 import { getItem, KEYS, transact } from '../services/storage/storageService';
+import { reportReadFailure } from '../services/errorMessage';
 import { subscribeExternalChanges } from '../services/storage/tabSyncChannel';
 import { DEFAULT_SETTINGS, type AppSettings, type FontScale } from './types';
 
@@ -51,7 +52,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [settings.theme, settings.printTheme]);
 
   useEffect(() => {
-    void load();
+    load().catch(reportReadFailure('설정을'));
     return subscribeExternalChanges((keys) => {
       if (keys.includes(KEYS.settings)) void load();
     });

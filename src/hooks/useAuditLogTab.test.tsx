@@ -16,7 +16,7 @@ describe('useAuditLogTab', () => {
     await transact(async () => ({ writes: [auditAppend('2024', [log])], result: 0 })); // 2024년에는 헌금이 하나도 없음
     const { result, unmount } = renderHook(() => {
       const f = useReportFilters();
-      return { f, logs: useAuditLogTab(f) };
+      return { f, ...useAuditLogTab(f) };
     }, { wrapper: AppProviders });
     await waitFor(() => expect(result.current.f.yearOptions).toContain('2024')); // 연도 목록에서도 고를 수 있음
     act(() => {
@@ -52,7 +52,7 @@ describe('useAuditLogTab', () => {
     await transact(async () => ({ writes: [{ key: KEYS.offeringTypes, value: [type('thanks', '감사헌금', 2), type('tithe', '십일조', 1)] }, auditAppend('2023', [log])], result: 0 }));
     const { result, unmount } = renderHook(() => {
       const f = useReportFilters();
-      return { f, logs: useAuditLogTab(f) };
+      return { f, ...useAuditLogTab(f) };
     }, { wrapper: AppProviders });
     await waitFor(() => expect(result.current.f.yearOptions).toContain('2023'));
     act(() => {

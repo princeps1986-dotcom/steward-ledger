@@ -12,7 +12,8 @@ import { hasDemoData, setDemoCreating } from '../services/demo/demoState';
 import { setCurrentUser } from '../services/auth/currentUser';
 import type { DesktopApi } from '../services/desktopBridge';
 import { sha256Hex } from '../services/backup/validation';
-import { monthWrite, transact } from '../services/storage/storageService';
+import { db } from '../services/storage/db';
+import { KEYS, monthWrite, transact } from '../services/storage/storageService';
 import { useSettings, useSettingsActions } from '../contexts/SettingsContext';
 import { useSettingsPage } from './useSettingsPage';
 
@@ -62,6 +63,27 @@ describe('useSettingsPage 연도별 수동 백업 기록', () => {
       expect(result.current.message?.kind).toBe('info');
     }
     expect(result.current.manualBackups.map((b) => b.year)).toEqual(['2024', '2023']);
+    vi.unstubAllGlobals();
+  });
+
+  it('한 해뿐인 데이터를 백업하면 전체 백업 시각도 남기고, 파일을 저장한 뒤 시각을 적지 못해도 실패로 알리지 않는다', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }));
+    setCurrentUser({ email: 'a@b.c', role: 'admin' });
+    await db.donations.clear();
+    await db.audits.clear();
+    await backupFile(); // 2025년 한 건
+    const { result } = renderHook(() => ({ page: useSettingsPage(), settings: useSettings() }), { wrapper: AppProviders });
+    await waitFor(() => expect(result.current.page.backupYearOptions).toHaveLength(1));
+    await act(() => result.current.page.backupNow());
+    expect(result.current.settings.lastBackupAt).toBeTruthy();
+    const put = db.kv.bulkPut.bind(db.kv) as (v: unknown[], k: string[]) => Promise<unknown>;
+    const spy = vi.spyOn(db.kv, 'bulkPut').mockImplementation(((v: unknown[], k: string[]) => (k.includes(KEYS.settings) ? Promise.reject(new Error('디스크 가득')) : put(v, k))) as unknown as typeof db.kv.bulkPut);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await act(() => result.current.page.backupNow());
+    expect(spy).toHaveBeenCalled();
+    expect(log).toHaveBeenCalled();
+    expect(result.current.page.message?.kind).toBe('info');
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 });

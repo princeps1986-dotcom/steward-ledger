@@ -350,7 +350,7 @@ describe('buildAutoBackup (종료 때 백업)', () => {
     expect(f.final().join('')).toContain('"이"');
   });
 
-  it('직접 백업하면 그 연도를 바뀐 연도에서 빼고, 실패하거나 취소하면 그대로 둔다', async () => {
+  it('직접 백업에 성공하면 그 연도를 바뀐 연도에서 빼고, 실패·취소하거나 백업하는 동안 저장이 있었으면 그대로 둔다', async () => {
     expect(await manualDirtyYears()).toEqual(['2026']);
     fakeDesktop(fakeSink({ cancel: true }).sink);
     await expect(saveBackupFile('backup', ['2026'], undefined, '1234567890')).rejects.toThrow('취소');
@@ -361,6 +361,27 @@ describe('buildAutoBackup (종료 때 백업)', () => {
     await saveBackupFile('backup', ['2026'], undefined, '1234567890');
     expect(await manualDirtyYears()).toEqual([]);
     await transact(async () => ({ writes: [rowWrite('2026-01', { puts: [d('z', '2026-01-05')], deletes: [] })], result: 0 }));
+    expect(await manualDirtyYears()).toEqual(['2026']);
+    // 백업하는 동안 저장된 것은 파일에 안 담겼을 수 있음
+    const f = fakeSink();
+    const save = () => transact(async () => ({ writes: [rowWrite('2026-01', { puts: [d('y', '2026-01-06')], deletes: [] })], result: 0 }));
+    fakeDesktop({ ...f.sink, end: async (id) => (await save(), f.sink.end(id)) });
+    await saveBackupFile('backup', ['2026'], undefined, '1234567890');
+    expect(await manualDirtyYears()).toEqual(['2026']);
+    // 바뀐 적 없는 연도는 실패해도 바뀐 것으로 적지 않음
+    fakeDesktop(fakeSink().sink);
+    await saveBackupFile('backup', ['2026'], undefined, '1234567890');
+    fakeDesktop(fakeSink({ failAtLine: 1 }).sink);
+    await expect(saveBackupFile('backup', ['2026'], undefined, '1234567890')).rejects.toThrow();
+    expect(await manualDirtyYears()).toEqual([]);
+  });
+
+  it('파일은 저장됐는데 바뀐 연도 기록만 실패하면 백업 실패로 알리지 않는다', async () => {
+    fakeDesktop(fakeSink().sink);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const put = vi.spyOn(db.kv, 'put').mockRejectedValue(new Error('디스크 가득'));
+    await expect(saveBackupFile('backup', ['2026'], undefined, '1234567890')).resolves.toBeTruthy();
+    put.mockRestore();
     expect(await manualDirtyYears()).toEqual(['2026']);
   });
 });

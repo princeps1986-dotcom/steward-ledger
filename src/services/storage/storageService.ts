@@ -198,6 +198,9 @@ async function applyWrites(writes: Write[]): Promise<void> {
  */
 let structuralCommits = 0;
 export const structuralCommitCount = (): number => structuralCommits;
+/** 헌금·이력·성도·헌금 종류를 바꾼 커밋의 누적 횟수 */
+let dataCommits = 0;
+export const dataCommitCount = (): number => dataCommits;
 
 function movesAcrossMonths(writes: Write[]): boolean {
   const deleted = new Map<string, string>(); // id → 지운 달
@@ -264,6 +267,7 @@ export function transact<R>(
         return { writes, result, keys: all.map((w) => w.key).filter((k) => k !== CLEAR_DONATIONS_KEY), moved: movesAcrossMonths(writes) };
       });
       if (out.moved) structuralCommits++;
+      if (out.keys.some(isDataKey)) dataCommits++;
       if (out.keys.length > 0) broadcastChanged(out.keys);
       return { writes: out.writes, result: out.result };
     } catch (e) {
@@ -438,14 +442,13 @@ export async function clearDirty(full = true, keepYears: readonly string[] = [])
 /** 직접 백업한 뒤 바뀐 연도 */
 export const manualDirtyYears = async (): Promise<string[]> => (await getItem<string[]>(KEYS.manualDirtyYears)) ?? [];
 
-/** 직접 백업할 연도를 '바뀐 연도'에서 빼거나(dirty=false, 읽기 전에), 백업이 실패하면 되돌립니다. */
-export async function setManualDirty(years: readonly string[], dirty: boolean): Promise<void> {
-  await serialize(() =>
-    db.transaction('rw', db.kv, async () => {
-      const rest = (((await db.kv.get(KEYS.manualDirtyYears)) as string[] | undefined) ?? []).filter((y) => !years.includes(y));
-      await db.kv.put(dirty ? [...rest, ...years].sort() : rest, KEYS.manualDirtyYears);
-    }),
-  );
+/** 직접 백업에 성공한 연도를 '바뀐 연도'에서 뺍니다. since(읽기 전의 dataCommitCount) 뒤에 저장된 것이 있으면 파일에 안 담겼을 수 있어 그대로 둡니다. */
+export async function clearManualDirty(years: readonly string[], since: number): Promise<void> {
+  await serialize(async () => {
+    if (dataCommits !== since) return;
+    await db.kv.put((await manualDirtyYears()).filter((y) => !years.includes(y)), KEYS.manualDirtyYears);
+    broadcastChanged([KEYS.manualDirtyYears]);
+  });
 }
 
 /** 백업에 실패했을 때 '마지막 백업 이후 변경됨' 표시를 복구합니다. */

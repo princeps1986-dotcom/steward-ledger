@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { reportReadFailure } from '../services/errorMessage';
 import { useDonationEpoch, useDonationMonths, useDonationYears, useMonthReader, useMonthsLoadFailed, useMonthsLoading, useMonthVersions } from '../contexts/DonationContext';
 import { AUDIT_KEY_RE, listAuditKeys } from '../services/storage/storageService';
 import { sumMonth, type MonthSums } from '../services/domain/periodSummary';
@@ -131,7 +132,7 @@ export function useReportFilters(loadData = true) {
     let stop = false;
     void listAuditKeys()
       .then((keys) => !stop && setAuditYears(keys.map((k) => AUDIT_KEY_RE.exec(k)![1])))
-      .catch(() => undefined);
+      .catch(reportReadFailure('이력이 있는 연도 목록을'));
     return () => {
       stop = true;
     };

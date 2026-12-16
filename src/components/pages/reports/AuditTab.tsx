@@ -20,14 +20,19 @@ function DonationLine({ v }: { v: AuditDonationView | null }) {
 const PAGE_SIZE = 50;
 
 export function AuditTab({ f }: { f: ReportFilters }) {
-  const logs = useAuditLogTab(f);
+  const { logs, failed } = useAuditLogTab(f);
   const paging = usePaging(logs.length, PAGE_SIZE, f.label);
   const showActor = !!desktop(); // 작업자는 로그인이 있는 PC앱에서만(브라우저 시연 모드에는 없음)
   return (
     <section className="card space-y-3 p-0">
       <p className="px-4 pt-3 text-sm text-gray-600">
-        <b>{f.label}</b> 보고서에 해당하는 내역의 수정·삭제 이력만 보여 줍니다. ({logs.length}건)
+        <b>{f.label}</b> 보고서에 해당하는 내역의 수정·삭제 이력만 보여 줍니다. {failed ? null : `(${logs.length}건)`}
       </p>
+      {failed ? (
+        <p role="alert" className="px-4 text-sm text-red-600">
+          이력을 모두 불러오지 못했습니다. 빠진 이력이 있을 수 있으니 다른 탭에 갔다가 다시 여세요.
+        </p>
+      ) : null}
       <div ref={paging.scrollRef} className="overflow-x-auto">
         <table className="w-full whitespace-nowrap">
           <thead>

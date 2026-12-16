@@ -16,7 +16,7 @@ import { useRestore } from './useRestore';
 
 export function useSettingsPage() {
   const settings = useSettings();
-  const { update, markBackupDone } = useSettingsActions();
+  const { update } = useSettingsActions();
   const years = useDonationYears();
   // 성도·헌금 내역이 없고 헌금 종류도 기본값 그대로면 복구할 것이 없으므로 전체 초기화를 쓸 수 없습니다.
   const offeringTypes = useOfferingTypes();
@@ -69,9 +69,9 @@ export function useSettingsPage() {
       const all = await isCompleteYearBackup(backupYear); // 다른 연도의 헌금·이력이 없을 때만 전체 백업으로 취급
       const name = await saveBackupFile('backup', [backupYear], (done, total) => setBackupProgress({ done, total }), isDesktop ? backupPassword : undefined);
       // 일부 연도만 저장한 백업은 마지막 백업 기록으로 치지 않습니다(저장하지 않은 연도에 변경이 남아 있을 수 있음).
-      if (all) await markBackupDone();
       // 기록 저장이 실패해도 파일은 저장됐으므로 '백업 실패'로 안내하지 않습니다.
-      await update((cur) => ({ manualBackupAt: { ...cur.manualBackupAt, [backupYear]: new Date().toISOString() } })).catch((e) => console.error('백업 시각 기록 실패', e));
+      const at = new Date().toISOString();
+      await update((cur) => ({ manualBackupAt: { ...cur.manualBackupAt, [backupYear]: at }, ...(all ? { lastBackupAt: at } : {}) })).catch((e) => console.error('백업 시각 기록 실패', e));
       closeBackup();
       setMessage({ kind: 'info', text: `${name} 백업 파일을 저장했습니다. (${backupYear}년)` });
     } catch (err) {
@@ -80,7 +80,7 @@ export function useSettingsPage() {
       setBusy(false);
       setBackupProgress(null);
     }
-  }, [markBackupDone, update, backupYear, backupBlocked, isDesktop, backupPassword, backupPassword2]);
+  }, [update, backupYear, backupBlocked, isDesktop, backupPassword, backupPassword2]);
   const closeBackup = () => {
     setBackupOpen(false);
     setBackupPassword('');

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type Dispatch, type SetStateAction } from 'react';
+import { reportReadFailure } from '../services/errorMessage';
 import { autoBackupLabel, formatDateTime } from '../services/domain/dates';
 import { decryptedBackup, interruptedRestore, isNdjsonFile, payloadBackup, restoreFromFile, scanBackupFile, planFor, unfinishedNotice, yearRowsOf, type BackupScan, type ReadableBackup } from '../services/backup/streamRestore';
 import { setRestoreProgress, withCheckingBackup, withRestoring } from '../services/backup/backupBusy';
@@ -189,7 +190,7 @@ export function useRestore({ backupBlocked, setBusy, setMessage }: { backupBlock
     let alive = true;
     void countYearDonations(restoreYear)
       .then((n) => alive && setCurrentYearCount(n))
-      .catch(() => undefined);
+      .catch(reportReadFailure('현재 헌금 건수를'));
     return () => {
       alive = false;
     };

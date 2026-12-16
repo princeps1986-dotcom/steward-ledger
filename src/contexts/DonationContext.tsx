@@ -37,6 +37,7 @@ import {
   type RowOps,
   type Write,
 } from '../services/storage/storageService';
+import { reportReadFailure } from '../services/errorMessage';
 import { subscribeExternalChanges } from '../services/storage/tabSyncChannel';
 import type { AppSettings, AuditLog, Donation, DonationDraft, DuplicateResolution, SaveBatch } from './types';
 
@@ -113,7 +114,7 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
   const monthRows = useRef(new Map<string, number>());
   const loadingMonths = useRef(new Set<string>());
   const staleMonths = useRef(new Set<string>());
-  const loadedAuditYears = useRef(new Set<string>());
+  const loadedAuditYears = useRef(new Map<string, Promise<void>>()); // 읽었거나 읽는 중인 연도 → 그 읽기(함께 기다리고 실패도 함께 앎)
   // 이력을 읽는 중인 연도 / 읽는 사이 이력이 바뀌어 다시 읽어야 하는 연도
   const loadingAuditYears = useRef(new Set<string>());
   const staleAuditYears = useRef(new Set<string>());
@@ -132,7 +133,7 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
       .then((list) => {
         if (token === yearsToken.current) setYears(list);
       })
-      .catch(() => undefined);
+      .catch(reportReadFailure('헌금이 있는 연도 목록을'));
   }, []);
 
   const evictOldYears = useCallback((budget = maxLoadedRows) => {
@@ -225,7 +226,7 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
       if (maybeEmptied) refreshYears();
     }
     const aKeys = Object.keys(aPatch);
-    for (const y of aKeys) loadedAuditYears.current.add(y);
+    for (const y of aKeys) loadedAuditYears.current.set(y, Promise.resolve());
     // 덧붙이기는 메모리에 올라간 연도에만 반영합니다(안 올라간 연도는 불러올 때 최신 값을 읽음).
     const appendYears = Object.keys(aAppend);
     if (aKeys.length || appendYears.length) {
@@ -301,9 +302,7 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
 
   const ensureYear = useCallback((year: string) => ensureMonths(monthsOfYear(year)), [ensureMonths]);
 
-  const ensureAuditYear = useCallback(async (year: string) => {
-    if (loadedAuditYears.current.has(year)) return;
-    loadedAuditYears.current.add(year);
+  const readAuditYear = useCallback(async (year: string) => {
     loadingAuditYears.current.add(year);
     const gen = generation.current;
     const ag = auditGen.current;
@@ -314,15 +313,24 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
         staleAuditYears.current.delete(year);
         list = (await getItem<AuditLog[]>(auditKey(year))) ?? [];
       } while (staleAuditYears.current.has(year));
-    } catch {
-      loadedAuditYears.current.delete(year); // 읽기에 실패하면 다음에 다시 읽습니다(빈 목록으로 굳지 않게).
-      return;
+    } catch (e) {
+      if (gen === generation.current && ag === auditGen.current) loadedAuditYears.current.delete(year); // 읽기에 실패하면 다음에 다시 읽습니다(빈 목록으로 굳지 않게).
+      throw e;
     } finally {
       loadingAuditYears.current.delete(year);
     }
     if (gen !== generation.current || ag !== auditGen.current) return; // 읽는 동안 복원·초기화(reloadAll)나 이력 내리기가 있었으면 버립니다.
     setAudits((prev) => (prev[year] ? prev : { ...prev, [year]: list }));
   }, []);
+  /** 그 연도의 이력을 메모리에 올립니다. 읽지 못하면 오류를 던집니다(0건으로 보이지 않게 부르는 쪽이 알림). */
+  const ensureAuditYear = useCallback(
+    (year: string): Promise<void> => {
+      const p = loadedAuditYears.current.get(year) ?? readAuditYear(year);
+      loadedAuditYears.current.set(year, p);
+      return p;
+    },
+    [readAuditYear],
+  );
 
   const releaseAudits = useCallback(() => {
     auditGen.current++;

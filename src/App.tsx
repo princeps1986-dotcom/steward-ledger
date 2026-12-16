@@ -55,7 +55,7 @@ export function App() {
   }, []);
   const backup = useAutoBackupBridge();
   const restoring = useRestoring();
-  const reminder = useBackupReminder(backup.failure, () => goPage('settings'));
+  const reminder = useBackupReminder(backup.failures, () => goPage('settings'));
   return (
     <>
       {restoring ? <RestoringOverlay /> : null}

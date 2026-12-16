@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAllAudits, useDonationActions, useDonationYears } from '../contexts/DonationContext';
 import { useNameTag } from './useNameTag';
 import { useOfferingTypeById } from '../contexts/OfferingTypeContext';
@@ -33,16 +33,21 @@ export function useAuditLogTab(f: ReportFilters) {
   const audits = useAllAudits();
   const typeById = useOfferingTypeById();
   const tagOf = useNameTag(true);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    for (const y of years) void ensureAuditYear(y);
-    // 헌금을 모두 지운 해도 이력은 남으므로, 이력이 저장된 연도도 불러옵니다(헌금 연도 목록이 바뀌면 다시 확인).
-    void listAuditKeys()
-      .then((keys) => keys.forEach((k) => void ensureAuditYear(AUDIT_KEY_RE.exec(k)![1])))
-      .catch(() => undefined);
+    let live = true;
+    setFailed(false);
+    // 헌금을 모두 지운 해도 이력은 남으므로, 이력이 저장된 연도를 모두 불러옵니다(헌금 연도 목록이 바뀌면 다시 확인).
+    listAuditKeys()
+      .then((keys) => Promise.all(keys.map((k) => ensureAuditYear(AUDIT_KEY_RE.exec(k)![1]))))
+      .catch(() => live && setFailed(true)); // 0건으로 보이지 않게 화면에 알립니다.
+    return () => {
+      live = false;
+    };
   }, [ensureAuditYear, years]);
 
   const { isRange, week, year, months } = f;
-  return useMemo(() => {
+  const logs = useMemo(() => {
     const describe = (d: Donation | null): AuditDonationView | null =>
       d
         ? {
@@ -67,4 +72,5 @@ export function useAuditLogTab(f: ReportFilters) {
       return { ...common, actionLabel: '기간 삭제', before: null, after: null, summary };
     });
   }, [audits, typeById, tagOf, isRange, week, year, months]);
+  return { logs, failed };
 }

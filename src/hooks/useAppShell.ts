@@ -2,17 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { demoClearButton, useDemoActive, useDemoCreating } from '../services/demo/demoState';
 import { useDonationYears } from '../contexts/DonationContext';
 import { useSettings, useSettingsActions, useSettingsSelector } from '../contexts/SettingsContext';
-import { interruptedRestore, unfinishedNotice } from '../services/backup/streamRestore';
+import { interruptedRestore, unfinishedNotice, type RestoreMarker } from '../services/backup/streamRestore';
 import { buildAutoBackup, PERIODIC_BACKUP_INTERVAL_MS, runPeriodicBackup } from '../services/backup/autoBackupService';
 import { saveBackupFile } from '../services/backup/backupService';
-import { isRestoring } from '../services/backup/backupBusy';
+import { isRestoring, useRestoring } from '../services/backup/backupBusy';
 import { formatDateTime } from '../services/domain/dates';
-import { manualDirtyYears } from '../services/storage/storageService';
+import { KEYS, manualDirtyYears } from '../services/storage/storageService';
 import { allowed } from '../services/auth/access';
 import { setClosingNotice, useClosingNotice } from '../services/auth/closing';
 import type { Action } from '../services/auth/roles';
 import { desktop } from '../services/desktopBridge';
 import { hasUnsavedChanges } from './unsavedChanges';
+import { useStored } from './useStored';
 
 export type PageKey = 'input' | 'members' | 'offerings' | 'reports' | 'settings' | 'admin' | 'accountLog' | 'help';
 
@@ -63,13 +64,15 @@ export function useAppNav() {
  */
 export type AutoSaveStatus = { state: 'saving' } | { state: 'done'; at: string } | null;
 
-export function useAutoBackupBridge(): { failure: string | null; closing: boolean; skipBackup(): void; autoSave: AutoSaveStatus } {
+export function useAutoBackupBridge(): { failures: (string | null)[]; closing: boolean; skipBackup(): void; autoSave: AutoSaveStatus } {
   const settings = useSettings();
   const loaded = useSettingsSelector((s) => s.loaded);
   const { markBackupDone, update } = useSettingsActions();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const [failure, setFailure] = useState<string | null>(null);
+  // 종류마다 따로 둡니다: 한 칸에 두면 나중 것이 앞의 것을 덮습니다.
+  const [periodicFailure, setPeriodicFailure] = useState<string | null>(null);
+  const [closeFailure, setCloseFailure] = useState<string | null>(null);
   const [autoSave, setAutoSave] = useState<AutoSaveStatus>(null);
   // 종료 중 자동 백업을 만드는 동안 true: 화면을 덮는 안내를 보여 주고 백업이 끝나면 앱이 종료됩니다(잠금 화면도 같은 값을 읽음).
   const closing = useClosingNotice();
@@ -102,8 +105,8 @@ export function useAutoBackupBridge(): { failure: string | null; closing: boolea
         const res = await runPeriodicBackup(settingsRef.current);
         if (res) {
           // 바뀐 연도만 담은 10분 백업은 '마지막 전체 백업' 시각을 바꾸지 않습니다. 바뀐 연도를 몰라 전체를 담았을 때만 갱신합니다.
-          if (res.full) await markBackupDone();
-          setFailure((f) => (f?.startsWith('주기 백업') ? null : f));
+          if (res.full) await markBackupDone().catch((e) => console.error('백업 시각 기록 실패', e)); // 파일은 저장됐으므로 실패로 알리지 않습니다.
+          setPeriodicFailure(null);
           setAutoSave({ state: 'done', at: new Date().toISOString() });
           window.clearTimeout(hideTimer);
           hideTimer = window.setTimeout(() => setAutoSave(null), 6000); // 완료 표시는 잠시 보여 주고 사라집니다.
@@ -112,7 +115,7 @@ export function useAutoBackupBridge(): { failure: string | null; closing: boolea
         }
       } catch (e) {
         setAutoSave(null);
-        setFailure(`주기 백업에 실패했습니다 (${formatDateTime(new Date().toISOString())}): ${e instanceof Error ? e.message : String(e)}`);
+        setPeriodicFailure(`주기 백업에 실패했습니다 (${formatDateTime(new Date().toISOString())}): ${e instanceof Error ? e.message : String(e)}`);
       }
     };
     const timer = window.setInterval(() => void tick(), PERIODIC_BACKUP_INTERVAL_MS);
@@ -133,22 +136,14 @@ export function useAutoBackupBridge(): { failure: string | null; closing: boolea
         // 정상적으로 성공한 종료 백업 시각만 남깁니다(실패·백업 없이 종료는 ok가 아님). 종료 백업은 전체이므로 더 새로우면 전체 백업 시각도 함께, 한 번에 씁니다.
         await update({ lastCloseBackupAt: status.at, ...(!last || status.at > last ? { lastBackupAt: status.at } : {}) });
       } else {
-        setFailure(`지난 종료 시 자동 백업에 실패했습니다 (${formatDateTime(status.at)}): ${status.error ?? '알 수 없는 오류'}`);
+        setCloseFailure(`지난 종료 시 자동 백업에 실패했습니다 (${formatDateTime(status.at)}): ${status.error ?? '알 수 없는 오류'}`);
       }
       await api.ackAutoBackupStatus();
     })();
   }, [loaded, update]);
 
-  // 지난 복원이 끝나지 않고 중단됐는지 시작할 때 한 번 알려 줍니다(같은 백업으로 다시 복원하면 됨).
-  useEffect(() => {
-    if (!loaded) return;
-    void interruptedRestore()
-      .then((m) => m && setFailure(m.kind === 'demo' ? `시연 데이터 생성이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). 설정에서 ${demoClearButton()}로 정리하세요.` : `지난 복원이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). ${unfinishedNotice(m)}`))
-      .catch(() => setFailure('지난 복원이 끝까지 되었는지 확인하지 못했습니다. 필요하면 설정에서 같은 백업 파일로 다시 복원하세요.'));
-  }, [loaded]);
-
   const skipBackup = useCallback(() => desktop()?.skipBackup(), []);
-  return { failure, closing, skipBackup, autoSave };
+  return { failures: [periodicFailure, closeFailure], closing, skipBackup, autoSave };
 }
 
 const MANUAL_BACKUP_DAYS = 30;
@@ -173,36 +168,45 @@ export function pastYearsReminder(years: readonly string[], manualBackupAt: Read
   return stale.length ? `지난 연도(${stale.join(', ')}년)의 백업 파일이 없거나, 저장한 뒤에 내용이 바뀌었을 수 있습니다. 설정에서 그 연도의 백업 파일을 저장해 USB 등에 보관하세요.` : null;
 }
 
-/** 백업 권고 배너 */
-export function useBackupReminder(autoBackupFailure: string | null, goSettings: () => void) {
+/** 끊긴 복원·시연 데이터 만들기가 남긴 표시의 안내 문구(없으면 null) */
+function unfinishedText(m: RestoreMarker | null, error: boolean): string | null {
+  if (error) return '지난 복원이 끝까지 되었는지 확인하지 못했습니다. 필요하면 설정에서 같은 백업 파일로 다시 복원하세요.';
+  if (!m) return null;
+  if (m.kind === 'demo') return `시연 데이터 생성이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). 설정에서 ${demoClearButton()}로 정리하세요.`;
+  return `복원이 끝나지 않고 중단되었습니다(${formatDateTime(m.startedAt)}). ${unfinishedNotice(m)}`;
+}
+
+/** 백업 권고와 경고 배너 */
+export function useBackupReminder(failures: readonly (string | null)[], goSettings: () => void) {
   const settings = useSettings();
   const loaded = useSettingsSelector((s) => s.loaded);
   const { markBackupDone } = useSettingsActions();
   const years = useDonationYears();
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   // 시연 중에는 백업을 권하지 않고 [지금 백업]도 없습니다(시연 데이터는 백업하지 않음).
   const demoActive = useDemoActive();
   const demoCreating = useDemoCreating() !== null;
   const demoBlocked = demoActive || demoCreating;
-  // 직접 백업한 뒤 바뀐 연도(시작할 때와 연도 목록·백업 기록이 바뀔 때 다시 읽음). 읽지 못하면 다음에 다시 봅니다.
-  const [changedYears, setChangedYears] = useState<string[]>([]);
-  useEffect(() => {
-    if (desktop() && loaded) void manualDirtyYears().then(setChangedYears, () => undefined);
-  }, [loaded, years, settings.manualBackupAt]);
+  const changed = useStored(KEYS.manualDirtyYears, manualDirtyYears);
+  const changedYears = changed.error ? years : (changed.value ?? []); // 확인하지 못했으면 바뀐 것으로 보고 백업을 권합니다.
+  // 끊긴 복원: 저장소의 표시를 그대로 따라갑니다(다시 복원하거나 초기화하면 사라짐). 복원하는 동안과 시연 데이터를 만드는 동안의 표시는 정상입니다.
+  const restoring = useRestoring();
+  const marker = useStored(KEYS.restoreMarker, interruptedRestore);
+  const unfinished = restoring || demoCreating ? null : unfinishedText(marker.value ?? null, marker.error);
 
-  let text: string | null = null;
-  let tone: 'warn' | 'error' = 'warn';
-  if (autoBackupFailure) {
-    text = autoBackupFailure;
-    tone = 'error';
-  } else if (demoBlocked) {
-    text = null;
-  } else if (desktop() && allowed('backup:create') && loaded && years.length > 0) {
+  let advice: string | null = null;
+  if (!demoBlocked && desktop() && allowed('backup:create') && loaded && years.length > 0) {
     // 직접 백업은 한 해씩 저장하므로, 가장 최근 연도는 백업 시각으로, 지난 연도는 저장한 뒤 바뀌었는지로 판단합니다(헌금이 없으면 백업할 연도가 없어 권하지 않음).
     const latestYear = [...years].sort().pop()!;
-    text = [manualBackupReminder(latestYear, settings.manualBackupAt[latestYear], Date.now()), pastYearsReminder(years, settings.manualBackupAt, changedYears)].filter(Boolean).join(' ') || null;
+    advice = [manualBackupReminder(latestYear, settings.manualBackupAt[latestYear], Date.now()), pastYearsReminder(years, settings.manualBackupAt, changedYears)].filter(Boolean).join(' ') || null;
   }
+
+  // 급한 것부터 하나씩 보여 줍니다. [닫기]는 지금 보이는 문구만 닫습니다(백업 권고를 닫았다고 나중의 실패까지 숨기지 않게).
+  const errors = [unfinished, ...failures].filter((t): t is string => !!t);
+  const text = [...errors, ...(advice ? [advice] : [])].find((t) => !dismissed.includes(t)) ?? null;
+  const tone: 'warn' | 'error' = text && errors.includes(text) ? 'error' : 'warn';
+  const dismiss = useCallback(() => text && setDismissed((d) => [...d, text]), [text]);
 
   const backupNow = useCallback(async () => {
     // 데스크톱 앱의 직접 백업은 사용자가 정한 암호가 필요하므로 설정 정보의 [백업 파일 저장]으로 안내합니다.
@@ -212,13 +216,13 @@ export function useBackupReminder(autoBackupFailure: string | null, goSettings: 
       // 'backup_날짜_시각'은 종료 백업 이름이라 오래된 것이 정리되므로(최근 10개+달마다 1개만 남김) 직접 백업은 다른 이름으로 저장합니다.
       await saveBackupFile('backup_manual');
       await markBackupDone();
-      setDismissed(true);
+      dismiss();
     } catch {
       // 저장 창에서 취소했거나 저장에 실패하면 백업한 것으로 기록하지 않고 안내 배너를 그대로 둡니다.
     } finally {
       setBusy(false);
     }
-  }, [markBackupDone, goSettings]);
+  }, [markBackupDone, goSettings, dismiss]);
 
-  return { visible: !!text && !dismissed, text, tone, busy, canBackup: !demoBlocked, backupNow, dismiss: () => setDismissed(true) };
+  return { visible: !!text, text, tone, busy, canBackup: !demoBlocked, backupNow, dismiss };
 }
