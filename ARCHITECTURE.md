@@ -234,7 +234,7 @@ interface BackupEnvelope {    // 백업 파일
 ### 7.4 연타 방지
 React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못합니다. `hooks/exclusive.ts`의 `createExclusive(ref)`가 **진행 중에 들어온 호출을 즉시 무시**하고 끝나면(실패해도) 풀립니다. 헌금 저장(Enter·Ctrl+Enter·[저장]·큰 금액/중복 확인창)과 저장 취소, 성도 등록·수정 폼, 일괄 영수증 PDF 저장에 적용합니다. 컴포넌트·훅에서는 단추마다 `useExclusive()`를 하나씩 둡니다: 모든 확인창의 [확인](`ConfirmFooter`), PIN 저장, 교회 정보·큰 금액 기준·헌금 종류 저장과 활성/비활성·삭제 확인, 기간 삭제의 건수 세기, 보고서의 [파일 열기]·[폴더 열기]. 두 번 실행돼도 결과가 같은 작업도 막습니다(변경 기록이 한 줄 더 남거나 창이 두 번 열리지 않게). 불러오기 창(성도 명단·헌금 내역)은 저장하는 동안 Esc·바깥 클릭으로 닫히지 않습니다.
 
-**저장하지 않은 입력 지키기:** 메뉴를 옮기면 화면이 새로 그려져 입력이 사라지므로, 화면은 `useUnsavedChanges(dirty)`(`hooks/unsavedChanges.ts`)로 저장 안 한 입력이 있다고 알리고, `useAppNav`의 메뉴 이동은 그 표시가 있으면 [머무르기]·[버리고 이동]을 먼저 묻습니다(헌금 입력, 교회 정보, 큰 금액 기준). 창을 닫을 때도 같은 표시를 봅니다: 종료 백업 요청(`backup:request`)에 화면이 `{ unsaved: true }`로 답하면 main(`runAutoBackup`)이 [닫지 않기]·[입력 버리고 닫기]를 묻고, 버리고 닫으면 `discardUnsaved`로 백업을 다시 요청합니다. 헌금 입력 날짜는 앱을 닫을 때까지 기억해 다른 메뉴에 다녀와도 지난 주일로 돌아가지 않습니다. 금액·PIN·연락처 칸은 전각 숫자도 보통 숫자로 바꿔 받습니다(`amount.ts`의 `onlyDigits`, NFKC). 금액은 만·천·억 단위 표기도 계산하고(`koreanUnitAmount`: '10만원'이 10원이 되지 않게), 알아볼 수 없는 단위 표기는 칸을 비웁니다. 이름은 `memberRules.ts`의 `cleanText`로 NFC로 붙이고 보이지 않는 글자(폭 없는 공백 등)를 지운 뒤 저장·비교합니다. 성도별 영수증 폴더 이름이 Windows 장치 이름(CON·NUL·COM1 등)이면 뒤에 `_`를 붙입니다.
+**저장하지 않은 입력 지키기:** 메뉴를 옮기면 화면이 새로 그려져 입력이 사라지므로, 화면은 `useUnsavedChanges(dirty)`(`hooks/unsavedChanges.ts`)로 저장 안 한 입력이 있다고 알리고, `useAppNav`의 메뉴 이동은 그 표시가 있으면 [머무르기]·[버리고 이동]을 먼저 묻습니다(헌금 입력, 교회 정보, 큰 금액 기준, 성도 등록·수정 창, 헌금 수정·삭제 창, 헌금 종류 추가·수정 창). 창을 닫을 때도 같은 표시를 봅니다: 종료 백업 요청(`backup:request`)에 화면이 `{ unsaved: true }`로 답하면 main(`runAutoBackup`)이 [닫지 않기]·[입력 버리고 닫기]를 묻고, 버리고 닫으면 `discardUnsaved`로 백업을 다시 요청합니다. 헌금 입력 날짜는 앱을 닫을 때까지 기억해 다른 메뉴에 다녀와도 지난 주일로 돌아가지 않습니다. 금액·PIN·연락처 칸은 전각 숫자도 보통 숫자로 바꿔 받습니다(`amount.ts`의 `onlyDigits`, NFKC). 금액은 만·천·억 단위 표기도 계산하고(`koreanUnitAmount`: '10만원'이 10원이 되지 않게), 알아볼 수 없는 단위 표기는 칸을 비웁니다. 이름은 `memberRules.ts`의 `cleanText`로 NFC로 붙이고 보이지 않는 글자(폭 없는 공백 등)를 지운 뒤 저장·비교합니다. 성도별 영수증 폴더 이름이 Windows 장치 이름(CON·NUL·COM1 등)이면 뒤에 `_`를 붙입니다.
 
 ## 8. 보고서
 
@@ -437,7 +437,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 16. 테스트
 
-`npm test` (Vitest, 95개 파일, 743건 — 2026-12-17 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
+`npm test` (Vitest, 96개 파일, 746건 — 2026-12-17 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
 
 | 영역 | 파일 | 검증 |
 | :--- | :--- | :--- |

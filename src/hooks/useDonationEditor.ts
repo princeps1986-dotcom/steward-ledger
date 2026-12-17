@@ -8,6 +8,7 @@ import { isDateInRange, isValidDateString, withWeekday } from '../services/domai
 import { validateReason } from '../services/domain/donationOps';
 import { currentHeadOf } from '../services/domain/memberRules';
 import { memberLabel } from '../services/domain/search';
+import { useUnsavedChanges } from './unsavedChanges';
 
 type EditorMode = 'EDIT' | 'DELETE';
 
@@ -18,6 +19,9 @@ interface EditDraft {
   memo: string;
   reason: string;
 }
+
+/** 창을 열 때의 값 */
+const draftOf = (d: Donation): EditDraft => ({ date: d.date, offeringTypeId: d.offeringTypeId, amount: formatNumber(d.amount), memo: d.memo ?? '', reason: '' });
 
 /** 보고서 상세 리스트 행의 수정/삭제. 사유는 필수입니다. */
 export function useDonationEditor() {
@@ -30,18 +34,13 @@ export function useDonationEditor() {
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useUnsavedChanges(!!target && !!draft && JSON.stringify(draft) !== JSON.stringify(draftOf(target)));
 
   const open = useCallback((d: Donation, m: EditorMode) => {
     setTarget(d);
     setMode(m);
     setError(null);
-    setDraft({
-      date: d.date,
-      offeringTypeId: d.offeringTypeId,
-      amount: formatNumber(d.amount),
-      memo: d.memo ?? '',
-      reason: '',
-    });
+    setDraft(draftOf(d));
   }, []);
   const close = useCallback(() => {
     setTarget(null);

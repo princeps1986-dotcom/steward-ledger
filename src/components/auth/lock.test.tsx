@@ -299,5 +299,6 @@ describe('잠금 보완', () => {
     await act(() => vi.advanceTimersByTimeAsync(15 * 60 * 1000 + 100));
     expect(dialogs()[0].closest('[inert]')).not.toBeNull();
     expect(document.querySelector('[data-lock-screen]')!.closest('[inert]')).toBeNull();
+    expect(document.querySelector('[data-lock-screen]')!.classList.contains('no-print')).toBe(true); // 잠긴 채 저장한 PDF에 찍히지 않게
   });
 });

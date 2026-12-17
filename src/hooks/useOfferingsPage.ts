@@ -80,6 +80,13 @@ export function useOfferingsPage() {
   })();
   useUnsavedChanges(thresholdDirty);
   const [form, setForm] = useState<FormState | null>(null);
+  const [opened, setOpened] = useState<FormState | null>(null); // 창을 열 때의 값
+  useUnsavedChanges(!!form && JSON.stringify(form) !== JSON.stringify(opened));
+  const openForm = useCallback((f: FormState) => {
+    setError(null);
+    setForm(f);
+    setOpened(f);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   /** 삭제 흐름: 입력된 헌금이 있으면 안내(notice)만, 없으면 확인(confirming) 후 삭제 */
   const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
@@ -101,14 +108,10 @@ export function useOfferingsPage() {
     endDrag();
   }, [dragId, drop, sorted, reorder, endDrag]);
 
-  const openNew = useCallback(() => {
-    setError(null);
-    setForm(emptyForm(nextOrder));
-  }, [nextOrder]);
+  const openNew = useCallback(() => openForm(emptyForm(nextOrder)), [openForm, nextOrder]);
 
   const openEdit = useCallback((t: OfferingType) => {
-    setError(null);
-    setForm({
+    openForm({
       id: t.id,
       name: t.name,
       displayArea: t.displayArea,
@@ -116,7 +119,7 @@ export function useOfferingsPage() {
       sortOrder: String(t.sortOrder),
       isActive: t.isActive,
     });
-  }, []);
+  }, [openForm]);
 
   const setField = useCallback(
     <K extends keyof FormState>(k: K) =>

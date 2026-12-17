@@ -7,6 +7,7 @@ import { DEFAULT_POSITION, normalizePosition, positionOptions } from '../service
 import { memberLabel } from '../services/domain/search';
 import { compareKo } from '../services/domain/compare';
 import type { PickerOption } from '../components/shared/MemberPicker';
+import { useUnsavedChanges } from './unsavedChanges';
 
 /** 성도 등록/수정 폼 (성도 화면과 빠른 등록 모달 공용) */
 export function useMemberForm(opts: { initial: MemberDraft; editingId?: string; onSaved(m: Member): void }) {
@@ -14,6 +15,8 @@ export function useMemberForm(opts: { initial: MemberDraft; editingId?: string; 
   const { saveMember } = useMemberActions();
   // 직분이 비어 있는 기존 성도는 선택 목록 기본값(성도)으로 표시
   const [draft, setDraft] = useState<MemberDraft>(() => ({ ...opts.initial, position: normalizePosition(opts.initial.position) || DEFAULT_POSITION }));
+  const [opened] = useState(draft); // 창을 열 때의 값
+  useUnsavedChanges(JSON.stringify(draft) !== JSON.stringify(opened));
   // 목록에 없는 기존 직분(예: 집사)은 값이 유실되지 않도록 항목에 추가. 선택 중 목록이 바뀌지 않게 초기값 기준으로 고정
   const positionChoices = useMemo(() => positionOptions(opts.initial.position), [opts.initial.position]);
   const [error, setError] = useState<string | null>(null);

@@ -8,6 +8,7 @@ import { setCurrentUser } from '../services/auth/currentUser';
 import { resetAllData } from '../services/backup/backupService';
 import type { DesktopApi } from '../services/desktopBridge';
 import { monthWrite, readMonth, transact } from '../services/storage/storageService';
+import { hasUnsavedChanges } from './unsavedChanges';
 import { useDonationEditor } from './useDonationEditor';
 
 // 1.5.0 전에 저장된 1원 단위 기록
@@ -51,5 +52,15 @@ describe('useDonationEditor 금액 단위', () => {
     for (const c of '3만5000') act(() => result.current.setField('amount')(result.current.draft!.amount + c));
     expect(result.current.draft!.amount).toBe('35,000');
     expect(result.current.error).toContain('숫자만');
+  });
+
+  it('고친 내용이 있을 때만 저장하지 않은 입력으로 알린다', () => {
+    const { result } = renderHook(() => useDonationEditor(), { wrapper: AppProviders });
+    act(() => result.current.open(old, 'EDIT'));
+    expect(hasUnsavedChanges()).toBe(false);
+    act(() => result.current.setField('memo')('메모'));
+    expect(hasUnsavedChanges()).toBe(true);
+    act(() => result.current.close());
+    expect(hasUnsavedChanges()).toBe(false);
   });
 });

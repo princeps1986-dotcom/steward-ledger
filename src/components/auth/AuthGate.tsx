@@ -88,7 +88,8 @@ function LockScreen({ email, hasPin, reloaded = false, unlockWithPin, unlockWith
     setError(null);
   };
   return createPortal(
-    <div data-lock-screen className="pointer-events-auto fixed inset-0 z-[100] overflow-auto" role="dialog" aria-modal="true" aria-label="잠금">
+    // no-print: PDF 저장 위치를 고르는 동안 잠겨도 보고서 파일에 잠금 화면이 찍히지 않게 합니다.
+    <div data-lock-screen className="no-print pointer-events-auto fixed inset-0 z-[100] overflow-auto" role="dialog" aria-modal="true" aria-label="잠금">
       <AuthCard
         title="잠겨 있습니다"
         lead={reloaded ? `${email ?? ''} 계정의 화면을 다시 불러와 잠갔습니다. 저장하지 않은 입력은 사라졌습니다.` : `${email ?? ''} 계정의 화면을 잠갔습니다. 입력하던 내용은 그대로입니다.`}
