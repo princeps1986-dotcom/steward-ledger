@@ -1,4 +1,5 @@
 import type { ChurchInfo, Donation, Member, OfferingType } from '../../contexts/types';
+import { onlyDigits } from './amount';
 import { compareFixed, compareKo } from './compare';
 import { familyKeyOf } from './family';
 import { currentHeadOf, registeredDateOf } from './memberRules';
@@ -27,7 +28,7 @@ const FIELD_LABELS: [keyof ChurchInfo, string][] = [
 
 /** 사업자등록번호(고유번호) 입력값을 숫자 10자리까지 받아 000-00-00000 모양으로 맞춥니다(입력 중에도 씀). */
 export function formatRegistrationNo(input: string): string {
-  const d = input.replace(/\D/g, '').slice(0, 10);
+  const d = onlyDigits(input).slice(0, 10);
   return [d.slice(0, 3), d.slice(3, 5), d.slice(5)].filter(Boolean).join('-');
 }
 

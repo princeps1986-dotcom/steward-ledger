@@ -19,6 +19,12 @@ describe('sortForList', () => {
 });
 
 describe('filterByDonor', () => {
+  it('맥·웹에서 복사해 속 글자가 다른 이름으로도 내역을 찾는다', () => {
+    const list = [{ donorDisplayName: '김 철수' }] as Donation[];
+    expect(filterByDonor(list, '김철수'.normalize('NFD'))).toHaveLength(1);
+    expect(filterByDonor(list, '김철수\u200b')).toHaveLength(1);
+  });
+
   it('returns everything for an empty query and keeps anonymous rows', () => {
     expect(filterByDonor(list, '  ')).toHaveLength(4);
   });

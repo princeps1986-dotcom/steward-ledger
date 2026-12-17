@@ -77,6 +77,7 @@ describe('기부금영수증 계산', () => {
     expect(formatRegistrationNo('124 81 00998 7')).toBe('124-81-00998');
     expect(formatRegistrationNo('1248')).toBe('124-8');
     expect(formatRegistrationNo('12')).toBe('12');
+    expect(formatRegistrationNo('１２４－８１－００９９８')).toBe('124-81-00998');
     expect(formatRegistrationNo('abc')).toBe('');
   });
 
