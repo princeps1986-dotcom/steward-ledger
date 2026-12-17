@@ -191,6 +191,25 @@ describe('desktop save functions use the streaming sessions', () => {
 });
 
 describe('runPeriodicBackup', () => {
+  it('백업하는 동안 새 성도와 그 헌금을 저장해도 파일에 헌금만 남지 않는다', async () => {
+    const f = fakeSink();
+    let saved = false;
+    fakeDesktop({
+      ...f.sink,
+      write: async (id, line) => {
+        await f.sink.write(id, line);
+        if (saved || f.final().length < 2) return;
+        saved = true; // 둘째 줄을 쓴 직후(2월 헌금을 읽기 전)에 등록하고 저장
+        await transact(async () => ({ writes: [{ key: KEYS.members, value: [{ id: 'm9', name: '새성도', isActive: true }] }], result: 0 }));
+        await transact(async () => ({ writes: [rowWrite('2026-02', { puts: [{ ...d('n', '2026-02-08'), memberId: 'm9' }], deletes: [] })], result: 0 }));
+      },
+    });
+    await runPeriodicBackup({ ...DEFAULT_SETTINGS, autoBackupEnabled: true });
+    const lines = f.final().map((l) => JSON.parse(l) as { t?: string; data: { id: string }[] });
+    expect(lines.filter((l) => l.t === 'donations').flatMap((l) => l.data.map((x) => x.id))).toContain('n');
+    expect(lines.find((l) => l.t === 'members')!.data.map((m) => m.id)).toEqual(['m9']);
+  });
+
   it('does nothing when nothing changed since the last backup', async () => {
     const f = fakeSink();
     const specs = fakeDesktop(f.sink);

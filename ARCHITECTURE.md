@@ -302,7 +302,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 | 기능 | 함수 | 설명 |
 | :--- | :--- | :--- |
-| 만들기 | `backupLines(years?)`, `streamBackup`·`desktopSink`, `createBackupBlob(years?)`, `saveBackupFile(prefix, years?, onProgress?, password?)` | 선택 연도의 헌금을 한 달치씩 줄로 만들고 끝 줄에 체크섬을 붙인다. 성도·종류는 항상 전부. |
+| 만들기 | `backupLines(years?)`, `streamBackup`·`desktopSink`, `createBackupBlob(years?)`, `saveBackupFile(prefix, years?, onProgress?, password?)` | 선택 연도의 헌금을 한 달치씩 줄로 만들고 끝 줄에 체크섬을 붙인다. 성도·종류는 항상 전부 담고, 백업 중에 새로 등록한 성도의 헌금만 담기지 않도록 헌금 뒤에 맨 나중에 읽는다. |
 | 검사 | `validation.parseAndValidateBackup` | SHA-256 체크섬과 형식 검증, 이전 스키마(v1→v2) 자동 변환 |
 | 복원 | `streamRestore.restoreFromFile(file, scan, years, overwrite?, full?)` | 줄 단위 백업을 달마다 저장. 예전 한 덩어리 JSON도 검사 후 `payloadBackup`으로 줄 단위처럼 감싸 같은 함수로 복원(복원 규칙은 한 곳) |
 | 전체 교체 | `replaceAllData(payload)` | 시연 데이터·초기화용(단일 트랜잭션, 큰 데이터에는 한도 있음) |
@@ -437,7 +437,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 16. 테스트
 
-`npm test` (Vitest, 96개 파일, 751건 — 2026-12-17 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
+`npm test` (Vitest, 96개 파일, 752건 — 2026-12-17 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
 
 | 영역 | 파일 | 검증 |
 | :--- | :--- | :--- |

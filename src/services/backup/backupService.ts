@@ -36,14 +36,12 @@ const BACKUP_READ_BATCH = 6;
 const ndjsonLine = (o: unknown): string => `${JSON.stringify(o)}\n`;
 
 /**
- * 백업의 줄을 하나씩 만듭니다(줄 단위 JSON, NDJSON). 머리글 → 성도 → 헌금 종류 → 연도별 이력 → 월별 헌금 순이며, 한 번에 한 달치만
+ * 백업의 줄을 하나씩 만듭니다(줄 단위 JSON, NDJSON). 머리글 → 연도별 이력 → 월별 헌금 → 성도 → 헌금 종류 순이며, 한 번에 한 달치만
  * 메모리에 올라갑니다. 마지막 SHA-256 줄은 main이 붙입니다. years를 주면 그 연도의 헌금·이력만 담습니다(성도·헌금 종류는 항상 전부).
  */
 export async function* backupLines(opts: { years?: readonly string[]; onMonthRead?: (ym: string) => Promise<void> } = {}): AsyncGenerator<string> {
   const want = opts.years ? new Set(opts.years) : null;
   yield ndjsonLine({ ndjson: NDJSON_VERSION, appVersion: APP_VERSION, exportedAt: new Date().toISOString() });
-  yield ndjsonLine({ t: 'members', data: (await getItem<Member[]>(KEYS.members)) ?? [] });
-  yield ndjsonLine({ t: 'offeringTypes', data: (await getItem<OfferingType[]>(KEYS.offeringTypes)) ?? [] });
   const auditKeys = (await listAuditKeys()).filter((k) => !want || want.has(AUDIT_KEY_RE.exec(k)![1]));
   for (let i = 0; i < auditKeys.length; i += BACKUP_READ_BATCH) {
     const chunk = auditKeys.slice(i, i + BACKUP_READ_BATCH);
@@ -55,6 +53,9 @@ export async function* backupLines(opts: { years?: readonly string[]; onMonthRea
     await opts.onMonthRead?.(ym);
     yield ndjsonLine({ t: 'donations', ym, data });
   }
+  // 성도·종류는 맨 나중에 읽습니다: 백업하는 동안 새로 등록하고 헌금까지 저장해도, 담긴 헌금의 성도·종류가 파일에서 빠지지 않게.
+  yield ndjsonLine({ t: 'members', data: (await getItem<Member[]>(KEYS.members)) ?? [] });
+  yield ndjsonLine({ t: 'offeringTypes', data: (await getItem<OfferingType[]>(KEYS.offeringTypes)) ?? [] });
 }
 
 /** 백업을 받아 파일로 쓰는 쪽(데스크톱 앱의 main). 세션 번호로 서로 다른 백업이 섞이지 않게 합니다. */
