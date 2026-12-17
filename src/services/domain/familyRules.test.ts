@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Member } from '../../contexts/types';
 import { planMerge, restoredLists } from '../backup/mergeRules';
-import { applyMemberSave, canDeactivate, currentHeadOf, EMPTY_MEMBER_DRAFT, linkedHeadIdOf, type MemberDraft } from './memberRules';
+import { applyMemberSave, canDeactivate, currentHeadOf, EMPTY_MEMBER_DRAFT, linkedHeadIdOf, phoneLast4Of, type MemberDraft } from './memberRules';
 
 const m = (id: string, isActive: boolean, isFamilyHead = false, familyGroupId = 'g'): Member => ({ id, name: id, position: '', isFamilyHead, familyGroupId, isActive, createdAt: '', updatedAt: '' });
 const save = (list: Member[], draft: Partial<MemberDraft>, id?: string) => applyMemberSave(list, { ...EMPTY_MEMBER_DRAFT, ...draft }, id);
@@ -21,6 +21,29 @@ describe('묶음의 현재 대표자', () => {
     expect(named.ok && named.saved.familyGroupId).toBe('g');
     const head = save(list, { name: 'b', isFamilyHead: true }, 'b');
     expect(head.ok && currentHeadOf(head.members, 'g')?.id).toBe('b');
+  });
+});
+
+describe('이름과 연락처가 같은 성도', () => {
+  const p = (id: string, name: string, phoneLast4?: string, isActive = true): Member => ({ ...m(id, isActive), name, phoneLast4, familyGroupId: undefined });
+
+  it('등록과 수정을 막고, 연락처가 다르거나 없으면 동명이인으로 받는다', () => {
+    const list = [p('a', '김철수', '1234'), p('b', '이영희', '5678', false), p('c', '김철수', '9999')];
+    expect(save(list, { name: '김 철수', phoneLast4: '1234' })).toMatchObject({ ok: false, error: expect.stringContaining('이미 있습니다') });
+    expect(save(list, { name: '이영희', phoneLast4: '5678' })).toMatchObject({ ok: false, error: expect.stringContaining('[복구]') });
+    expect(save(list, { name: '김철수', phoneLast4: '1234' }, 'c').ok).toBe(false);
+    expect(save(list, { name: '김철수', phoneLast4: '4321' }).ok).toBe(true);
+    expect(save(list, { name: '김철수' }).ok).toBe(true);
+  });
+
+  it('이미 겹쳐 있던 성도도 직분은 고칠 수 있고 연락처를 바꿔 풀 수 있다', () => {
+    const list = [p('a', '김철수', '1234'), p('b', '김철수', '1234')];
+    expect(save(list, { name: '김철수', phoneLast4: '1234', position: '집사' }, 'b').ok).toBe(true);
+    expect(save(list, { name: '김철수', phoneLast4: '1235' }, 'b').ok).toBe(true);
+  });
+
+  it('전화번호 전체를 붙여넣으면 마지막 4자리를 쓴다', () => {
+    expect(['010-1234-5678', '1234-5678', '０１０１２３４５６７８', '5678', '56789', '56'].map(phoneLast4Of)).toEqual(['5678', '5678', '5678', '5678', '5678', '56']);
   });
 });
 

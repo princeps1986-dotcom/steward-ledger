@@ -1,4 +1,5 @@
 import type { Member } from '../../contexts/types';
+import { onlyDigits } from './amount';
 import { formatDateTime, isValidDateString, todayString } from './dates';
 import { newId, nowIso } from './ids';
 import { normalizePosition } from './positions';
@@ -76,6 +77,24 @@ export const cleanText = (s: string): string => s.normalize('NFC').replace(/[\u2
 // cleanText: 맥에서 온 풀린 한글, 복사해 온 보이지 않는 글자가 섞여도 겉보기가 같으면 같은 이름으로 봅니다.
 export const compact = (s: string): string => cleanText(s).replace(/\s/g, '');
 
+/** 연락처 칸에 넣은 값 → 뒷 4자리. 전화번호 전체를 붙여넣으면 마지막 4자리를 쓰고, 4자리 뒤에 한 글자를 더 치면 그 글자만 버립니다. */
+export function phoneLast4Of(raw: string): string {
+  const d = onlyDigits(raw);
+  return d.length > 5 ? d.slice(-4) : d.slice(0, 4);
+}
+
+/** 이름과 연락처 뒷 4자리가 모두 같은 다른 성도(비활성 포함)가 있으면 안내 문구. 연락처가 없으면 동명이인일 수 있어 막지 않습니다. */
+function duplicateError(members: readonly Member[], d: MemberDraft, editingId?: string): string | null {
+  if (!d.phoneLast4) return null;
+  const key = compact(d.name);
+  const same = (m: Member) => m.phoneLast4 === d.phoneLast4 && compact(m.name) === key;
+  const me = members.find((m) => m.id === editingId);
+  if (me && same(me)) return null; // 이름·연락처를 바꾸지 않은 수정: 예전에 이미 겹쳐 등록된 성도도 직분·묶음은 고칠 수 있게
+  const other = members.find(same);
+  if (!other) return null;
+  return `이름과 연락처 뒷자리가 같은 성도가 이미 있습니다: ${other.name} (${d.phoneLast4})${other.isActive ? '' : ' — 비활성 성도입니다. 성도 정보에서 [비활성 성도 포함]을 켜고 [복구]하세요.'}`;
+}
+
 function base(d: MemberDraft): Pick<Member, 'name' | 'position' | 'phoneLast4'> {
   return {
     name: cleanText(d.name).trim(),
@@ -89,12 +108,13 @@ const newGroupId = (list: readonly Member[], m: Member): string => (list.some((o
 
 /**
  * 성도 저장 규칙 (PRD §3.2 합산 묶음 규칙)
+ * - 이름과 연락처 뒷 4자리가 모두 같은 성도가 있으면 불가
  * - 대표자 지정: 그룹이 없으면 familyGroupId = 본인 id(예전 묶음이 쓰고 있으면 새 번호)
  * - 기존 그룹 구성원을 대표자로 지정: 그룹 ID는 유지하고 isFamilyHead만 이전(비활성 성도는 활성 구성원이 있으면 불가)
  * - 구성원이 남아 있는 대표자는 해제 불가(묶음에 다른 활성 대표자가 있으면 가능)
  */
 export function applyMemberSave(members: Member[], draft: MemberDraft, editingId?: string): MemberSaveResult {
-  const err = validateDraft(draft);
+  const err = validateDraft(draft) ?? duplicateError(members, draft, editingId);
   if (err) return { ok: false, error: err };
   const now = nowIso();
   // 배열만 복사하고, 바꾸는 성도만 그 자리에서 복사합니다(불러오기처럼 여러 번 부를 때 전체를 매번 복사하지 않도록).

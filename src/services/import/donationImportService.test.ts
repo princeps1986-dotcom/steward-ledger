@@ -242,3 +242,6 @@ describe('붙여넣은 표 읽기', () => {
   });
 });
 
+it('전각 숫자 연락처도 보통 숫자로 읽는다', () => {
+  expect(normalizeDonationRows([row({ 연락처뒷4자리: '１２３４' })]).rows[0].phoneLast4).toBe('1234');
+});

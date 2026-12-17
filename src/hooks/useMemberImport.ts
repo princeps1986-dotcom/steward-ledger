@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useMemberActions, useMembers } from '../contexts/MemberContext';
+import { onlyDigits } from '../services/domain/amount';
 import { downloadText } from '../services/downloadBridge';
 import { createExclusive } from './exclusive';
 import {
@@ -108,7 +109,7 @@ export function useMemberImport(onDone: () => void) {
 
   const updateRow = useCallback(
     (rowNo: number, patch: Pick<ImportRow, 'name' | 'position' | 'phoneLast4'>) => {
-      const fixed = { name: patch.name.trim(), position: patch.position.trim(), phoneLast4: patch.phoneLast4.replace(/[^0-9]/g, '') };
+      const fixed = { name: patch.name.trim(), position: patch.position.trim(), phoneLast4: onlyDigits(patch.phoneLast4) };
       setRows((prev) => prev && prev.map((r) => (r.rowNo === rowNo ? { ...r, ...fixed } : r)));
       // 고치면 다른 성도와 겹칠 수 있으므로 덮어쓰기는 다시 고르게 합니다.
       unmark(rowNo);

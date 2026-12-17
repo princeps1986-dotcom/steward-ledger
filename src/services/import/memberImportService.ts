@@ -1,4 +1,5 @@
 import type { Member } from '../../contexts/types';
+import { onlyDigits } from '../domain/amount';
 import { nowIso } from '../domain/ids';
 import { applyMemberSave, cleanText, compact, EMPTY_MEMBER_DRAFT } from '../domain/memberRules';
 import { normalizePosition } from '../domain/positions';
@@ -134,7 +135,7 @@ export function normalizeRows(raw: Record<string, string>[]): ImportRow[] {
     line: Number(rec[LINE_KEY]) || i + 2,
     name: pick(rec, HEADER_ALIASES.name),
     position: pick(rec, HEADER_ALIASES.position),
-    phoneLast4: pick(rec, HEADER_ALIASES.phoneLast4).replace(/[^0-9]/g, ''),
+    phoneLast4: onlyDigits(pick(rec, HEADER_ALIASES.phoneLast4)),
     isHead: /^(y|yes|예|o|1|true|대표자|세대주)$/i.test(pick(rec, HEADER_ALIASES.isHead)),
     headName: pick(rec, HEADER_ALIASES.headName),
   }));

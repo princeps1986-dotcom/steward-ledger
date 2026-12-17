@@ -3,7 +3,7 @@ import { useMemberImport } from '../../../hooks/useMemberImport';
 import { usePaging } from '../../../hooks/usePaging';
 import { ImportModal, ImportSource } from '../../shared/ImportModal';
 import { Pager } from '../../shared/Pager';
-import { onlyDigits } from '../../../services/domain/amount';
+import { phoneLast4Of } from '../../../services/domain/memberRules';
 import { normalizePosition, positionOptions } from '../../../services/domain/positions';
 
 const PAGE_SIZE = 100;
@@ -87,7 +87,7 @@ function ImportBody({ onClose, onBusy }: { onClose(): void; onBusy(busy: boolean
                       inputMode="numeric"
                       aria-label={`${r.line}행 연락처`}
                       value={edit.phoneLast4}
-                      onChange={(e) => setEditing({ ...edit, phoneLast4: onlyDigits(e.target.value).slice(0, 4) })}
+                      onChange={(e) => setEditing({ ...edit, phoneLast4: phoneLast4Of(e.target.value) })}
                       onKeyDown={keys}
                     />
                   ) : null;

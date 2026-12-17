@@ -1,5 +1,5 @@
 import type { Donation, DonationDraft, Member, OfferingType } from '../../contexts/types';
-import { parseAmount } from '../domain/amount';
+import { onlyDigits, parseAmount } from '../domain/amount';
 import { isDateInRange, isValidDateString } from '../domain/dates';
 import { compact } from '../domain/memberRules';
 import { LINE_KEY, pick, rowNotes, splitPastedTable } from './memberImportService';
@@ -96,7 +96,7 @@ export function normalizeDonationRows(raw: Record<string, string>[]): { rows: Do
   const rows = raw.map((rec, i) => {
     const rawName = pick(rec, ALIASES.name);
     // 엑셀이 앞자리 0을 지운 값(0123 → 123)을 성도 명단 불러오기처럼 4자리로 되돌립니다. 빈 값은 그대로 둡니다.
-    const column = pick(rec, ALIASES.phoneLast4).replace(/[^0-9]/g, '').replace(/^\d{1,3}$/, (d) => d.padStart(4, '0'));
+    const column = onlyDigits(pick(rec, ALIASES.phoneLast4)).replace(/^\d{1,3}$/, (d) => d.padStart(4, '0'));
     // 띄어쓰기 없는 "이름(1234)"만 이름과 뒷4자리로 나눕니다. 연락처 열의 값과 다르면 나누지 않아 오류로 보이게 합니다.
     const paren = /^(\S+?)[(（](\d{4})[)）]$/.exec(rawName);
     const split = paren && (!column || column === paren[2]);

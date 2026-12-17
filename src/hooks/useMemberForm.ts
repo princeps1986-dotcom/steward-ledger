@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useMemberActions, useMembers } from '../contexts/MemberContext';
 import type { Member } from '../contexts/types';
-import { onlyDigits } from '../services/domain/amount';
-import type { MemberDraft } from '../services/domain/memberRules';
+import { phoneLast4Of, type MemberDraft } from '../services/domain/memberRules';
 import { DEFAULT_POSITION, normalizePosition, positionOptions } from '../services/domain/positions';
 import { memberLabel } from '../services/domain/search';
 import { compareKo } from '../services/domain/compare';
@@ -38,7 +37,7 @@ export function useMemberForm(opts: { initial: MemberDraft; editingId?: string; 
         setDraft((d) => {
           const next = { ...d, [key]: value };
           if (key === 'isFamilyHead' && value === true) next.headMemberId = '';
-          if (key === 'phoneLast4') next.phoneLast4 = onlyDigits(String(value)).slice(0, 4);
+          if (key === 'phoneLast4') next.phoneLast4 = phoneLast4Of(String(value));
           return next;
         });
       },
