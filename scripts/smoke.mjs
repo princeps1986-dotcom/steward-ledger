@@ -2,6 +2,7 @@
 // 사용: npm run build 후 `npm run smoke`. 개발 실행은 실제 사용자 데이터(%APPDATA%\StewardLedger) 대신 임시 폴더를 씁니다(STEWARD_TEST_APPDATA).
 // SMOKE_EXE(포장된 앱)는 디버깅 포트로 붙을 수 없으므로 다른 검사는 하지 않습니다.
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -113,6 +114,12 @@ async function runChecks() {
   const peek = await ev('window.desktop.openBackupReader("auto:backup_20200101_000000.slbk").then(() => "통과됨", (e) => e.message)');
   check('백업 IPC: 로그인 없이는 백업 내용을 읽을 수 없음', peek.includes('권한이 없습니다'), peek);
   check('백업: 쓰다 끊긴 임시 파일은 앱 시작 때 지워짐', !existsSync(join(backupDir, STALE_TMP)));
+  const earlyBackup = await ev(`window.desktop.backupBegin({ kind: 'close' }).then(() => "통과됨", (e) => e.message)`);
+  check('백업 IPC: 로그인 없이는 종료·주기 백업도 시작할 수 없음', earlyBackup.includes('권한이 없습니다'), earlyBackup);
+  // 아래 백업 시험은 기본 관리자로 로그인해서 합니다(처음 쓰는 PC라 본인 확인 없이 비밀번호를 만듦). 비밀번호는 출력하지 않습니다.
+  const smokePw = `Aa1!${randomBytes(9).toString('hex')}`;
+  const signedIn = await ev(`(async () => { const f = { email: 'admin@smoke.test', password: ${JSON.stringify(smokePw)} }; const c = await window.desktop.authCreatePassword(f); if (c.error) return 'create: ' + c.error; const l = await window.desktop.authLogin(f); return l.error ? 'login: ' + l.error : l.role; })()`);
+  check('로그인 IPC: 기본 관리자가 비밀번호를 만들고 로그인', signedIn === 'admin', String(signedIn));
   // 포장하지 않은 실행에서는 백업 폴더를 임시 폴더로 바꿀 수 있어, 백업 쓰기·검증·이름 바꾸기·보관 정리를 끝까지 시험합니다.
   const written = await ev(`(async () => { const id = await window.desktop.backupBegin({ kind: 'periodic', dir: 'C:/Windows/Temp/evil' }); await window.desktop.backupWrite(id, JSON.stringify({ ndjson: 3 }) + String.fromCharCode(10)); await window.desktop.backupWrite(id, JSON.stringify({ t: 'members', data: [] }) + String.fromCharCode(10)); return await window.desktop.backupEnd(id); })()`);
   check('백업 IPC: 주기 백업 파일이 검증을 거쳐 저장됨', typeof written === 'string' && /autosave_\d{8}_\d{6}\.slbk$/.test(written) && existsSync(written), String(written));
@@ -143,6 +150,7 @@ async function runChecks() {
   check('PC 키: 같은 키로 검증됨(체크섬 통과)', (await ev(`window.desktop.verifyBackupFile(${JSON.stringify(latest?.path)})`)) === '');
   check('PC 키: 이 PC의 키로 잠긴 백업으로 인식됨', JSON.stringify(await ev(`window.desktop.inspectBackupFile(${JSON.stringify(latest?.path)})`)) === '{"kind":"pc"}');
 
+  await ev('window.desktop.authLogout()');
   // 기부금영수증 성도별 PDF: 로그인 없이는 저장 위치도 알려 주지 않고 쓰지도 않습니다(관리자·재정담당만).
   const receiptCalls = await ev('Promise.all([window.desktop.receiptBaseInfo(), window.desktop.receiptSavePdfTo("documents", "2026_기부금_영수증", "a", "a.pdf")])');
   check('영수증 IPC: 로그인 없이는 저장 위치 안내·PDF 저장 모두 거절', receiptCalls.every((r) => r?.error?.includes('권한이 없습니다')), JSON.stringify(receiptCalls));
