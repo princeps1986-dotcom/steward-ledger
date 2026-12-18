@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { DonationProvider, useDonationActions } from '../contexts/DonationContext';
 import { REPORT_DELAY_MS, useReportFilters } from './useReportFilters';
+import { breakStorage, restoreStorage } from '../services/storage/testLedger';
 
 const wrapper = ({ children }: { children: ReactNode }) => <DonationProvider>{children}</DonationProvider>;
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -64,10 +64,9 @@ describe('useReportFilters 분기·연도 요약', () => {
   });
 
   it('합계를 읽지 못하면 불러오는 중을 끝내고 실패로 알립니다', async () => {
-    const { db } = await import('../services/storage/db');
     const { result } = renderHook(() => useReportFilters(), { wrapper });
     await waitFor(() => expect(result.current.pending).toBe(false));
-    db.close({ disableAutoOpen: true }); // 이후 읽기가 모두 실패
+    breakStorage(); // 이후 읽기가 모두 실패
     try {
       act(() => {
         result.current.setPeriodType('YEAR');
@@ -77,7 +76,7 @@ describe('useReportFilters 분기·연도 요약', () => {
       await waitFor(() => expect(result.current.loadFailed).toBe(true));
       expect(result.current.pending).toBe(false);
     } finally {
-      await db.open();
+      restoreStorage();
     }
   });
 });

@@ -1,7 +1,6 @@
-import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditLog, Donation } from '../../contexts/types';
-import { db } from '../storage/db';
+import { resetStorage } from '../storage/testLedger';
 import { countYearDonations, getItem, listDonationMonths, monthWrite, readMonth, transact } from '../storage/storageService';
 import { auditKey, KEYS } from '../storage/keys';
 import { backupLines } from './backupService';
@@ -20,9 +19,7 @@ async function makeBackup(name = 'b.json'): Promise<File> {
 const gzip = async (f: File): Promise<File> => new File([await new Response(f.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()], `${f.name}.gz`);
 
 beforeEach(async () => {
-  await db.kv.clear();
-  await db.donations.clear();
-  await db.audits.clear();
+  resetStorage();
   await transact(async () => ({ writes: [monthWrite('2025-03', [d('a', '2025-03-02')]), monthWrite('2026-01', [d('b', '2026-01-04'), d('c', '2026-01-11')])], result: 0 }));
 });
 

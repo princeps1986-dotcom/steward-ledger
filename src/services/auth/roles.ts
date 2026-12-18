@@ -42,4 +42,7 @@ export function can(role: Role | null | undefined, action: Action): boolean {
   return !!role && (ALLOWED[action] as readonly Role[]).includes(role);
 }
 
+/** 역할이 모자랄 때의 문구(저장소 쓰기 길목 storage/ledgerStore.ts도 씁니다) */
+export const NOT_ALLOWED = '이 작업을 할 권한이 없습니다.';
+
 export const ROLE_LABEL: Record<Role, string> = { admin: '관리', finance: '재정담당', viewer: '열람' };

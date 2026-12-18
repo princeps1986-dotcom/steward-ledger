@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../../contexts/AppProviders';
@@ -7,7 +6,7 @@ import type { Donation } from '../../../contexts/types';
 import type { ReportFilters } from '../../../hooks/useReportFilters';
 import type { usePersonalReport } from '../../../hooks/usePersonalReport';
 import type { DesktopApi } from '../../../services/desktopBridge';
-import { db } from '../../../services/storage/db';
+import { resetStorage } from '../../../services/storage/testLedger';
 import { ReceiptModal } from './ReceiptModal';
 
 const donation = { id: 'd1', memberId: 'm1', donorDisplayName: '김철수', offeringTypeId: 't1', amount: 100_000, date: '2026-03-01' } as Donation;
@@ -22,7 +21,7 @@ const r = {
 const f = { year: '2026', basis: 'CURRENT' } as unknown as ReportFilters;
 
 beforeEach(async () => {
-  await db.kv.clear();
+  resetStorage();
 });
 afterEach(() => {
   cleanup();

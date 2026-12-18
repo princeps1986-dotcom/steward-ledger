@@ -1,9 +1,8 @@
-import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackupPayload, Donation, Member } from '../../contexts/types';
 import { setCurrentUser } from '../auth/currentUser';
 import type { DesktopApi } from '../desktopBridge';
-import { db } from '../storage/db';
+import { resetStorage } from '../storage/testLedger';
 import { getItem, KEYS, listDonationMonths, monthWrite, readMonth, transact, wipeDonationsWrites } from '../storage/storageService';
 import { sha256Hex } from '../backup/validation';
 import { DEFAULT_SETTINGS } from '../../contexts/types';
@@ -120,8 +119,7 @@ const real: Member = { id: 'real-1', name: '김철수', position: '', isFamilyHe
 beforeEach(async () => {
   vi.stubGlobal('window', {}); // 기본은 브라우저(시연 생성은 브라우저에서만). PC앱 시험은 fakeDesktop()으로 바꿉니다.
   setCurrentUser({ email: 'a@b.c', role: 'admin' }); // 데스크톱 모드를 흉내 내는 시험은 로그인한 관리자로 진행
-  await db.kv.clear();
-  await db.donations.clear();
+  resetStorage();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -157,7 +155,7 @@ describe('create and remove demo data', () => {
     await transact(async () => ({ writes: [monthWrite('2026-01', [don('a', '2026-01-04')])], result: 0 }));
     await expect(createDemoData({ spec: SMALL, today: NOW })).rejects.toThrow('데이터가 있어');
     expect((await readMonth('2026-01')).map((x) => x.id)).toEqual(['a']);
-    await db.donations.clear();
+    resetStorage();
     await transact(async () => ({ writes: [{ key: KEYS.members, value: [real] }], result: 0 }));
     await expect(createDemoData({ spec: SMALL, today: NOW })).rejects.toThrow('데이터가 있어');
     expect(await getItem<Member[]>(KEYS.members)).toHaveLength(1);

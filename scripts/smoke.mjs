@@ -87,8 +87,9 @@ async function runChecks() {
   check('보안: 위치 권한이 거부됨', perm === 'denied', perm);
   check('저장소: 영구 저장소 권한이 허용됨', (await ev('navigator.storage.persisted()')) === true);
   check('보안: 오른쪽 버튼 메뉴가 막힘', (await ev('(() => { const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; })()')) === true);
-  const db = await ev(`new Promise((res, rej) => { const r = indexedDB.open('church-offering-ledger'); r.onsuccess = () => { const d = r.result; const o = { v: d.version, s: [...d.objectStoreNames].sort().join(',') }; d.close(); res(JSON.stringify(o)); }; r.onerror = () => rej(r.error); })`);
-  check('저장소: kv·donations·audits가 만들어짐', JSON.parse(db).s === 'audits,donations,kv', db);
+  // 장부 저장소(암호화 SQLite)는 로그인한 뒤에만 열리고, 로그인 전에는 저장소 IPC가 모두 거절된다.
+  const ledgerCalls = await ev('Promise.all([window.desktop.ledgerOpen(), window.desktop.ledgerCall("getItems", [["members"]]), window.desktop.ledgerCall("commit", [[{ key: "members", value: [] }], {}, "admin"]), window.desktop.ledgerStartOver()])');
+  check('저장소 IPC: 로그인 없이는 열기·읽기·쓰기·새로 시작 모두 거절', ledgerCalls.every((r) => r?.error === '로그인이 필요합니다.' && !('value' in r)), JSON.stringify(ledgerCalls));
   // 로그인 전: 화면에는 계정(이메일·역할)만 오가고 비밀번호·해시는 없다. 등록 안 된 이메일은 로그인이 거절되고 [가입하기] 상태로 보인다.
   check('로그인 IPC: 로그인 전 상태', JSON.stringify(await ev('window.desktop.authStatus()')) === '{"email":null,"role":null,"locked":false,"hasPin":false,"isDefaultAdmin":false}');
   const loginResult = await ev('window.desktop.authLogin({ email: "nobody@x.co", password: "Abcd1234!" })');
@@ -104,8 +105,6 @@ async function runChecks() {
   // 데이터 열쇠는 로그인한 사람에게만 넘긴다(로그인 전에 열쇠를 요청해도 거절).
   const keyAsk = await ev('window.desktop.dataKey()');
   check('열쇠 IPC: 로그인 없이는 데이터 열쇠를 주지 않음', keyAsk?.error === '로그인이 필요합니다.' && !('key' in keyAsk), JSON.stringify(keyAsk));
-  const keyReplace = await ev('window.desktop.dataKeyReplace()');
-  check('열쇠 IPC: 로그인 없이는 열쇠 교체도 거절', keyReplace?.error === '로그인이 필요합니다.' && !('key' in keyReplace), JSON.stringify(keyReplace));
   // 계정·역할 관리는 로그인한 관리자만(로그인 없이는 목록·등록·역할 변경 모두 거절).
   const userCalls = await ev('Promise.all([window.desktop.usersList(), window.desktop.usersApprove("x@y.co", "admin"), window.desktop.usersRemove("x@y.co"), window.desktop.usersResetPassword("x@y.co"), window.desktop.usersSetRole("x@y.co", "viewer"), window.desktop.usersSetDisabled("x@y.co", true), window.desktop.usersLog()])');
   check('계정 관리 IPC: 로그인 없이는 모두 거절', userCalls.every((r) => r?.error === '로그인이 필요합니다.'), JSON.stringify(userCalls));

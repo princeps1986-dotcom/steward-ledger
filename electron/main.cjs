@@ -14,6 +14,7 @@ const { createGuards, createReloadGuard, isTrustedSender } = require('./guards.c
 const authConfig = require('./authConfig.cjs');
 const { createUserStore, mailOf } = require('./userStore.cjs');
 const { createDataKeyStore } = require('./dataKey.cjs');
+const { createLedgerDb } = require('./ledgerDb.cjs');
 const { createCloudStore } = require('./cloudUpload.cjs');
 const { verifyAccessJwt, createVerifyList, createVerifiedEmails } = require('./emailVerify.cjs');
 const { parseRestoreLog } = require('./restoreLog.cjs');
@@ -337,6 +338,8 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   const devEnv = (name) => (!app.isPackaged && process.env[name]) || '';
   // 저장 데이터를 잠그는 열쇠(electron/dataKey.cjs). 계정 목록의 앵커(목록이 없어졌을 때 다시 관리자가 될 계정)도 이 파일에 함께 둡니다.
   const dataKeys = createDataKeyStore({ safeStorage, dir: app.getPath('userData'), log, stamp });
+  // 장부 저장소(electron/ledgerDb.cjs): 데이터 열쇠로 파일 전체를 암호화한 SQLite. 로그인한 뒤 ledger:open으로 엽니다.
+  const ledger = createLedgerDb({ dir: app.getPath('userData') });
   // 계정 목록은 DPAPI로 잠가 둡니다(메모장으로 고치면 풀리지 않아 거절).
   const defaultAdmin = devEnv('STEWARD_DEFAULT_ADMIN') || authConfig.defaultAdmin;
   const users = createUserStore({
@@ -509,10 +512,59 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
       }
     }),
   );
-  // 열쇠를 바꾸면 기존 데이터를 영구히 못 열게 되므로 관리자만 합니다(역할 표의 data:reset과 같은 권한).
+  // 장부 저장소 열기(로그인 뒤). 열쇠를 풀 수 없으면 DATA_KEY_UNREADABLE, 열쇠는 풀리는데 파일과 맞지 않으면 KEY_MISMATCH를 code로 돌려주고
+  // hasData(저장소 파일이 있는지)를 함께 보내 화면이 '비었으면 새로 시작 / 데이터가 있으면 안내'를 정하게 합니다.
   handle(
-    'data:key-replace',
-    withSession(async (me) => (me.role === 'admin' ? { key: (await dataKeys.replaceUnreadable()).toString('base64') } : { error: '관리자만 할 수 있습니다. 관리자에게 문의하세요.' })),
+    'ledger:open',
+    withSession(async () => {
+      if (ledger.isOpen()) return { ok: true };
+      let key;
+      try {
+        key = await dataKeys.getDataKey();
+      } catch (err) {
+        log.warn('data key', err && err.code);
+        return { error: String((err && err.message) || err), code: err && err.code, hasData: ledger.exists() };
+      }
+      try {
+        ledger.open(key);
+        return { ok: true };
+      } catch (err) {
+        log.warn('ledger open', err && err.code);
+        if (err && err.code === 'SQLITE_NOTADB') return { error: '데이터 열쇠가 저장된 데이터와 맞지 않습니다(열쇠 파일이 지워졌거나 바뀌었습니다).', code: 'KEY_MISMATCH', hasData: true };
+        return { error: String((err && err.message) || err), code: err && err.code };
+      }
+    }),
+  );
+  // 저장소 함수 호출. 커밋의 역할은 여기서 로그인 정보로 채웁니다(화면을 우회해도 열람자는 쓸 수 없음).
+  handle(
+    'ledger:call',
+    withSession(async (me, method, args) => {
+      try {
+        return { value: ledger.call(String(method), args, me.role) };
+      } catch (err) {
+        if (err && String(err.code || '').startsWith('SQLITE_')) log.warn('ledger', method, err.code);
+        return { error: String((err && err.message) || err), code: err && err.code };
+      }
+    }),
+  );
+  // 새로 시작(관리자, 화면에서 확인한 뒤): 열 수 없는 저장소 파일을 지우지 않고 .old로 남기고 빈 저장소를 엽니다.
+  // 열쇠를 풀 수 없으면 열쇠도 .old로 남기고 새로 만듭니다. 지금 열쇠로 열리는 멀쩡한 파일은 건드리지 않습니다.
+  handle(
+    'ledger:start-over',
+    adminOnly(async () => {
+      let key = null;
+      try {
+        key = await dataKeys.getDataKey();
+      } catch (err) {
+        if (!err || err.code !== 'DATA_KEY_UNREADABLE') throw err;
+      }
+      if (key && ledger.opensWith(key)) return { error: '데이터 열쇠가 정상이라 지우지 않습니다. 앱을 다시 시작해 보세요.' };
+      if (!key) key = await dataKeys.replaceUnreadable();
+      ledger.retire(stamp());
+      ledger.open(key);
+      log.info('ledger start over');
+      return { ok: true };
+    }),
   );
   // main이 실제로 막는 역할 제한: 계정·역할 관리는 관리자만, 업데이트·직접 백업 만들기는 관리자·재정담당만.
   // 헌금 저장·복원·초기화는 화면(렌더러)의 저장소 작업이라 main이 막을 수 없고 화면 규칙으로 막습니다(src/services/auth/access.ts).
@@ -604,4 +656,6 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   });
 
   app.on('window-all-closed', () => app.quit());
+  // 저장소 파일을 닫아 WAL 내용을 본 파일로 옮깁니다(닫지 않아도 커밋한 것은 남지만 다음 실행이 빨라짐).
+  app.on('will-quit', () => ledger.close());
 }

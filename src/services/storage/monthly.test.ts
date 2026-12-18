@@ -1,4 +1,3 @@
-import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import type { Donation } from '../../contexts/types';
 import { replaceAllData } from '../backup/backupService';

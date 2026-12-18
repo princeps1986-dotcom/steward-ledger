@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ChangeEvent } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,9 +6,9 @@ import { AppProviders } from '../contexts/AppProviders';
 import { useMemberActions } from '../contexts/MemberContext';
 import { EMPTY_MEMBER_DRAFT } from '../services/domain/memberRules';
 import { readImportFile } from '../services/import/memberImportService';
-import { db } from '../services/storage/db';
 import { readMonth } from '../services/storage/storageService';
 import { useDonationImport } from './useDonationImport';
+import { testStore } from '../services/storage/testLedger';
 
 vi.mock('../services/import/memberImportService', async (orig) => ({
   ...(await orig<typeof import('../services/import/memberImportService')>()),
@@ -59,9 +58,11 @@ describe('useDonationImport 저장 흐름', () => {
     await act(() => result.current.imp.onPaste('성도이름\t헌금종류\t금액\n오세라(7788)\t십일조\t5000'));
     act(() => result.current.imp.setDefaultDate('2026-08-02'));
     await waitFor(() => expect(result.current.imp.canSave).toBe(true));
-    const broken = vi.spyOn(db.donations, 'where').mockImplementation(() => {
+    const fail = () => {
       throw new Error('읽기 실패');
-    });
+    };
+    const spies = (['readMonth', 'readDay', 'findDuplicateRow'] as const).map((m) => vi.spyOn(testStore, m).mockImplementation(fail));
+    const broken = { mockRestore: () => spies.forEach((sp) => sp.mockRestore()) };
     act(() => result.current.imp.setDefaultDate('2026-08-09'));
     await waitFor(() => expect(result.current.imp.error).toContain('읽지 못해'));
     expect(result.current.imp.preview).toEqual([]);

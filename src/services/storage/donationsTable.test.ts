@@ -1,8 +1,7 @@
-import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Donation } from '../../contexts/types';
 import { applyRowOps } from '../domain/donationOps';
-import { db } from './db';
+import { resetStorage } from './testLedger';
 import {
   countDonationsOfType,
   findDonationById,
@@ -23,8 +22,7 @@ const ids = (l: Donation[]) => l.map((x) => x.id);
 const put = (ym: string, ...list: Donation[]) => transact(async () => ({ writes: [rowWrite(ym, { puts: list, deletes: [] })], result: null }));
 
 beforeEach(async () => {
-  await db.kv.clear();
-  await db.donations.clear();
+  resetStorage();
 });
 
 /** 색인 조회(findDuplicateRow)와 비교하는 기준 구현: 목록을 처음부터 훑어 [날짜+성도+종류]가 같은 첫 내역을 찾습니다(무명 제외). */
