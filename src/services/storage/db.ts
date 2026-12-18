@@ -1,3 +1,4 @@
+// shortcut: 예전 저장소(IndexedDB)에서 옮길 때만 씁니다(migrateFromIndexedDb.ts). 모든 PC가 SQLite 저장소 버전으로 바뀐 뒤 이 파일·dexie·fake-indexeddb를 지웁니다.
 import Dexie, { type Table } from 'dexie';
 import type { AuditLog, Donation } from '../../contexts/types';
 import { AUDIT_KEY_RE } from './keys';

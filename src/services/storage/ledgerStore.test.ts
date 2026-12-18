@@ -38,6 +38,26 @@ describe('저장 단계의 권한 확인', () => {
     testStore.commit([{ key: KEYS.settings, value: { theme: 'DARK', lockedYears: [] } }], {}, 'admin');
   });
 
+  it('열람자는 화면 표시용 설정만 바꿀 수 있고, 자동 백업 끄기 같은 설정과 다른 표시는 못 쓴다', () => {
+    testStore.commit([{ key: KEYS.settings, value: { theme: 'DARK', seenVersion: '9.9.9' } }], {}, 'viewer'); // 저장된 설정이 없어도(기본값과 비교)
+    expect(() => testStore.commit([{ key: KEYS.settings, value: { theme: 'DARK', seenVersion: '9.9.9', autoBackupEnabled: false } }], {}, 'viewer')).toThrow(NOT_ALLOWED);
+    expect(() => testStore.commit([{ key: KEYS.restoreMarker, value: { at: 'x' } }], {}, 'viewer')).toThrow(NOT_ALLOWED);
+    expect(() => testStore.commit([{ key: KEYS.dirty, value: false }], {}, 'viewer')).toThrow(NOT_ALLOWED);
+    testStore.commit([{ key: KEYS.settings, value: { autoBackupEnabled: false } }], {}, 'finance');
+  });
+
+  it('표기명·입력 시각이 빠진 예전 행도 멈추지 않고 저장한다', () => {
+    const { donorDisplayName: _n, createdAt: _c, ...old } = don('o', '2026-02-01');
+    testStore.commit([{ key: 'donations_2026-02', value: [old as Donation] }], { ignoreYearLocks: true }, 'admin');
+    expect(rawDonations().map((d) => [d.id, d.donorDisplayName, d.createdAt])).toEqual([['o', '', '']]);
+  });
+
+  it('다른 연도에 남은 같은 내역(strayRowKeys)을 id로 찾는다', () => {
+    testStore.commit([{ key: 'donations_2025-03', value: null, rowOps: { puts: [don('a', '2025-03-02'), don('b', '2025-03-09')], deletes: [] } }, { key: 'donations_2026-01', value: null, rowOps: { puts: [don('a2', '2026-01-04')], deletes: [] } }], {}, 'admin');
+    const ids = [...Array.from({ length: 700 }, (_, i) => `x${i}`), 'b', 'a2'];
+    expect(testStore.strayRowKeys(ids, ['2026'])).toEqual([['2025-03-09', 'b']]);
+  });
+
   it('옮기기를 마친 뒤에는 옮기기 쓰기로 데이터를 바꿀 수 없다', () => {
     testStore.migrateFinish();
     expect(() => testStore.migrateWrite([{ key: CLEAR_DONATIONS_KEY, value: null }])).toThrow('이미 옮긴');

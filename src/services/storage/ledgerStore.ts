@@ -3,7 +3,7 @@
 //  - 시연 웹: 브라우저용 SQLite를 메모리에서(storage/webLedger.ts).
 //  - 시험: Node의 SQLite를 메모리에서(src/testSetup.ts).
 // main이 이 파일을 형식만 지우고 바로 실행하므로, 실행 때 불러오는 파일은 '.ts'를 붙여 적고 형식만 지워지는 문법만 씁니다(enum·namespace 금지).
-import type { AuditLog, Donation } from '../../contexts/types';
+import { DEFAULT_SETTINGS, type AuditLog, type Donation } from '../../contexts/types.ts';
 import { can, NOT_ALLOWED, type Role } from '../auth/roles.ts';
 import { AUDIT_KEY_RE, DONATION_KEY_RE, KEYS } from './keys.ts';
 
@@ -62,6 +62,9 @@ CREATE INDEX audits_year ON audits (year, seq);
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 `;
 
+/** 설정 화면 권한이 없어도 바꿀 수 있는 설정(화면 테마·글자 크기·인쇄 색, 변경 내역 확인, 종료 백업 시각) */
+const VIEWER_SETTINGS = new Set(['theme', 'fontScale', 'printTheme', 'seenVersion', 'lastBackupAt', 'lastCloseBackupAt']);
+
 const isDataKey = (k: string): boolean => k === KEYS.members || k === KEYS.offeringTypes || DONATION_KEY_RE.test(k) || AUDIT_KEY_RE.test(k);
 
 /** 'YYYY-MM-' 같은 앞부분으로 시작하는 문자열 범위 [from, to) */
@@ -73,7 +76,9 @@ type DonationRow = { date: string; id: string; memberId: string | null; donorDis
 const COLS = 'date, id, memberId, donorDisplayName, familyGroupIdSnapshot, offeringTypeId, amount, memo, createdAt';
 const INSERT_DONATION = `INSERT OR REPLACE INTO donations (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
-const toParams = (d: Donation): SqlValue[] => [d.date, d.id, d.memberId ?? null, d.donorDisplayName, d.familyGroupIdSnapshot ?? null, d.offeringTypeId, d.amount, d.memo ?? null, d.createdAt];
+// 표기명·입력 시각은 NOT NULL이지만, 예전 저장소와 백업 검사(validation.isDonation)는 이 두 칸을 확인하지 않았습니다.
+// 빠진 예전 행 하나 때문에 옮기기·복원이 멈추지 않도록 빈 문자열로 넣습니다.
+const toParams = (d: Donation): SqlValue[] => [d.date, d.id, d.memberId ?? null, d.donorDisplayName ?? '', d.familyGroupIdSnapshot ?? null, d.offeringTypeId, d.amount, d.memo ?? null, d.createdAt ?? ''];
 
 /** 행 → 헌금. 메모가 없던 내역은 memo 칸 없이 돌려줍니다. */
 function toDonation(r: DonationRow): Donation {
@@ -175,6 +180,18 @@ export function createLedgerStore(db: SqlDb) {
       // 헌금 전체 지우기·한 해 이력 통째 교체는 복원·초기화·시연(관리자, ignoreYearLocks)에서만. 평소 이력은 덧붙이기만 합니다.
       const bulk = writes.some((w) => w.key === CLEAR_DONATIONS_KEY || (AUDIT_KEY_RE.test(w.key) && !w.auditPuts));
       if (bulk && !opts.ignoreYearLocks) throw new Error(NOT_ALLOWED);
+      // 설정 화면 권한이 없는 역할(열람자)은 설정 중 화면 표시·변경 내역 확인·백업 시각만 쓸 수 있고, 그 밖의 키는 쓰지 못합니다.
+      if (!can(role, 'settings:full')) {
+        if (writes.some((w) => !isDataKey(w.key) && w.key !== KEYS.settings)) throw new Error(NOT_ALLOWED);
+        const next = writes.findLast((w) => w.key === KEYS.settings);
+        if (next) {
+          // 화면은 기본값을 채운 설정 전체를 쓰므로, 기본값을 채운 것끼리 비교합니다.
+          const before: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(getKv(KEYS.settings) as object | null) };
+          const after: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(next.value as object | null) };
+          const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+          if (changed.some((k) => !VIEWER_SETTINGS.has(k))) throw new Error(NOT_ALLOWED);
+        }
+      }
       // 연도 잠금 목록: 잠그기는 year:lock, 풀기는 year:unlock 권한이 있어야 바꿀 수 있습니다.
       const lockedOf = (v: unknown): string[] => ((v as { lockedYears?: string[] } | null)?.lockedYears) ?? [];
       const nextSettings = writes.findLast((w) => w.key === KEYS.settings);
@@ -246,12 +263,15 @@ export function createLedgerStore(db: SqlDb) {
     },
     /** ids 중 years 밖(다른 연도)에 있는 행의 기본키(연도 복원이 옮겨진 내역을 두 번 담지 않게) */
     strayRowKeys(ids: readonly string[], years: readonly string[]): [string, string][] {
-      const want = new Set(ids);
       const keep = new Set(years);
-      return db
-        .all<{ date: string; id: string }>('SELECT date, id FROM donations ORDER BY date, id')
-        .filter((r) => want.has(r.id) && !keep.has(r.date.slice(0, 4)))
-        .map((r) => [r.date, r.id]);
+      const out: [string, string][] = [];
+      for (let i = 0; i < ids.length; i += 500) {
+        const part = ids.slice(i, i + 500);
+        for (const r of db.all<{ date: string; id: string }>(`SELECT date, id FROM donations WHERE id IN (${part.map(() => '?').join(',')})`, part)) {
+          if (!keep.has(r.date.slice(0, 4))) out.push([r.date, r.id]);
+        }
+      }
+      return out.sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1));
     },
     countDonationsBetween: (fromYm: string, toYm: string): number =>
       one<{ n: number }>('SELECT COUNT(*) n FROM donations WHERE date >= ? AND date < ?', [monthRange(fromYm)[0], monthRange(toYm)[1]])!.n,

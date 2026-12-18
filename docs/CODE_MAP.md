@@ -39,7 +39,7 @@
 
 ## 저장소(파일 전체 암호화 SQLite)
 - SQL 전부: `src/services/storage/ledgerStore.ts`(`createLedgerStore`·스키마·`commit`의 역할·연도 잠금 확인·읽기 함수, 시험 `ledgerStore.test.ts`). 화면 쪽 입구 `storageService.ts`(`transact` 줄 세우기·월 키·`callLedger`, PC앱은 `ipcBackend`), `keys.ts`, `storageErrors.ts`(`SQLITE_*`·`LEDGER_TOO_NEW` → 안내), `tabSyncChannel.ts`(창 간 동기화)
-- PC앱: `electron/ledgerDb.cjs`(데이터 열쇠로 `ledger.db` 열기·닫기·`.old`로 물리기, 부를 수 있는 함수 목록), IPC `ledger:open|call|start-over`(`electron/main.cjs`, `desktopBridge.ts`의 `ledgerOpen`·`ledgerCall`·`ledgerStartOver`)
+- PC앱: `electron/ledgerDb.cjs`(데이터 열쇠로 `ledger.db` 열기·닫기·`.old`로 물리기, 부를 수 있는 함수 목록·역할 바꿔 넣기, 시험 `src/services/ledgerDb.test.ts`), IPC `ledger:open|call|start-over`(`electron/main.cjs`, `desktopBridge.ts`의 `ledgerOpen`·`ledgerCall`·`ledgerStartOver`)
 - 시연 웹: `src/services/storage/webLedger.ts`(브라우저용 SQLite, 메모리). 시험: `testLedger.ts`(메모리 SQLite, `src/testSetup.ts`가 불러옴)
 - 예전 저장소(IndexedDB)에서 옮기기: `src/services/storage/migrateFromIndexedDb.ts`(시험 `migrateFromIndexedDb.test.ts`, 실제 앱 시험 `E2E_FROM=<예전 앱 폴더> npm run e2e`), 예전 정의 `db.ts`(Dexie)·건별 복호화 `cipher.ts`. 로그인 직후 준비는 `src/services/auth/prepareData.ts`(저장소 열기 → 옮기기 → 백업 뒤 예전 저장소 지우기, 열쇠를 잃었을 때 `startOver`), 이력의 고친 사람은 `src/services/auth/currentUser.ts`
 - 상태 보관: `src/contexts/DonationContext.tsx`(달 단위 메모리 모델)(메모리의 달을 다시 읽지 않는 달 읽기 `useMonthReader`: 일괄 영수증·대표자 합산·분기/연도 합계가 씀), `AppProviders.tsx`, 데이터 모델 `types.ts`

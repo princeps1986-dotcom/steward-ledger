@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Database = require('better-sqlite3-multiple-ciphers');
 const { betterSqliteDb, createLedgerStore } = require('../src/services/storage/ledgerStore.ts');
-const { NOT_ALLOWED } = require('../src/services/auth/roles.ts');
+const { can, NOT_ALLOWED } = require('../src/services/auth/roles.ts');
 
 const coded = (code, msg) => Object.assign(new Error(msg), { code });
 
@@ -17,6 +17,8 @@ const METHODS = new Set([
   'migrated', 'migrateBegin', 'migrateWrite', 'migrateSummary', 'migrateFinish',
 ]);
 const ADMIN_ONLY = new Set(['wipeAll']);
+/** 직접 백업([백업 파일 저장])을 한 뒤에만 부르는 것. 종료 백업의 clearDirty는 열람자도 하므로 막지 않습니다. */
+const BACKUP_ONLY = new Set(['clearManualDirty']);
 
 function createLedgerDb({ dir }) {
   const file = path.join(dir, 'ledger.db');
@@ -91,6 +93,7 @@ function createLedgerDb({ dir }) {
     if (!store) throw coded('LEDGER_CLOSED', '저장소가 열려 있지 않습니다. 다시 로그인해 주세요.');
     if (!METHODS.has(method)) throw new Error(`알 수 없는 저장소 작업입니다: ${method}`);
     if (ADMIN_ONLY.has(method) && role !== 'admin') throw new Error(NOT_ALLOWED);
+    if (BACKUP_ONLY.has(method) && !can(role, 'backup:create')) throw new Error(NOT_ALLOWED);
     const a = Array.isArray(args) ? [...args] : [];
     if (method === 'commit') a[2] = role;
     return store[method](...a);

@@ -503,7 +503,9 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   // 열쇠를 풀 수 없으면 code를 함께 보내 화면이 '저장소가 비었으면 새로 시작 / 데이터가 있으면 안내'를 정하게 합니다.
   handle(
     'data:key',
-    withSession(async () => {
+    withSession(async (me) => {
+      // 화면에 열쇠를 주는 것은 예전 저장소(IndexedDB)를 옮길 때뿐입니다. 옮기기를 마쳤으면 주지 않습니다.
+      if (ledger.isOpen() && ledger.call('migrated', [], me.role)) return { error: '데이터 열쇠가 더 이상 필요하지 않습니다.' };
       try {
         return { key: (await dataKeys.getDataKey()).toString('base64') };
       } catch (err) {
@@ -566,8 +568,8 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
       return { ok: true };
     }),
   );
-  // main이 실제로 막는 역할 제한: 계정·역할 관리는 관리자만, 업데이트·직접 백업 만들기는 관리자·재정담당만.
-  // 헌금 저장·복원·초기화는 화면(렌더러)의 저장소 작업이라 main이 막을 수 없고 화면 규칙으로 막습니다(src/services/auth/access.ts).
+  // main이 막는 역할 제한: 계정·역할 관리는 관리자만, 업데이트·직접 백업 만들기는 관리자·재정담당만.
+  // 헌금 저장·복원·초기화·연도 잠금은 장부 저장소의 commit이 세션 역할로 막습니다(ledger:call, src/services/storage/ledgerStore.ts).
   handle('users:list', adminOnly(async () => ({ users: await users.list() })));
   handle('users:log', adminOnly(async () => ({ log: await users.log(), rebuiltAt: await users.rebuiltAt() })));
   handle('users:ack-rebuilt', adminOnly(async (me) => (await users.ackRebuilt(me.email), { ok: true })));

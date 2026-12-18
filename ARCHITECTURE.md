@@ -174,7 +174,7 @@ interface BackupEnvelope {    // 백업 파일
 
 * **한 SQL, 세 곳:** `ledgerStore`는 `SqlDb`(exec·run·all·tx) 위에서만 돕니다. PC앱은 main이 `better-sqlite3-multiple-ciphers`로 `userData/ledger.db`를 열어 쓰고(화면은 `ledger:call` IPC로 부름, `storageService`의 `ipcBackend`), 시연 웹은 `webLedger.ts`(브라우저용 SQLite, 메모리), 시험은 `testLedger.ts`(Node SQLite, 메모리)가 같은 코드를 씁니다. main은 `.ts`를 Node의 형식 지우기로 바로 불러오고, 설치 파일은 `bundle-electron.mjs`가 함께 묶습니다.
 * **파일 전체 암호화:** `cipher='sqlcipher'`(SQLCipher 4 형식) + 데이터 열쇠(§12 `data-key.bin`, 256비트). 파일·WAL 어디에도 평문이 없고, 열쇠가 다르면 `SQLITE_NOTADB`로 열리지 않습니다. 행 안의 값은 평문이라 SUM·GROUP BY·색인을 그대로 씁니다. `journal_mode=WAL`, `synchronous=FULL`, 앱이 끝날 때 `wal_checkpoint(TRUNCATE)` 뒤 닫습니다. 로그아웃해도 닫지 않고(같은 PC 열쇠) `ledger:call`은 로그인 세션이 있을 때만 받습니다.
-* **권한은 main의 트랜잭션 안에서:** `commit`이 쓰기 목록을 보고 역할(main이 세션에서 채움)과 연도 잠금을 확인합니다. 헌금·성도·종류·이력 쓰기는 입력·편집 권한, `ignoreYearLocks`·헌금 전체 지우기·한 해 이력 통째 교체는 관리자(복원·초기화·시연), 잠금 목록 바꾸기는 `year:lock`/`year:unlock`. 행의 날짜가 키의 달과 다르면 거절합니다(다른 달 키로 잠긴 연도 우회 방지). 화면을 거치지 않고 IPC를 바로 불러도 같은 확인을 받습니다.
+* **권한은 main의 트랜잭션 안에서:** `commit`이 쓰기 목록을 보고 역할(main이 세션에서 채움)과 연도 잠금을 확인합니다. 헌금·성도·종류·이력 쓰기는 입력·편집 권한, `ignoreYearLocks`·헌금 전체 지우기·한 해 이력 통째 교체는 관리자(복원·초기화·시연), 잠금 목록 바꾸기는 `year:lock`/`year:unlock`, 설정 화면 권한이 없는 열람자는 화면 표시용 설정(테마·글자 크기·인쇄 색·변경 내역 확인·백업 시각)만 쓸 수 있습니다(기본값을 채워 비교). 직접 백업 뒤의 `clearManualDirty`는 백업 권한이 있어야 합니다. 행의 날짜가 키의 달과 다르면 거절합니다(다른 달 키로 잠긴 연도 우회 방지). 화면을 거치지 않고 IPC를 바로 불러도 같은 확인을 받습니다.
 * **스키마 버전:** `PRAGMA user_version`(지금 1). 파일이 앱보다 새 버전이면 열지 않고 `LEDGER_TOO_NEW`(새 버전 앱으로 열라는 안내)를 냅니다.
 
 ### 6.1 키 구성
@@ -214,7 +214,7 @@ interface BackupEnvelope {    // 백업 파일
 4. 달별 건수·금액 합계, 연도별 이력 건수, `kv` 키 목록을 원본과 비교해 같을 때만 `migrateFinish`(완료 표시). 도중에 꺼지면 표시가 없으니 다음 로그인 때 처음부터 다시 옮깁니다.
 5. 옮긴 뒤 종료 백업을 하나 만들고, 그게 성공해야 예전 저장소를 지웁니다(실패하면 남겨 두고 다음 로그인 때 다시 시도).
 
-완료 표시 뒤에는 옮기기 쓰기(`migrateBegin`·`migrateWrite`)를 거절합니다. 열쇠를 잃어 [새로 시작]하면 main이 `ledger.db`를 지우지 않고 `ledger.<시각>.old`로 이름을 바꿔 둡니다.
+완료 표시 뒤에는 옮기기 쓰기(`migrateBegin`·`migrateWrite`)와 화면에 열쇠 주기(`data:key`)를 거절합니다. 예전 행에 표기명·입력 시각이 빠져 있으면 빈 문자열로 넣어 옮기기·복원이 멈추지 않게 합니다. 열쇠를 잃어 [새로 시작]하면 main이 `ledger.db`를 지우지 않고 `ledger.<시각>.old`로 이름을 바꿔 둡니다.
 
 ## 7. 화면 데이터 관리 (DonationContext)
 구현: `src/contexts/DonationContext.tsx`.

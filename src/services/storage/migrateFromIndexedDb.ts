@@ -2,6 +2,7 @@
 // 순서: 새 저장소 비우기 → 설정·성도·종류(kv) → 헌금(달마다) → 이력(해마다) → 달별 건수·금액 합계와 이력·키 수를 원본과 비교 → 맞으면 완료 표시.
 // 완료 표시가 커밋 지점입니다. 도중에 꺼지거나 비교가 틀리면 표시가 없으므로 다음 로그인 때 처음부터 다시 옮깁니다(원본은 그대로).
 // 원본은 옮긴 뒤 자동 백업을 하나 만든 다음에야 지웁니다(retireLegacyStorage).
+// shortcut: 예전 저장소(IndexedDB)에서 옮길 때만 씁니다(migrateFromIndexedDb.ts). 모든 PC가 SQLite 저장소 버전으로 바뀐 뒤 이 파일·dexie·fake-indexeddb를 지웁니다.
 import Dexie from 'dexie';
 import type { AuditLog, Donation } from '../../contexts/types';
 import { decryptJson, keyFromBase64, setDataKey } from './cipher';
