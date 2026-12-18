@@ -30,24 +30,25 @@
 ```text
 ┌─────────────── Electron (main.cjs, preload.cjs) ───────────────┐
 │  단일 인스턴스 잠금 · CSP · 자동 백업 파일 쓰기 · 파일 열기      │
+│  장부 저장소: ledgerDb.cjs → ledger.db (파일 전체 암호화 SQLite)│
 │  ┌────────────────── 렌더러 (React 19 + Vite) ──────────────┐  │
 │  │ components (보기만)  ←  hooks (화면 로직)                  │  │
 │  │                         ↓                                  │  │
 │  │ contexts (상태)  →  services (규칙·저장·백업)          │  │
-│  │                         ↓                                  │  │
-│  │ Dexie → IndexedDB (이 PC 안에만 저장)                       │  │
+│  │                         ↓ storageService                   │  │
+│  │      ledger:call IPC ──→ main의 ledgerStore (같은 SQL 코드) │  │
 │  └────────────────────────────────────────────────────────────┘  │
 └────────────────────────────────────────────────────────────────┘
 ```
 
-서버가 없고 헌금 데이터는 네트워크로 나가지 않습니다(main이 인터넷을 쓰는 것은 사용자가 누른 [업데이트 확인]·[클라우드에 저장], 비밀번호를 만들거나 잊었을 때의 이메일 본인 확인(Cloudflare 일회용 PIN)과 확인 목록 수정뿐입니다. 로그인은 PC 안에서 합니다). 모든 데이터는 렌더러의 IndexedDB에 있고, 같은 코드가 일반 브라우저(시연용 GitHub Pages, 개발용)에서도 그대로 동작합니다.
+서버가 없고 헌금 데이터는 네트워크로 나가지 않습니다(main이 인터넷을 쓰는 것은 사용자가 누른 [업데이트 확인]·[클라우드에 저장], 비밀번호를 만들거나 잊었을 때의 이메일 본인 확인(Cloudflare 일회용 PIN)과 확인 목록 수정뿐입니다. 로그인은 PC 안에서 합니다). PC앱의 모든 데이터는 main이 여는 `ledger.db`(파일 전체 암호화 SQLite) 하나에 있습니다. SQL은 `src/services/storage/ledgerStore.ts` 한 곳에만 있고, 일반 브라우저(시연용 GitHub Pages, 개발용)에서는 같은 코드가 브라우저용 SQLite(메모리, 새로 고치면 처음부터)에서 돕니다.
 
 ## 2. 설계 원칙
 
 1. **로컬 우선:** 서버 없이 로컬에서 즉시 영구 저장(로그인도 PC 안에서, 헌금 자료는 전송하지 않음).
 2. **로직과 보기의 분리:** `components/`의 `.tsx`에는 비즈니스 로직이 없고 값과 이벤트 핸들러를 연결만 합니다. 판단·상태는 `hooks/`, 규칙은 `services/domain/`(순수 함수, 단위 테스트 대상).
 3. **필요한 곳만 다시 그리기:** `use-context-selector`로 값이 바뀐 조각을 구독하는 컴포넌트만 렌더링합니다.
-4. **전부 아니면 전무:** 여러 키를 바꾸는 작업은 IndexedDB 트랜잭션(Dexie) 하나로 원자적으로 처리합니다.
+4. **전부 아니면 전무:** 여러 키를 바꾸는 작업은 SQLite 트랜잭션 하나로 원자적으로 처리합니다.
 5. **회계 정합성:** 모든 수정·삭제는 이력(AuditLog)에 남고, 납부 당시 묶음 정보(스냅샷)를 보존합니다.
 6. **보안:** `script-src 'self'` CSP, XSS 방어. 단 가상 스크롤 좌표·인쇄 레이아웃을 위한 제한적 인라인 스타일(`style={{…}}`)은 허용합니다.
 7. **라이선스:** 상업적 이용이 자유로운 MIT 계열 패키지만 사용합니다.
@@ -58,7 +59,7 @@
 | 분류 | 사용 | 이유 |
 | :--- | :--- | :--- |
 | 기반 | React 19 + TypeScript + Vite | 정적 타입, 빠른 빌드 |
-| 저장 | Dexie (IndexedDB) | 트랜잭션, 범위 조회, 행 단위 저장·색인 |
+| 저장 | better-sqlite3-multiple-ciphers(PC앱, SQLCipher 형식 파일 전체 암호화) · @sqlite.org/sqlite-wasm(시연 웹) | 트랜잭션, SUM·GROUP BY, 범위 조회. Dexie는 예전 저장소에서 옮겨 올 때만 |
 | 상태 | use-context-selector | 전역 리렌더링 방지 |
 | 스타일 | Tailwind CSS 4 + Radix UI(Dialog) | 접근성 있는 헤드리스 대화상자 |
 | 가상 스크롤 | @tanstack/react-virtual | 수천 행에서도 보이는 행만 그림 |
@@ -66,7 +67,7 @@
 | 날짜 | 자체 함수(`calendar.ts`·`dates.ts`) | 날짜 계산·서울 시각. 쓰는 계산이 몇 가지뿐이라 라이브러리를 두지 않음 |
 | 달력 | 자체 `DatePicker` | 브라우저 기본 달력은 일요일을 빨갛게 칠할 수 없음 |
 | 데스크톱 | Electron 45 + electron-builder(NSIS) + electron-updater | Windows 설치 파일, 누를 때만 확인하는 업데이트 |
-| 테스트 | Vitest, fake-indexeddb, jsdom, @testing-library/react | 저장소·화면 상태까지 자동 검증 |
+| 테스트 | Vitest(메모리 SQLite `testLedger.ts`), fake-indexeddb(옮기기 시험), jsdom, @testing-library/react | 저장소·화면 상태까지 자동 검증 |
 
 ## 4. 코드 구조
 
@@ -86,7 +87,8 @@ src/
 │                       useNameTag(표기명 옆 표기), exclusive(연타 방지) …
 ├── services/
 │   ├── domain/         [순수 규칙] 금액·검색·묶음·집계·월 캐시 …
-│   ├── storage/        db(Dexie 정의)·storageService(트랜잭션·월 키), tabSyncChannel(창 간 동기화)
+│   ├── storage/        ledgerStore(SQL 전부)·storageService(트랜잭션·월 키·IPC 연결), webLedger(시연 웹),
+│   │                   migrateFromIndexedDb(예전 저장소 옮기기), tabSyncChannel(창 간 동기화)
 │   ├── backup/         backupService, streamRestore(줄 단위 복원), mergeRules, validation(체크섬·버전 변환), sha256, autoBackupService, backupBusy
 │   ├── downloadBridge.ts  파일 내려받기(브라우저)
 │   ├── errorMessage.ts    오류를 사용자 문구로 바꿈
@@ -168,47 +170,51 @@ interface BackupEnvelope {    // 백업 파일
 
 ## 6. 저장소 설계
 
-`services/storage/storageService.ts`
+`services/storage/ledgerStore.ts`(SQL 전부, 동기 함수) · `services/storage/storageService.ts`(화면 쪽 입구) · `electron/ledgerDb.cjs`(PC앱의 파일 열기)
+
+* **한 SQL, 세 곳:** `ledgerStore`는 `SqlDb`(exec·run·all·tx) 위에서만 돕니다. PC앱은 main이 `better-sqlite3-multiple-ciphers`로 `userData/ledger.db`를 열어 쓰고(화면은 `ledger:call` IPC로 부름, `storageService`의 `ipcBackend`), 시연 웹은 `webLedger.ts`(브라우저용 SQLite, 메모리), 시험은 `testLedger.ts`(Node SQLite, 메모리)가 같은 코드를 씁니다. main은 `.ts`를 Node의 형식 지우기로 바로 불러오고, 설치 파일은 `bundle-electron.mjs`가 함께 묶습니다.
+* **파일 전체 암호화:** `cipher='sqlcipher'`(SQLCipher 4 형식) + 데이터 열쇠(§12 `data-key.bin`, 256비트). 파일·WAL 어디에도 평문이 없고, 열쇠가 다르면 `SQLITE_NOTADB`로 열리지 않습니다. 행 안의 값은 평문이라 SUM·GROUP BY·색인을 그대로 씁니다. `journal_mode=WAL`, `synchronous=FULL`, 앱이 끝날 때 `wal_checkpoint(TRUNCATE)` 뒤 닫습니다. 로그아웃해도 닫지 않고(같은 PC 열쇠) `ledger:call`은 로그인 세션이 있을 때만 받습니다.
+* **권한은 main의 트랜잭션 안에서:** `commit`이 쓰기 목록을 보고 역할(main이 세션에서 채움)과 연도 잠금을 확인합니다. 헌금·성도·종류·이력 쓰기는 입력·편집 권한, `ignoreYearLocks`·헌금 전체 지우기·한 해 이력 통째 교체는 관리자(복원·초기화·시연), 잠금 목록 바꾸기는 `year:lock`/`year:unlock`. 행의 날짜가 키의 달과 다르면 거절합니다(다른 달 키로 잠긴 연도 우회 방지). 화면을 거치지 않고 IPC를 바로 불러도 같은 확인을 받습니다.
+* **스키마 버전:** `PRAGMA user_version`(지금 1). 파일이 앱보다 새 버전이면 열지 않고 `LEDGER_TOO_NEW`(새 버전 앱으로 열라는 안내)를 냅니다.
 
 ### 6.1 키 구성
 | 키 | 내용 |
 | :--- | :--- |
 | `members`, `offering_types`, `settings` | 성도 / 헌금 종류 / 설정 |
-| (테이블 `donations`) | **한 건이 한 행**인 헌금. 기본키 `[date, id]`, 색인 `memberId`·`offeringTypeId`·`[date+memberId+offeringTypeId]`. 쓰기 목록(`Write`)의 `donations_YYYY-MM` 키는 '그 달의 행이 바뀐다'는 표시일 뿐 값은 저장되지 않음 |
-| (테이블 `audits`, v2) | **한 건이 한 행**인 수정·삭제 이력. 기본키 자동 증가 `seq`(기록 순서), 색인 `year`. `audit_logs_YYYY` 키는 '그 해의 이력'을 가리키는 이름이며 `getItem`이 그 해 행을 배열로 모아 돌려줌. 쓰기는 `auditAppend`(행만 덧붙임; 저장·수정·삭제·저장 취소) 또는 값 교체(그 해 전체; 복원·초기화·시연) |
-| (암호화) | PC앱은 `donations`의 금액·표기명·메모, `audits`의 사유·변경 전후·작업자, `members` 값을 `enc`(IV 12바이트 + AES-256-GCM, 행 id를 인증 데이터로 묶음)에 담는다. 색인 칸(날짜·id·memberId·종류)은 평문. 읽기·쓰기는 `storageService`에서만 잠그고 풀며, 트랜잭션 안 비동기 암호화는 `Dexie.waitFor`로 기다린다. 열쇠가 없는 브라우저(시연)는 평문 |
+| (테이블 `kv`) | 위 세 키와 아래 `meta_*` 키. 값은 JSON 문자열 |
+| (테이블 `donations`) | **한 건이 한 행**인 헌금. 기본키 `(date, id)`(WITHOUT ROWID), 색인 `id`·`memberId`·`offeringTypeId`·`(date, memberId, offeringTypeId)`. 금액은 INTEGER, 이름·종류·작성 시각은 NOT NULL. 쓰기 목록(`Write`)의 `donations_YYYY-MM` 키는 '그 달의 행이 바뀐다'는 표시일 뿐 값은 저장되지 않음 |
+| (테이블 `audits`) | **한 건이 한 행**인 수정·삭제 이력. 기본키 자동 증가 `seq`(기록 순서), 색인 `(year, seq)`. `audit_logs_YYYY` 키는 '그 해의 이력'을 가리키는 이름이며 `getItem`이 그 해 행을 배열로 모아 돌려줌. 쓰기는 `auditAppend`(행만 덧붙임; 저장·수정·삭제·저장 취소) 또는 값 교체(그 해 전체; 복원·초기화·시연) |
+| (테이블 `meta`) | 저장소 자체의 표시. `migrated_from_indexeddb`(예전 저장소에서 옮기기를 끝냄, §6.4). `kv`와 따로 두어 복원·초기화가 지우지 못함 |
 | `settings.lockedYears` | 잠긴(마감한) 연도 목록. `transact`가 기본으로 그 연도의 헌금 쓰기를 거절(복원·초기화·시연만 `ignoreYearLocks`로 건너뜀) |
-| `meta_encrypted` | 기존 평문 데이터를 암호화로 옮기는 일을 끝냈다는 표식(중단되면 남은 달부터 이어함, 백업 대상 아님) |
 | `meta_dirty_since_backup` | 마지막 백업 이후 데이터가 바뀌었는지(백업 대상 아님) |
 | `meta_dirty_years` | 마지막 전체 백업 이후 헌금·이력이 바뀐 연도 목록(주기 백업이 그 연도만 담음, 전체 백업 때 지움, 백업 대상 아님) |
 
-한 건을 저장·수정·삭제하면 **그 행만** 씁니다(`rowWrite`; 날짜가 바뀌면 이전 행을 지우고 새 행을 만듦). 달 전체 교체(`monthWrite`)는 백업 복원에서만 씁니다. 월 1.2만 건에서 저장이 월 배열 방식 약 35ms → 0.6ms입니다(fake-indexeddb 측정).
+한 건을 저장·수정·삭제하면 **그 행만** 씁니다(`rowWrite`; 날짜가 바뀌면 이전 행을 지우고 새 행을 만듦). 달 전체 교체(`monthWrite`)는 백업 복원에서만 씁니다. 200만 건 파일에서 한 건 저장 약 2ms, 한 달 읽기 약 7ms입니다(§11 성능).
 
 ### 6.2 원자적 트랜잭션 (`transact`)
 구현: `src/services/storage/storageService.ts`의 `transact`.
-1. IndexedDB 쓰기 트랜잭션 하나를 연다(`db.transaction('rw', db.kv, …)`).
-2. 그 안에서 읽기 함수로 값을 읽어 **쓸 목록(writes)을 계산**한다.
-3. 쓸 목록(같은 키는 마지막 쓰기만)을 `bulkPut`·`bulkDelete`로 한 번에 쓴다. 데이터 키가 바뀌면 '마지막 백업 이후 변경' 표시도 같은 트랜잭션에 쓴다.
+1. 화면 안에서 `transact`를 한 줄로 세운다(앞의 `transact`가 끝나야 다음 것이 읽기 시작. 이 PC앱은 창이 하나뿐이라 쓰는 쪽도 하나).
+2. `build`가 읽기 함수로 값을 읽어 **쓸 목록(writes)을 계산**한다.
+3. 쓸 목록을 `commit` 한 번으로 보낸다. `commit`은 SQLite 트랜잭션 하나 안에서 권한·연도 잠금을 확인하고, 헌금·이력 행과 `kv`(같은 키는 마지막 쓰기만)를 쓰며, 데이터가 바뀌면 '마지막 백업 이후 변경' 표시와 바뀐 연도도 함께 쓴다.
 4. 커밋되면 다른 창에 바뀐 키를 알린다.
 
-도중에 오류가 나거나 앱이 멈추면 **트랜잭션 전체가 취소**되어 아무것도 바뀌지 않습니다(행 테이블과 `kv`의 쓰기가 한 트랜잭션입니다).
+도중에 오류가 나거나 앱이 멈추면 **트랜잭션 전체가 취소**되어 아무것도 바뀌지 않습니다(행 테이블과 `kv`의 쓰기가 한 트랜잭션입니다). `build` 안에서 다른 비동기 작업(해시 계산 등)을 기다려도 됩니다. 읽기와 쓰기 사이를 지키는 것은 1번의 줄 세우기입니다.
 
-주의: `build` 안에서는 `read`와 `storageService`의 읽기 함수(`getItem`·`getMany`·`readMonth`·`readRow` 등)만 기다려야 합니다. 그 밖의 비동기 작업(`fetch`, 해시 계산 등)을 기다리면 IndexedDB 트랜잭션이 먼저 끝나 버립니다.
-
-**저장소 구조(버전 2):** 데이터베이스 `church-offering-ledger`
-
-| 테이블 | 내용 |
-| :--- | :--- |
-| `kv` | 성도·헌금 종류·설정·백업 표시 |
-| `donations` | 헌금 한 건이 한 행. 기본키 `[date, id]`라 월·연 로드가 날짜 범위 읽기(월 1.2만 건에서 약 43ms) |
-| `audits` | 이력 한 건이 한 행 |
-
-* 색인 `memberId`·`offeringTypeId`·`[date+memberId+offeringTypeId]`로 중복 검사(약 0.1ms)와 헌금 종류 사용 수를 셉니다. 한 달 안의 표시 순서는 입력 시각(`createdAt`) 순입니다.
-* v1→v2 업그레이드는 `kv`의 `audit_logs_YYYY` 배열을 기록 순서대로 `audits` 행으로 옮기고 키를 지웁니다(업그레이드 트랜잭션 하나). v1은 수정할 때마다 그 해 이력 배열 전체를 다시 썼습니다.
-* v2로 연 데이터는 v1 앱이 열 수 없습니다(더 새로운 버전 안내). 아직 실제 사용 데이터가 없는 개발 단계라 이전 형식(localForage·월 배열)에서 옮기는 코드는 두지 않았습니다.
+* 한 달 안의 표시 순서는 입력 시각(`createdAt`) 순입니다(`readMonth`가 화면 쪽에서 정렬).
+* 중복 검사(`findDuplicateRow`)와 헌금 종류 사용 수(`countDonationsOfType`)는 색인으로 바로 셉니다. 연도별 건수·보고서 합계는 SQL의 COUNT·SUM을 씁니다.
 
 ### 6.3 연도 경계 수정
 날짜를 고쳐 월·연도가 바뀌면 한 트랜잭션에서 ① 이전 달에서 제거 ② 새 달에 삽입 ③ 새 연도 이력에 기록합니다.
+
+### 6.4 예전 저장소(IndexedDB)에서 옮기기
+1.7.x까지는 데이터가 렌더러의 IndexedDB(`church-offering-ledger`, Dexie, 금액·이름 등 건별 AES-GCM 암호화)에 있었습니다. 새 버전으로 처음 로그인하면 `prepareData`가 한 번 옮깁니다(`migrateFromIndexedDb.ts`).
+1. main이 `ledger.db`를 데이터 열쇠로 엽니다(`ledger:open`). 열쇠가 파일과 맞지 않으면 '열쇠를 잃음' 화면, 열쇠를 풀 수 없고 데이터도 없으면 새로 시작.
+2. `meta`에 완료 표시가 있으면 끝. 예전 저장소가 없으면(새 PC) 표시만 남깁니다.
+3. 있으면 화면이 같은 데이터 열쇠(`data:key`)로 예전 행을 풀어 `migrateBegin`(앞서 끊긴 옮기기가 남긴 것을 비움) → 설정·성도 등 `kv` → 달마다 헌금 → 연도마다 이력 순으로 씁니다.
+4. 달별 건수·금액 합계, 연도별 이력 건수, `kv` 키 목록을 원본과 비교해 같을 때만 `migrateFinish`(완료 표시). 도중에 꺼지면 표시가 없으니 다음 로그인 때 처음부터 다시 옮깁니다.
+5. 옮긴 뒤 종료 백업을 하나 만들고, 그게 성공해야 예전 저장소를 지웁니다(실패하면 남겨 두고 다음 로그인 때 다시 시도).
+
+완료 표시 뒤에는 옮기기 쓰기(`migrateBegin`·`migrateWrite`)를 거절합니다. 열쇠를 잃어 [새로 시작]하면 main이 `ledger.db`를 지우지 않고 `ledger.<시각>.old`로 이름을 바꿔 둡니다.
 
 ## 7. 화면 데이터 관리 (DonationContext)
 구현: `src/contexts/DonationContext.tsx`.
@@ -217,7 +223,7 @@ interface BackupEnvelope {    // 백업 파일
 * 상태: `months: Record<'YYYY-MM', Donation[]>`, `epoch`(전체 다시 읽기 때 +1), `audits`, `years`, `history`(최근 저장 10건, 메모리 전용).
 * **저장 시 그 달 배열만 교체**하고 다른 달 배열은 같은 객체를 유지합니다. 이를 소비하는 훅(`useDonationMonths`)은 달 배열이 바뀌지 않으면 같은 결과 배열을 돌려주므로 다른 달에 저장해도 집계가 다시 계산되지 않습니다.
 * 화면은 필요한 달만 불러옵니다: 주별 1~2달, 일별 1달, 월별 1달, 분기 3달, 연도 12달, 입력 화면은 선택일의 달. 분기·연도 요약은 내역을 메모리에 올리지 않고 달마다 헌금 종류별 합계만 구해 쓰며(`useMonthSums`, 달 버전이 같으면 캐시 재사용) 다른 기간은 기존대로 달 내역을 읽습니다.
-* **메모리의 달 재사용(`useMonthReader`, `actions.readMonthCached`):** `actions`만 구독하므로 달이 불러와지거나 내려가도 쓰는 화면이 다시 렌더되지 않습니다(effect·이벤트 안에서만 부름). 화면 밖에서 달을 직접 읽는 곳(일괄 영수증 `BulkReceiptModal`, 납부 당시 대표자 합산 `usePersonalReport`, 분기·연도 합계 `useMonthSums`)은 이미 메모리에 올라온 달이면 그 배열을 그대로 쓰고 없는 달만 저장소에서 읽습니다. 암호화된 달은 읽기 비용 대부분이 복호화라(1.2만 건 한 달: 평문 42ms, 암호화 약 180ms, Node·fake-indexeddb 측정) 다시 풀지 않는 것이 이득이고, 같은 연도가 메모리에 두 벌 생기지 않습니다. 복호화는 `cipher.ts`가 `TextEncoder`·`TextDecoder`를 한 번만 만들어 재사용합니다(같은 측정에서 한 달 복호화 약 160ms → 110ms). 개인별·현재 묶음 대표자 조회(`readMemberDonations`)는 memberId 색인으로 읽은 행을 평문인 날짜로 먼저 걸러 기간 안의 행만 복호화합니다(색인을 더하지 않아 저장소 버전은 그대로).
+* **메모리의 달 재사용(`useMonthReader`, `actions.readMonthCached`):** `actions`만 구독하므로 달이 불러와지거나 내려가도 쓰는 화면이 다시 렌더되지 않습니다(effect·이벤트 안에서만 부름). 화면 밖에서 달을 직접 읽는 곳(일괄 영수증 `BulkReceiptModal`, 납부 당시 대표자 합산 `usePersonalReport`, 분기·연도 합계 `useMonthSums`)은 이미 메모리에 올라온 달이면 그 배열을 그대로 쓰고 없는 달만 저장소에서 읽습니다. 달 읽기는 main에서 읽어 IPC로 옮기는 비용이 있어(1.6만 건 약 43ms) 다시 읽지 않는 것이 이득이고, 같은 연도가 메모리에 두 벌 생기지 않습니다. 복호화는 `cipher.ts`가 `TextEncoder`·`TextDecoder`를 한 번만 만들어 재사용합니다(같은 측정에서 한 달 복호화 약 160ms → 110ms). 개인별·현재 묶음 대표자 조회(`readMemberDonations`)는 memberId 색인으로 읽은 행을 평문인 날짜로 먼저 걸러 기간 안의 행만 복호화합니다(색인을 더하지 않아 저장소 버전은 그대로).
 
 ### 7.2 연도 해제
 화면이 쓰는 연도는 `pinMonths`로 “사용 중” 표시하고, `evictOldYears`가 순수 함수 `yearsToEvict`로 **메모리에 올린 내역을 합쳐 50만 건(약 150MB) 이하**로 유지합니다(연도 수가 아니라 건수 기준이며 마지막 사용이 오래된 연도부터 해제). 화면이 연도를 놓을 때(예: 보고서에서 입력 화면으로 이동)는 예산을 10만 건으로 낮춰 큰 연도를 바로 내립니다. 한 연도의 달은 동시에 읽되(차례로 읽기와 비교 측정: 최대 메모리 같고 읽기 1.7초 vs 2.1초) 화면에는 한 번에 반영하며(달마다 반영하면 보고서가 그때마다 다시 집계됨; 연 26만 건 실측: 로딩 3.6초·화면 갱신 13회 → 2.3초·3회), 일시적인 최대 메모리를 낮추며, `readMonth`는 같은 값의 문자열(성도 번호·종류·날짜·표기명)을 하나로 합쳐 행당 메모리를 줄입니다(시험 데이터 기준 314B → 184B). 사용 중이거나 읽는 중인 연도는 내리지 않으며, 요청한 연도는 가장 최근 사용으로 칩니다. 필요하면 다시 읽습니다.
@@ -325,7 +331,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 * 전체 초기화는 자동 백업을 하지 않습니다(예전의 긴급 백업 `emergency_before_reset_*`은 없어졌고, 이미 만든 그 파일은 지우지 않고 남겨 둡니다). 확인창이 마지막 전체 백업 시각을 보여 주고 필요하면 사용자가 먼저 직접 백업합니다. 시연 데이터는 데이터가 없을 때만 만들 수 있어 백업하지 않습니다. 직접 백업·복원이 진행되는 동안에는 `backupBusy`가 잠금을 잡아 자동 백업(주기·종료)이 건너뛰며(main은 백업 세션을 하나만 두어 겹치면 진행 중이던 쪽이 취소됨), 복원 중에는 화면을 `RestoringOverlay`로 덮고 헌금 저장·수정·삭제·저장 취소도 막습니다. 복원이 중간에 끊겨 '복원 중' 표시(`meta_restore_in_progress`)가 남아 있으면 종료·주기 자동 백업을 만들지 않습니다(반쪽 데이터가 [전체 복원]이 쓰는 최신 종료 백업이 되거나, 좋은 백업이 보관 개수에 밀려 지워지지 않게). 표시에는 아직 끝나지 않은 연도(`years`)가 들어 있어, 연도 복원은 자기 연도만 빼고 남은 연도가 없을 때 지웁니다(한 해만 복원하고 나머지 해가 반쪽인 채 백업되지 않게). 전체 복원은 끝나면 바로 지웁니다. 남은 연도와 자동 백업이 멈췄다는 안내는 `unfinishedNotice` 한 곳에서 만듭니다. 연도 복원은 자동 백업 없이, 확인 창에서 “선택한 연도”만 바뀐다는 점을 강조하며 사용자가 필요하면 먼저 직접 백업합니다. 백업 저장은 확인 창에서 연도를 선택하게 합니다.
 * **전체 초기화 비활성:** 브라우저에서 시연 데이터가 있거나(PC앱은 남은 시연 데이터를 초기화로 지우므로 막지 않음), 성도·헌금 내역이 없고 헌금 종류도 기본값(`DEFAULT_OFFERING_TYPES`) 그대로이면 단추·핸들러(`hasData`) 모두 막습니다. **시연 제거 비활성:** 만드는 동안은 단추·핸들러·`removeDemoData` 세 곳에서 막습니다.
 * **정렬 비교:** `services/domain/compare.ts`의 공유 `Intl.Collator`(`compareKo`·`compareKoNumeric`)와 고정 형식 문자열용 `compareFixed`를 씁니다(`localeCompare`를 매번 부르지 않음). 성도 정보 검색어는 `useDeferredValue`로 입력 반응을 우선합니다.
-* 복원은 화면에서 연도 하나씩 선택하는 방식을 유지합니다. Dexie 트랜잭션에서는 값이 키마다 따로라 그 한도 문제는 없습니다.
+* 복원은 화면에서 연도 하나씩 선택하는 방식을 유지합니다. SQLite에서는 행마다 따로 쓰므로 한 값의 크기 한도 문제는 없습니다.
 * 연도 하나 백업이 저장소 전체와 같을 때만 “마지막 백업” 기록을 갱신합니다(`isCompleteYearBackup`).
 * 설정은 백업에 포함되지 않으므로 복원해도 그대로 유지됩니다.
 * **주기 백업:** 종료 때만 백업하면 비정상 종료 시 그날 입력분을 잃을 수 있어, 앱을 쓰는 동안 변경이 있으면 10분마다 백업합니다(`runPeriodicBackup`).
@@ -355,14 +361,14 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
     | :--- | :--- | :--- | :--- |
     | 브라우저(휴대폰 포함) | 800명 | 약 6.3만 건 (최근 18개월 78주, 주 500~1,333건, 하루 3,333건 추가) | `DEMO_SPEC_BROWSER` |
 
-  * **만드는 방식:** 시간은 대부분 IndexedDB 쓰기(행당 약 45µs, 색인 3개)이며 데이터 생성은 0.1초라 건수에 거의 비례합니다. 헌금은 **최근 달부터 한 달씩 만들어 한 달씩 저장**하고, 처음 3개월이 저장되면 `onReady`로 화면을 열어 바로 쓰게 하며(브라우저 규격 약 0.5초) 나머지 과거 달은 이어서 만듭니다. 진행은 `DemoBanner`에 `n/전체개월`로 표시하고(`setDemoCreating`), 메모리는 한 달치입니다. [시연 데이터 생성]을 누르면 레이어가 즉시 닫히고 안내 띠가 바로 뜹니다.
+  * **만드는 방식:** 시간은 대부분 저장소 쓰기이며 데이터 생성은 0.1초라 건수에 거의 비례합니다. 헌금은 **최근 달부터 한 달씩 만들어 한 달씩 저장**하고, 처음 3개월이 저장되면 `onReady`로 화면을 열어 바로 쓰게 하며(브라우저 규격 약 0.5초) 나머지 과거 달은 이어서 만듭니다. 진행은 `DemoBanner`에 `n/전체개월`로 표시하고(`setDemoCreating`), 메모리는 한 달치입니다. [시연 데이터 생성]을 누르면 레이어가 즉시 닫히고 안내 띠가 바로 뜹니다.
   * **표식과 규칙:** 시작에 `meta_restore_in_progress`(kind `demo`)를 남기고 끝에 지웁니다. 앱 규칙(같은 날·같은 성도·같은 종류는 한 건)을 지키려고 성도 헌금은 종류마다 서로 다른 성도에서 뽑고 모자라는 건수는 무명/방문자로 채웁니다.
   * **시연 중 판단:** 시연 성도·종류·헌금 id는 모두 `demo-`로 시작하며, **한 건이라도 있으면 시연 중**입니다(`hasDemoData`: 성도·종류는 kv 배열, 헌금은 `offeringTypeId`·`memberId` 색인의 접두어 범위 조회라 전체를 훑지 않음). 시연 중에는 최상단 메뉴 위에 안내 띠(`DemoBanner`)가 뜨고, 시연 생성과 전체 초기화는 비활성이며 [시연 데이터 제거]만 보입니다.
   * **생성·제거 제한:** 만드는 동안에는 [시연 데이터 제거]가 비활성이며 `removeDemoData`도 오류로 거부합니다. 성도·헌금 데이터가 하나라도 있으면 생성을 거절합니다(`hasAnyData`; 백업하지 않음). 제거(`removeDemoData`)는 시연 중 수정·추가분까지 모두 지우고 빈 상태(기본 헌금 종류)로 복구하며 이전 버전의 `meta_demo_restore` 키도 지웁니다.
   * **지우기 방식:** 헌금 저장은 `bulkPut`과 `bulkAdd`가 같고(6만 건 3.2초 vs 3.4초), 통째 삭제는 달별 범위 삭제와 `clear()`가 같습니다(6만 건 0.26초 vs 0.25초). 그래도 `wipeDonationsWrites`(`clear()`)로 전부 지우는 경로(`replaceAllData`·시연 생성)를 통일했고 `bulkAdd`는 채택하지 않았습니다.
   * **브라우저 첫 접속:** 데스크톱 앱이 아니라 브라우저로 처음 열고(휴대폰 포함) 데이터가 비어 있으면 브라우저 규격으로 자동 생성하고 진행 화면(`DemoPreparing`)을 보여 줍니다(`useAutoDemo`). 이 브라우저에서 한 번만, 사용자가 지운 뒤에는 다시 만들지 않습니다(`localStorage`의 `steward-auto-demo-done`; 만들다 끊긴 것은 지우고 처음부터).
   * **측정(Chromium, 개발 서버):** 40만 건일 때 생성 약 19초·최대 힙 107MB·연 보고서 약 11만 건 로딩 0.9초. 브라우저 규격 생성 약 5~8초(첫 접속 자동 생성은 페이지 로딩 포함 약 12초; 실제 휴대폰은 더 걸림), 첫 화면 사용까지 약 0.5초·전체 완성 약 7.5초, 제거 약 0.7초(원본이 없을 때).
-* **큰 복원:** 3개 연도 × 월 1.2만 건(43.2만 건) 복원이 한 트랜잭션으로 약 8초에 끝남을 확인했습니다(fake-indexeddb). 실패하면 전부 취소됩니다.
+* **큰 복원:** 3개 연도 × 월 1.2만 건(43.2만 건) 복원이 한 트랜잭션으로 끝남을 확인했습니다(지금 수치는 `npm run perf`). 실패하면 전부 취소됩니다.
 
 ## 11. 입력 화면 설계
 
@@ -394,7 +400,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 * **영문 저장·백업 경로:** 데이터 폴더는 `%APPDATA%\StewardLedger`, 기본 백업 폴더는 그 안의 `backup`입니다(설치 폴더는 업데이트·재설치 때 설치 프로그램이 통째로 지우므로 쓰지 않음. 예전 기본 폴더 `문서\StewardLedgerBackup`의 파일은 옮기거나 지우지 않음). 이전 버전의 한글 데이터 폴더(`교회헌금회계`)가 있으면 앱이 데이터를 열기 전에 한 번 이름을 바꿔 옮기고(예전 한글 백업 폴더 `문서\교회헌금백업`은 옮기거나 지우지 않음), 옮기지 못하면(다른 프로그램이 사용 중 등) 데이터를 잃지 않도록 이전 폴더를 계속 씁니다. 설치 폴더 이름도 영문입니다: `productName`이 `StewardLedger`라 기본 설치 위치는 `%LOCALAPPDATA%\Programs\StewardLedger`, 설치 파일은 `StewardLedger Setup 1.0.0.exe`이며 데이터와는 별개입니다(바탕화면·시작 메뉴 바로가기 이름 `청지기 장부`와 창 제목은 표시용이라 한글 그대로). 이미 한글 폴더(`청지기장부`)에 설치된 PC에 새 설치 파일을 실행하면 설치 프로그램이 이전 설치 위치를 그대로 재사용할 수 있으므로, 영문 폴더로 옮기려면 기존 프로그램을 먼저 제거(데이터는 `deleteAppDataOnUninstall: false`로 보존)한 뒤 설치합니다. 테스트는 `src/services/dataPaths.test.ts`.
 * **프로그램 업데이트(`electron-updater`):** 설정 화면의 [업데이트 확인]을 누를 때만 main이 `update:check`로 GitHub 릴리스(`build.publish`)의 `latest.yml`을 읽습니다(평소에는 네트워크를 쓰지 않음, 포장된 앱에서만). [내려받기]는 `update:download`로 `.blockmap`을 비교해 바뀐 블록만 받고(`update:progress`로 진행률), 사용자가 앱을 닫으면 종료 백업이 끝난 뒤 안내창을 띄우고 `quitAndInstall(true, true)`로 화면 없이 설치한 다음 앱을 다시 엽니다(설치 중 사용자가 직접 연 앱은 설치 프로그램이 닫아 버리기 때문). Windows 종료 때는 `autoInstallOnAppQuit`가 다시 열지 않고 설치합니다. 강제 재시작은 없습니다. 내려받은 파일은 `latest.yml`의 sha512로 확인합니다. 오류는 경로가 섞이지 않은 고정 문구로 바꿔 보냅니다. 화면용 라이브러리는 vite가 `dist`에 묶으므로 `devDependencies`에 두고, 설치 파일에는 `electron-updater`와 그 의존성만 들어갑니다.
   * **릴리스 절차:** `package.json`의 `version`과 `APP_VERSION`을 올리고 `src/changelog.ts`에 그 버전의 바뀐 점을 적은 뒤(주요 항목은 앞에 ★, 업데이트 후 창 맨 위에 강조됨) `npm run dist` → `release/`의 `StewardLedger Setup x.y.z.exe`, 같은 이름의 `.blockmap`, `latest.yml` 세 파일을 GitHub 릴리스(태그 `vx.y.z`)에 올립니다(`GH_TOKEN`을 설정하면 `npx electron-builder --win nsis --publish always`로도 가능).
-* **화면 멈춤 대응:** `render-process-gone`(비정상 종료)이면 창을 다시 불러오고(1분에 3번 넘으면 안내 후 중단), `unresponsive`이면 [기다리기 / 다시 불러오기]를 묻습니다. 데이터는 IndexedDB에 있어 다시 불러와도 이어서 쓸 수 있습니다. React 화면 오류는 `ErrorBoundary`가 화면 단위로 잡아 앱 전체가 하얗게 되지 않고 메뉴를 계속 쓸 수 있습니다(메뉴를 옮기면 새로 시작).
+* **화면 멈춤 대응:** `render-process-gone`(비정상 종료)이면 창을 다시 불러오고(1분에 3번 넘으면 안내 후 중단), `unresponsive`이면 [기다리기 / 다시 불러오기]를 묻습니다. 데이터는 main의 장부 저장소에 있어 다시 불러와도 이어서 쓸 수 있습니다. React 화면 오류는 `ErrorBoundary`가 화면 단위로 잡아 앱 전체가 하얗게 되지 않고 메뉴를 계속 쓸 수 있습니다(메뉴를 옮기면 새로 시작).
 * **preload**(`electron/preload.cjs`)는 `contextBridge`로 최소 API만 노출합니다: 자동 백업 쓰기·정리, 백업 파일 검사·풀어 읽기(파일 또는 main이 해석하는 전체 복원 표식), 보관 중인 종료 전체 백업 찾기(`latestAutoBackup`, 전체 복원용), 저장 파일 열기/폴더 보기, 다운로드 완료 알림, 업데이트.
 * **종료 시 자동 백업:** 데이터가 렌더러에 있으므로 종료 요청 시 main이 렌더러에 `backup:request`를 보냅니다. 렌더러는 줄 단위 백업 세션(`backupBegin`·`backupWrite`·`backupEnd`)으로 한 달치씩 main에 보내고, main이 gzip 파일로 씁니다(10장). main은 **끝날 때까지 기다린 뒤 종료**합니다(상한 5분).
 * **로그아웃 전 종료 백업:** 로그아웃하면 데이터 열쇠가 사라져 저장소를 읽을 수 없고, 로그아웃 뒤 창을 닫으면 종료 백업을 건너뜁니다(`useAuthGate`가 로그인 화면에서 '백업 생략'으로 답함). 그래서 로그아웃(직접·PIN 5회 실패·사용 중지) 직전에 `useAuthGate`가 `runBeforeSignOut`(`services/auth/closing.ts`)을 부르고, App의 `useAutoBackupBridge`가 등록한 일이 종료 때와 같은 `buildAutoBackup`으로 `backup_*` 파일을 만들고 마지막 종료 백업 시각을 남깁니다. 실패하면 로그아웃은 그대로 하고 로그인 화면에 알리며, 변경 표시가 남아 다음 종료 때 다시 백업합니다. 저장하지 않은 입력은 로그아웃하면 어차피 사라지므로 묻지 않습니다.
@@ -409,20 +415,20 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 계획·결정 이유는 `docs/plans/권한-체계-계획.md`, 이메일·비밀번호 로그인(1.5.0)은 `docs/plans/자체-로그인-계획.md`입니다.
 
 * **로그인(`electron/auth.cjs`, `userStore.cjs`, 1.5.0):** 이메일 + 비밀번호를 main이 `users.bin`의 scrypt 해시(솔트 16바이트, `timingSafeEqual`)와 비교합니다. 인터넷·외부 서버를 쓰지 않습니다. `auth.cjs`는 로그인한 계정(`sub`·이메일·역할)과 잠김 여부만 메모리에 두는 세션입니다. 로그인 화면은 이메일을 먼저 받아 `auth:lookup`으로 상태(등록 안 됨·승인 대기·비밀번호 없음·사용 중·사용 중지)를 보고 비밀번호 입력·[가입하기]·비밀번호 만들기·안내로 나눕니다. 비밀번호는 5번 틀리면 5분 동안 막고(`waitUntil`), 맞은 뒤의 로그인 기록은 쓰지 못해도 로그인시키며(디스크가 꽉 차도 앱을 열어 백업하게), 비밀번호 규칙(8자 이상, 영문자·숫자·특수문자)은 main `passwordProblem`과 화면 `src/services/auth/password.ts`가 같게 확인합니다(시험 `password.test.ts`).
-* **계정·역할(`electron/userStore.cjs`):** `users.bin`(IndexedDB 밖, 백업 제외)에 계정·역할·비밀번호·PIN 해시(scrypt)·가입 신청(`pending`)·기록(최근 2,000건, 구분 `kind`)을 `safeStorage`(DPAPI)로 잠가 둡니다(계획 `docs/plans/계정목록-보호-계획.md`). 새 사람은 [가입하기]로 승인 대기 계정을 만들고 관리자가 `users:approve`로 역할을 줍니다(대기 최대 10건, 거절은 `users:remove`). 비밀번호가 없는 계정(예전 구글 계정·`users:reset-password`로 초기화)은 이메일 본인 확인(`auth:verify-email`)을 마친 뒤 비밀번호를 만들고 다시 로그인합니다(이메일만 아는 사람이 먼저 만들지 못하게. 비밀번호가 있는 다른 관리자가 아직 없는 예전 목록만 확인 없이. 기본 관리자도 같음). 본인 확인은 보고서 웹과 상관없이 PC 앱만으로 합니다: main이 본인 확인용 Access 앱 주소(`authConfig.verifyUrl`, 일회용 PIN)를 메모리 세션 창에 열고, 로그인 뒤 그 주소로 돌아오면 `CF_Authorization` 쿠키를 `electron/emailVerify.cjs`의 `verifyAccessJwt`가 팀 도메인(`accessTeam`)의 공개 열쇠로 직접 검증합니다(RS256 서명·발급자·`verifyAud`·유효 시각·이메일). 넣은 이메일과 같으면 5분 동안 그 이메일의 `createPassword`·`recover` 한 번에 `emailVerified`를 넘깁니다(`createVerifiedEmails`: 시도하면 성공·실패와 상관없이 지우고, 로그인하면 모두 지움). 확인 목록은 Zero Trust 이메일 목록이고, `users:approve`와 `users:set-disabled`의 [다시 사용]은 넣고 승인된 계정의 `users:remove`는 빼도록 `createVerifyList`가 Cloudflare API를 직접 부릅니다. API 토큰(Zero Trust 편집)은 관리자가 [관리] → [이메일 본인 확인 목록]에 넣어(저장할 때 기본 관리자와 이미 승인된 계정 중 목록에 없는 이메일을 한 번에 넣음 — 승인을 거치지 않는 기본 관리자가 빠지지 않게) DPAPI로 `verify-list.bin`에 잠가 두며(그 PC의 Windows 계정에서 풀 수 있다는 한계는 클라우드 연결 정보와 같음), 실패해도 계정 변경은 그대로 두고 경고만 냅니다. 출시 검사(`scripts/check-release.mjs`)는 본인 확인 설정이 없으면 막습니다. 승인된 계정이 없으면 기본 관리자(`authConfig.cjs`의 `defaultAdmin`, 개발 실행은 `STEWARD_DEFAULT_ADMIN`)와 앵커의 관리자만 비밀번호를 만들어 관리자가 됩니다. 기본 관리자는 다른 관리자가 역할을 내리거나 중지·초기화·삭제할 수 없고(가입 신청이면 관리로만 승인, 낮은 역할이면 관리로 올리기만 허용), 비밀번호를 잊으면 기본 관리자든 다른 사용자든 이메일 본인 확인 뒤 `auth:recover`로 스스로 재설정합니다(복구 코드는 없앴음). 관리자 1~3명·최대 10명. 메모장으로 고친 목록은 풀리지 않아 거절합니다(데이터 열쇠까지 풀리지 않으면 Windows가 바뀐 것으로 보고 새 PC처럼 처리). `data-key.bin`의 앵커에 관리자가 적혀 있으면(또는 예전 버전의 복구 코드 해시가 있으면) 목록을 지워도 기본 관리자(기본 관리자가 없는 빌드면 앵커의 관리자)가 이메일 본인 확인을 마쳐야만 다시 관리자가 됩니다. 처음 설치한 PC(앵커 없음)는 확인 없이 시작합니다. 승인된 관리자가 없는 동안(다시 만드는 중)에는 앵커를 고쳐 쓰지 않습니다. 예전 평문 `users.json`은 한 번 옮긴 뒤 지우고, 그 뒤에 들어온 평문은 거절합니다. 목록을 다시 만들면 `rebuiltAt`과 기록을 남기고, 관리자 탭이 [확인했습니다]를 누를 때까지 경고를 보입니다(`users:log`·`users:ack-rebuilt`). 알려진 위험: 이메일 계정을 빼앗기면 본인 확인도 뚫립니다(메일함이 열쇠). 비밀번호가 있는 관리자가 아직 없는 예전 목록에서는 확인 없이 만들 수 있습니다(만든 일은 기록). 한계: 같은 Windows 계정에서 DPAPI를 푸는 프로그램을 짜는 사람은 막지 못합니다(헌금 데이터 암호화와 같은 수준).
-* **데이터 열쇠(`electron/dataKey.cjs`, `src/services/storage/cipher.ts`):** 무작위 256비트 열쇠를 `safeStorage`(DPAPI)로 잠가 `data-key.bin`에 둡니다. 형식 2는 열쇠와 함께 계정 목록의 앵커(사용 중인 관리자 `admins`, 목록을 잠가 두기 시작했는지 `sealed`, 예전 버전이 남긴 기본 관리자 복구 코드 해시 `recovery`, 이제는 "관리자가 있었음" 표시로만 씀)를 담고, 예전 형식(열쇠 하나)도 읽습니다. 앵커를 다시 쓸 때는 새 내용을 풀어 열쇠가 같은지 확인한 뒤에만 바꾸며, 예전 형식 사본은 남기지 않습니다(되돌려 놓으면 앵커를 건너뛸 수 있으므로). 로그인한 사용자에게만 IPC `data:key`로 주고, 화면은 `extractable: false`로 가져와 메모리에만 둡니다(로그아웃·PIN 5회 실패에서 버림). 풀 수 없는 열쇠는 덮어쓰지 않고, 관리자가 두 번 확인해야만 `.old`로 옮기고 새로 시작합니다. 로그인 직후 `prepareData`가 열쇠 받기 → (필요하면) 이 PC 키 백업 → 달 단위 암호화 이전을 합니다.
-* **역할 판단(`src/services/auth/roles.ts`, `access.ts`):** `can(role, action)` 표 하나를 화면과 쓰기 길목이 함께 씁니다. **main이 실제로 막는 것**은 계정 관리 IPC, 업데이트, 직접 백업, 기부금영수증 성도별 PDF 저장(`receipt:*`, 관리자·재정담당), 열쇠 교체, 풀린 백업 읽기(`backup:open-reader`·`backup:read`, 관리자만)뿐이고, 헌금 쓰기·복원·초기화·잠금은 데이터가 렌더러에 있어 화면·진입 함수·`transact` 규칙으로만 막습니다.
+* **계정·역할(`electron/userStore.cjs`):** `users.bin`(장부 저장소 밖, 백업 제외)에 계정·역할·비밀번호·PIN 해시(scrypt)·가입 신청(`pending`)·기록(최근 2,000건, 구분 `kind`)을 `safeStorage`(DPAPI)로 잠가 둡니다(계획 `docs/plans/계정목록-보호-계획.md`). 새 사람은 [가입하기]로 승인 대기 계정을 만들고 관리자가 `users:approve`로 역할을 줍니다(대기 최대 10건, 거절은 `users:remove`). 비밀번호가 없는 계정(예전 구글 계정·`users:reset-password`로 초기화)은 이메일 본인 확인(`auth:verify-email`)을 마친 뒤 비밀번호를 만들고 다시 로그인합니다(이메일만 아는 사람이 먼저 만들지 못하게. 비밀번호가 있는 다른 관리자가 아직 없는 예전 목록만 확인 없이. 기본 관리자도 같음). 본인 확인은 보고서 웹과 상관없이 PC 앱만으로 합니다: main이 본인 확인용 Access 앱 주소(`authConfig.verifyUrl`, 일회용 PIN)를 메모리 세션 창에 열고, 로그인 뒤 그 주소로 돌아오면 `CF_Authorization` 쿠키를 `electron/emailVerify.cjs`의 `verifyAccessJwt`가 팀 도메인(`accessTeam`)의 공개 열쇠로 직접 검증합니다(RS256 서명·발급자·`verifyAud`·유효 시각·이메일). 넣은 이메일과 같으면 5분 동안 그 이메일의 `createPassword`·`recover` 한 번에 `emailVerified`를 넘깁니다(`createVerifiedEmails`: 시도하면 성공·실패와 상관없이 지우고, 로그인하면 모두 지움). 확인 목록은 Zero Trust 이메일 목록이고, `users:approve`와 `users:set-disabled`의 [다시 사용]은 넣고 승인된 계정의 `users:remove`는 빼도록 `createVerifyList`가 Cloudflare API를 직접 부릅니다. API 토큰(Zero Trust 편집)은 관리자가 [관리] → [이메일 본인 확인 목록]에 넣어(저장할 때 기본 관리자와 이미 승인된 계정 중 목록에 없는 이메일을 한 번에 넣음 — 승인을 거치지 않는 기본 관리자가 빠지지 않게) DPAPI로 `verify-list.bin`에 잠가 두며(그 PC의 Windows 계정에서 풀 수 있다는 한계는 클라우드 연결 정보와 같음), 실패해도 계정 변경은 그대로 두고 경고만 냅니다. 출시 검사(`scripts/check-release.mjs`)는 본인 확인 설정이 없으면 막습니다. 승인된 계정이 없으면 기본 관리자(`authConfig.cjs`의 `defaultAdmin`, 개발 실행은 `STEWARD_DEFAULT_ADMIN`)와 앵커의 관리자만 비밀번호를 만들어 관리자가 됩니다. 기본 관리자는 다른 관리자가 역할을 내리거나 중지·초기화·삭제할 수 없고(가입 신청이면 관리로만 승인, 낮은 역할이면 관리로 올리기만 허용), 비밀번호를 잊으면 기본 관리자든 다른 사용자든 이메일 본인 확인 뒤 `auth:recover`로 스스로 재설정합니다(복구 코드는 없앴음). 관리자 1~3명·최대 10명. 메모장으로 고친 목록은 풀리지 않아 거절합니다(데이터 열쇠까지 풀리지 않으면 Windows가 바뀐 것으로 보고 새 PC처럼 처리). `data-key.bin`의 앵커에 관리자가 적혀 있으면(또는 예전 버전의 복구 코드 해시가 있으면) 목록을 지워도 기본 관리자(기본 관리자가 없는 빌드면 앵커의 관리자)가 이메일 본인 확인을 마쳐야만 다시 관리자가 됩니다. 처음 설치한 PC(앵커 없음)는 확인 없이 시작합니다. 승인된 관리자가 없는 동안(다시 만드는 중)에는 앵커를 고쳐 쓰지 않습니다. 예전 평문 `users.json`은 한 번 옮긴 뒤 지우고, 그 뒤에 들어온 평문은 거절합니다. 목록을 다시 만들면 `rebuiltAt`과 기록을 남기고, 관리자 탭이 [확인했습니다]를 누를 때까지 경고를 보입니다(`users:log`·`users:ack-rebuilt`). 알려진 위험: 이메일 계정을 빼앗기면 본인 확인도 뚫립니다(메일함이 열쇠). 비밀번호가 있는 관리자가 아직 없는 예전 목록에서는 확인 없이 만들 수 있습니다(만든 일은 기록). 한계: 같은 Windows 계정에서 DPAPI를 푸는 프로그램을 짜는 사람은 막지 못합니다(헌금 데이터 암호화와 같은 수준).
+* **데이터 열쇠(`electron/dataKey.cjs`, `electron/ledgerDb.cjs`):** 무작위 256비트 열쇠를 `safeStorage`(DPAPI)로 잠가 `data-key.bin`에 둡니다. 형식 2는 열쇠와 함께 계정 목록의 앵커(사용 중인 관리자 `admins`, 목록을 잠가 두기 시작했는지 `sealed`, 예전 버전이 남긴 기본 관리자 복구 코드 해시 `recovery`, 이제는 "관리자가 있었음" 표시로만 씀)를 담고, 예전 형식(열쇠 하나)도 읽습니다. 앵커를 다시 쓸 때는 새 내용을 풀어 열쇠가 같은지 확인한 뒤에만 바꾸며, 예전 형식 사본은 남기지 않습니다(되돌려 놓으면 앵커를 건너뛸 수 있으므로). main이 이 열쇠로 장부 저장소 `ledger.db`(§6)를 엽니다. 화면은 예전 저장소(IndexedDB, 건별 암호화)에서 옮길 때만 IPC `data:key`로 받아(로그인한 사용자에게만) `extractable: false`로 메모리에 두고, 옮기기가 끝나면 버립니다(`cipher.ts`). 풀 수 없는 열쇠는 덮어쓰지 않고, 관리자가 두 번 확인해야만(`ledger:start-over`) 열쇠와 `ledger.db`를 `.old`로 옮기고 새로 시작합니다(지금 열쇠로 저장소가 열리면 거절). 로그인 직후 `prepareData`가 저장소 열기 → (처음이면) 예전 저장소 옮기기 → 옮긴 뒤 백업·예전 저장소 지우기를 합니다(§6.4).
+* **역할 판단(`src/services/auth/roles.ts`, `access.ts`):** `can(role, action)` 표 하나를 화면과 쓰기 길목이 함께 씁니다. **main이 실제로 막는 것**은 계정 관리 IPC, 업데이트, 직접 백업, 기부금영수증 성도별 PDF 저장(`receipt:*`, 관리자·재정담당), 새로 시작(`ledger:start-over`), 풀린 백업 읽기(`backup:open-reader`·`backup:read`, 관리자만), 그리고 **장부 저장소의 모든 쓰기**입니다(`ledger:call`의 `commit`이 세션의 역할로 권한·연도 잠금을 확인, §6). 화면의 단추 숨김은 편의이고, 화면을 우회해도 열람자는 쓰지 못합니다.
 * **잠금 해제·다시 불러오기(점검 반영):** 잠금은 PIN이나 로그인한 계정의 비밀번호(`auth:unlock-password`, 잠긴 동안 받는 `whileLocked`, 그 사이 계정이 지워졌으면 로그아웃)로 풉니다. 앱 기본 메뉴는 없애(`Menu.setApplicationMenu(null)`) Ctrl+R을 막고, 화면이 두 번째로 불러와지면(충돌 뒤 재로드 포함) main이 로그인은 두고 잠급니다(`auth.lock`). 잠긴 동안 `guards.cjs`는 PIN·비밀번호 확인(`whileLocked`) 말고는 모든 IPC를 거절해 데이터 열쇠를 주지 않고, 화면은 앱을 열지 않은 채 잠금 화면만 보입니다(`AuthPhase` `reloaded`). 풀면 그때 데이터를 준비합니다. 로그인·역할 검사(`freshSession` 등)도 `guards.cjs`에 있어 단위 시험합니다.
 * **IPC 보낸 곳 확인·입력 길이:** main의 모든 `ipcMain.handle` 처리기는 `handle()`로 감싸, 앱 창의 맨 위 화면이 앱 주소(`app://local`, 개발 실행은 개발 서버)일 때만 받습니다(`guards.cjs`의 `isTrustedSender`; 다른 창·iframe·바뀐 주소는 거절). 로그인·잠금 풀기·복구에서 256자를 넘는 비밀번호·코드는 해시하지 않고 틀린 시도로 셉니다(`userStore.cjs`의 `matches`).
 * **자동 잠금(`useIdleLock`, `AuthGate`):** 15분 무조작이면, 또는 Windows를 잠그거나(Win+L) 절전에 들어가면(main의 `powerMonitor` `lock-screen`·`suspend` → `system:lock` → `onSystemLock`) 바로 잠금 화면이 앱을 `inert`로 가립니다(입력 내용·주기 백업 유지, main은 잠그지 않아 종료 백업도 그대로). PIN 또는 비밀번호로 풀고, 열쇠 폐기는 로그아웃·PIN 5회 실패 때만입니다.
 
 ## 14. 저장소 버전
 
-`db.ts`는 버전 1(`kv`·`donations`)과 버전 2(`audits` 테이블 추가, §6.2의 이력 옮기기)를 선언합니다. 예전 localForage 형식에서 옮기는 코드는 없습니다. 저장 구조를 바꿀 때는 `version(n)`을 추가하고 `upgrade`로 옮기세요(Dexie는 기본키를 직접 바꾸지 못해 테이블을 지웠다가 다시 만들어야 합니다). 한 번 연 데이터는 이전 버전의 앱으로 다시 열 수 없습니다. 시작할 때 저장소를 열지 못하면 빈 화면 대신 한글 오류 안내를 보여 줍니다(`openStorage`, `StorageError`).
+장부 저장소는 `PRAGMA user_version`(`ledgerStore.ts`의 `SCHEMA_VERSION`, 지금 1)으로 판을 매깁니다. 구조를 바꿀 때는 판을 올리고 `createLedgerStore`의 준비 단계에서 한 트랜잭션으로 옮기세요. 앱보다 새 판의 파일은 열지 않습니다(`LEDGER_TOO_NEW`). 예전 저장소의 Dexie 정의(`db.ts`, 버전 1·2)는 옮기기(§6.4)를 위해서만 남아 있습니다. 시작할 때 저장소를 열지 못하면 빈 화면 대신 한글 오류 안내를 보여 줍니다(`openStorage`, `StorageError`).
 
 ## 15. 성능 측정과 설계 근거
 
-성도 1,000명, 매주 4,000건 × 260주(104만 건), 연 약 18만 건. 아래 표는 개발 화면 기준 측정입니다. 같은 모양의 데이터로 저장소 함수(읽기·집계·저장·백업·복원)를 다시 재려면 `npm run perf`(`scripts/perf/`, 기본 약 10만 건, `PERF_PER_WEEK=3850 PERF_WEEKS=520`이면 약 200만 건)를 씁니다. Node + fake-indexeddb에서 재므로 숫자는 앱과 다르고, 같은 PC에서 수정·업데이트 전후를 비교하는 용도입니다.
+성도 1,000명, 매주 4,000건 × 260주(104만 건), 연 약 18만 건. 아래 표는 개발 화면 기준 측정입니다. 같은 모양의 데이터로 저장소 함수(읽기·집계·저장·백업·복원)를 다시 재려면 `npm run perf`(`scripts/perf/`, 기본 약 10만 건, `PERF_PER_WEEK=3850 PERF_WEEKS=520`이면 약 200만 건)를 씁니다. PC앱과 같은 설정의 암호화 SQLite 임시 파일에서 재며(화면↔main IPC 비용은 빠짐), 같은 PC에서 수정·업데이트 전후를 비교하는 용도입니다. 아래 표의 '변경 전' 수치는 예전 저장소(IndexedDB) 때의 기록입니다.
 
 | 문제(변경 전) | 원인 | 조치 | 결과 |
 | :--- | :--- | :--- | :--- |
@@ -438,7 +444,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 16. 테스트
 
-`npm test` (Vitest). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
+`npm test` (Vitest). 저장소는 시험 파일마다 메모리 SQLite(`src/services/storage/testLedger.ts`, `src/testSetup.ts`가 불러옴; 실패 흉내는 `testStore`의 함수를 `vi.spyOn`), 예전 저장소 옮기기 시험만 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
 
 | 영역 | 파일 | 검증 |
 | :--- | :--- | :--- |
@@ -467,7 +473,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 * 새로 저장한 내역을 복구하면 생성 기록이 없는데도 이력에 `DELETE(입력 직후 저장 취소)`가 남는다.
 * 복원은 설정을 포함하지 않는다. 오래된 백업을 복원하면 그 뒤에 추가된 금액 단추 등은 헌금 종류 화면에서 다시 추가해야 한다.
 * 이름만 같고 연락처가 없는 성도는 다른 PC 백업 병합 때 새 성도로 추가된다(복원 창이 안내).
-* **갑작스러운 정전·강제 종료:** IndexedDB 트랜잭션 덕분에 여러 키에 걸친 작업이 일부만 반영된 채 남지 않습니다. 다만 운영체제가 아직 디스크에 쓰지 않은 **마지막 몇 초의 저장은 사라질 수 있습니다**(IndexedDB의 일반적인 쓰기 보장 수준). 자동 백업은 앱을 정상 종료할 때만 만들어지므로 정전 직전까지의 변경은 백업에 없을 수 있습니다.
+* **갑작스러운 정전·강제 종료:** SQLite 트랜잭션(WAL) 덕분에 여러 키에 걸친 작업이 일부만 반영된 채 남지 않고, `synchronous=FULL`이라 커밋을 마친 저장은 정전에도 남습니다. 자동 백업은 앱을 정상 종료할 때만 만들어지므로 정전 직전까지의 변경은 백업에 없을 수 있습니다.
 * **이전 설치본으로 복구하기 불가:** 데이터베이스 버전이 올라간 뒤에는, 한 번 실행한 데이터를 그 이전 설치본으로 열 수 없습니다. 복구해야 하면 먼저 백업 파일을 만들고, 이전 설치본에서 복원하세요.
 * 매우 큰 데이터(수십만 건 이상)에서는 종료 시 백업이 오래 걸려 종료 안내가 길게 보입니다(5초 후 건너뛰기 가능, 상한 5분).
 * 자동 백업 폴더를 OneDrive가 동기화하는 문서 폴더나 USB·네트워크 드라이브로 두면 쓰기가 느리거나 실패할 수 있습니다(실패하면 종료 전에 묻습니다). 데이터 폴더는 Windows 계정별이므로 다른 계정으로 로그인하면 비어 있습니다.

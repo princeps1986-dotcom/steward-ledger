@@ -89,6 +89,15 @@ describe('데이터 폴더는 영문 경로', () => {
     expect(existsSync(join(appData, '교회헌금회계'))).toBe(true);
   });
 
+  it('새 폴더에 장부 저장소 파일(ledger.db)만 있어도 데이터가 있는 것으로 보고 지우지 않는다', () => {
+    const appData = tmp();
+    mkdirSync(join(appData, 'StewardLedger'), { recursive: true });
+    writeFileSync(join(appData, 'StewardLedger', 'ledger.db'), 'x');
+    mkdirSync(join(appData, '교회헌금회계', 'IndexedDB'), { recursive: true });
+    expect(resolveUserDataDir(appData)).toBe(join(appData, 'StewardLedger'));
+    expect(existsSync(join(appData, 'StewardLedger', 'ledger.db'))).toBe(true);
+  });
+
   it('새 폴더가 데이터 없이 껍데기만 있어도 이전 데이터를 옮겨 온다', () => {
     const appData = tmp();
     mkdirSync(join(appData, 'StewardLedger', 'Cache'), { recursive: true });

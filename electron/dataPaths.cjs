@@ -14,8 +14,8 @@ const exists = (p) => {
   }
 };
 
-/** 앱 데이터(IndexedDB 등)가 실제로 들어 있는 폴더인지 */
-const hasData = (dir) => exists(path.join(dir, 'IndexedDB'));
+/** 앱 데이터가 실제로 들어 있는 폴더인지(장부 저장소 파일 ledger.db, 또는 예전 저장소 IndexedDB) */
+const hasData = (dir) => exists(path.join(dir, 'ledger.db')) || exists(path.join(dir, 'IndexedDB'));
 
 /**
  * 앱 데이터 폴더를 정합니다. 반드시 앱이 데이터를 열기 전(=app ready 이전)에 호출합니다.

@@ -9,7 +9,7 @@ const DATA_STORAGE_DESKTOP: HelpParagraph[] = [
   { text: '모든 기록은 이 컴퓨터의 앱 전용 저장 공간에 암호화되어 저장되며 밖으로 나가지 않습니다(직접 [클라우드에 저장]을 누른 주별·월별 보고서만 예외). 로그인은 이 PC 안에서 이메일과 비밀번호로 하므로 인터넷이 없어도 됩니다. 다른 컴퓨터로 옮기려면 [설정 정보]에서 백업 파일을 만들어 옮긴 뒤 복원하세요.', highlight: true },
 ];
 const DATA_STORAGE_BROWSER: HelpParagraph[] = [
-  { text: '모든 기록은 이 브라우저(이 기기)의 저장 공간에 보관됩니다.\n브라우저의 사이트 데이터를 지우면 기록도 함께 사라집니다.\n다른 컴퓨터로 옮기거나 보관하려면 [설정 정보]에서 백업 파일을 만든 뒤 복원하세요.', highlight: true },
+  { text: '브라우저로 연 화면은 둘러보기용 시연입니다. 기록은 이 창을 열어 둔 동안에만 남고, 새로고침하거나 창을 닫으면 사라지며 시연 데이터로 다시 시작합니다.\n남겨 두려면 [설정 정보]에서 백업 파일을 만들어 두세요. 실제 장부는 PC앱에서 쓰세요.', highlight: true },
 ];
 const dataStorageBody = (): HelpParagraph[] => (desktop() ? DATA_STORAGE_DESKTOP : DATA_STORAGE_BROWSER);
 interface HelpItem {

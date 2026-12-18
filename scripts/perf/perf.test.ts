@@ -1,9 +1,12 @@
 // 대용량 성능 측정: `npm run perf`. 일반 시험(`npm test`)에는 들어가지 않습니다.
 // 규모: PERF_PER_WEEK(주일마다 건수, 기본 1000) × PERF_WEEKS(주 수, 기본 104) — 200만 건은 PERF_PER_WEEK=3850 PERF_WEEKS=520.
-// Node + fake-indexeddb에서 실제 앱처럼 건별 암호화를 켜고 잽니다. 숫자는 Electron(Chromium IndexedDB)과 다르므로
-// 이 PC에서 앞뒤 결과를 비교하는 용도로 씁니다(업데이트 전후, 수정 전후).
-import 'fake-indexeddb/auto';
+// PC앱과 같은 설정(파일 전체 암호화 SQLite, WAL, synchronous=FULL)의 임시 파일에 storageService 길로 씁니다.
+// 앱에서는 화면↔main IPC가 더해지므로(1건 약 0.2ms, 1.6만 건 약 43ms) 이 PC에서 앞뒤 결과를 비교하는 용도로 씁니다.
+import Database from 'better-sqlite3-multiple-ciphers';
 import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import type { Donation } from '../../src/contexts/types';
 import { backupLines } from '../../src/services/backup/backupService';
@@ -11,7 +14,8 @@ import { Sha256 } from '../../src/services/backup/sha256';
 import { restoreFromFile, scanBackupFile } from '../../src/services/backup/streamRestore';
 import { filterByDonor, sortForList } from '../../src/services/domain/donationList';
 import { sumMonth } from '../../src/services/domain/periodSummary';
-import { setDataKey } from '../../src/services/storage/cipher';
+import { betterSqliteDb, createLedgerStore } from '../../src/services/storage/ledgerStore';
+import { localBackend, setLedgerBackend } from '../../src/services/storage/storageService';
 import { countDonationsBetween, findDuplicateRow, listDonationMonths, readMonth, rowWrite, transact } from '../../src/services/storage/storageService';
 import { seed } from './seed';
 
@@ -26,7 +30,14 @@ const time = async <T>(name: string, fn: () => Promise<T> | T): Promise<T> => {
 };
 
 it('대용량 성능 측정', async () => {
-  await setDataKey(randomBytes(32)); // 실제 앱처럼 건별 암호화
+  const dir = mkdtempSync(join(tmpdir(), 'steward-perf-'));
+  const file = join(dir, 'ledger.db');
+  const conn = new Database(file);
+  conn.pragma("cipher='sqlcipher'");
+  conn.key(randomBytes(32));
+  conn.pragma('journal_mode = WAL');
+  conn.pragma('synchronous = FULL');
+  setLedgerBackend(localBackend(createLedgerStore(betterSqliteDb(conn))));
   const made = await time(`데이터 만들기(성도 1,500명, ${perWeek}건 × ${weeks}주)`, () => seed({ perWeek, weeks }));
   const months = await time('헌금이 있는 달 목록', () => listDonationMonths());
   const last = months.at(-1)!;
@@ -52,12 +63,16 @@ it('대용량 성능 측정', async () => {
     }
     parts.push(`${JSON.stringify({ t: 'end', sha256: hash.digestHex() })}\n`); // 앱은 main이 같은 끝 줄을 붙입니다.
   });
-  const file = new File(parts, 'perf.json');
-  rows.push(['백업 크기(압축 전)', `${(file.size / 1024 / 1024).toFixed(1)} MB`]);
-  const scan = await time('백업 검사(체크섬·형식)', () => scanBackupFile(file));
+  const backup = new File(parts, 'perf.json');
+  rows.push(['백업 크기(압축 전)', `${(backup.size / 1024 / 1024).toFixed(1)} MB`]);
+  const scan = await time('백업 검사(체크섬·형식)', () => scanBackupFile(backup));
   if (!scan.ok) throw new Error(scan.error);
-  await time('전체 복원', () => restoreFromFile(file, scan, Object.keys(scan.yearCounts), undefined, true));
+  await time('전체 복원', () => restoreFromFile(backup, scan, Object.keys(scan.yearCounts), undefined, true));
   expect(await countDonationsBetween(months[0], last)).toBe(made.donations + 1);
+  conn.pragma('wal_checkpoint(TRUNCATE)');
+  rows.push(['저장소 파일 크기', `${(statSync(file).size / 1024 / 1024).toFixed(1)} MB`]);
+  conn.close();
+  rmSync(dir, { recursive: true, force: true });
 
   const mem = process.memoryUsage();
   rows.push(['메모리(힙 사용)', `${Math.round(mem.heapUsed / 1024 / 1024)} MB`]);
