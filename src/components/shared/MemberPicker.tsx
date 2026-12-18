@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Member } from '../../contexts/types';
-import { compactName, matchMember } from '../../services/domain/search';
+import { matchMember, searchKey } from '../../services/domain/search';
 
 export interface PickerOption {
   id: string;
@@ -44,9 +44,10 @@ export function MemberPicker({ options, value, onChange, disabledText = '', disa
   // 이름이 검색어로 시작하는 항목을 먼저 보여 줍니다(그다음은 원래 순서).
   const matches = useMemo(() => {
     if (!q) return options;
-    const key = q.replace(/\s/g, '');
+    const key = searchKey(q);
+    const starts = (o: (typeof options)[number]) => searchKey(o.member.name).startsWith(key);
     const found = options.filter((o) => matchMember(o.member, q));
-    return [...found.filter((o) => compactName(o.member).startsWith(key)), ...found.filter((o) => !compactName(o.member).startsWith(key))];
+    return [...found.filter(starts), ...found.filter((o) => !starts(o))];
   }, [options, q]);
 
   const virtualizer = useVirtualizer({

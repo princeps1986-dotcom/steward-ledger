@@ -1,5 +1,5 @@
 import type { Donation } from '../../contexts/types';
-import { compact } from './memberRules';
+import { searchKey } from './search';
 
 /**
  * 날짜 최신순, 같은 날짜는 입력 시각 최신순 (방금 입력한 내역이 맨 위).
@@ -19,8 +19,8 @@ export function sortForList(donations: readonly Donation[]): Donation[] {
  * 빈 검색어는 전체를 돌려줍니다.
  */
 export function filterByDonor(donations: readonly Donation[], query: string): Donation[] {
-  const q = compact(query);
+  const q = searchKey(query);
   if (q === '') return [...donations];
   // 검색어처럼 이름의 띄어쓰기도 빼고 비교합니다('김 철수'·'John Smith'도 찾도록, 성도 찾기와 같은 규칙).
-  return donations.filter((d) => compact(d.donorDisplayName).includes(q));
+  return donations.filter((d) => searchKey(d.donorDisplayName).includes(q));
 }
