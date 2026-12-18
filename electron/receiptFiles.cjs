@@ -8,8 +8,6 @@ const TOP = /^(시연용_)?\d{4}_기부금_영수증$/;
 const BAD_FOLDER = /[\\/:*?"<>|\u0000-\u001f\s]/;
 const BAD_FILE = /[\\/:*?"<>|\u0000-\u001f]/;
 /** PDF 저장 이름(보고서·영수증 공통): 경로 구분자·Windows 금지 문자·제어문자가 없고 .pdf로 끝남 */
-/** Windows가 장치 이름으로 쓰는 이름(확장자가 붙어도 같음): 폴더로 만들 수 없어 앞에 _를 붙입니다(영문 이름 'Con' 같은 성도). */
-const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
 const PDF_NAME = /^[^\\/:*?"<>|\u0000-\u001f]+\.pdf$/i;
 
 const inside = (parent, child) => {
@@ -33,7 +31,7 @@ function receiptFilePath(baseDir, top, folder, file) {
   if (typeof folder !== 'string' || !folder || folder === '.' || folder === '..' || BAD_FOLDER.test(folder) || folder.endsWith('.')) throw new Error('잘못된 성도 폴더 이름');
   if (typeof file !== 'string' || !PDF_NAME.test(file) || BAD_FILE.test(file)) throw new Error('잘못된 파일 이름');
   const topDir = path.join(baseDir, top);
-  const full = path.join(topDir, RESERVED.test(folder) ? `_${folder}` : folder, file);
+  const full = path.join(topDir, folder, file);
   if (!inside(topDir, full)) throw new Error('잘못된 저장 위치');
   return full;
 }

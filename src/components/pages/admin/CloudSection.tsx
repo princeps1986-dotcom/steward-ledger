@@ -27,7 +27,7 @@ export function CloudSection() {
         <input
           className="input"
           type="password"
-          placeholder={saved ? '저장됨 (바꿀 때만 넣으세요)' : ''}
+          placeholder={saved ? '저장됨 (바꿀 때나 주소의 사이트를 바꿀 때 넣으세요)' : ''}
           value={c.form.clientSecret}
           onChange={(e) => c.setField('clientSecret', e.target.value)}
           autoComplete="off"

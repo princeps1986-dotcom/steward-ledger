@@ -59,6 +59,14 @@ describe('보고서 클라우드 업로드(electron/cloudUpload.cjs)', () => {
     expect(fetch.mock.calls[0][1].headers).toMatchObject({ 'CF-Access-Client-Id': 'id2', 'CF-Access-Client-Secret': 'top-secret' });
   });
 
+  it('주소의 사이트가 바뀌면 예전 비밀값을 쓰지 않고 다시 넣게 한다', async () => {
+    const { store } = setup();
+    await store.saveConfig(CONFIG);
+    await store.saveConfig({ ...CONFIG, endpoint: 'https://reports.example.workers.dev/v2', clientSecret: '' }); // 같은 사이트의 다른 경로는 그대로
+    await expect(store.saveConfig({ ...CONFIG, endpoint: 'https://reprots.example.workers.dev', clientSecret: '' })).rejects.toThrow('비밀값');
+    expect(await store.status()).toMatchObject({ endpoint: 'https://reports.example.workers.dev/v2' });
+  });
+
   it('https가 아닌 주소와 빈 토큰은 거절한다', async () => {
     const { store } = setup();
     await expect(store.saveConfig({ ...CONFIG, endpoint: 'http://reports.example.com' })).rejects.toThrow('https://');

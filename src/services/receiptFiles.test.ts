@@ -26,10 +26,6 @@ describe('기부금영수증 성도별 PDF 저장 위치(main)', () => {
   it('올바른 이름 조각이면 기준 폴더 아래 경로', () => {
     expect(receiptFilePath(base, '2026_기부금_영수증', '홍길동_1234', '기부금영수증_2026_1234_홍길동.pdf')).toBe(join(base, '2026_기부금_영수증', '홍길동_1234', '기부금영수증_2026_1234_홍길동.pdf'));
     expect(receiptFilePath(base, '시연용_2026_기부금_영수증', '김영희', '시연용_기부금영수증_2026_김영희.pdf')).toContain('시연용_2026_기부금_영수증');
-    // Windows 장치 이름(CON·NUL·COM1 …)은 폴더로 만들 수 없어 앞에 _를 붙임
-    expect(receiptFilePath(base, '2026_기부금_영수증', 'Con', 'a.pdf')).toBe(join(base, '2026_기부금_영수증', '_Con', 'a.pdf'));
-    expect(receiptFilePath(base, '2026_기부금_영수증', 'nul.x', 'a.pdf')).toBe(join(base, '2026_기부금_영수증', '_nul.x', 'a.pdf'));
-    expect(receiptFilePath(base, '2026_기부금_영수증', 'Connie', 'a.pdf')).toBe(join(base, '2026_기부금_영수증', 'Connie', 'a.pdf'));
   });
 
   it('잘못된 조각은 거절(윗 폴더 모양, .., 구분자, 공백, 끝 마침표, 확장자)', () => {

@@ -80,7 +80,9 @@ function createCloudStore({ dir, seal, open, fetch, log = console }) {
     const clientId = String((form && form.clientId) || '').trim();
     let clientSecret = String((form && form.clientSecret) || '').trim();
     if (!clientId) throw new Error('서비스 토큰 ID를 넣으세요.');
-    if (!clientSecret) clientSecret = (await load())?.clientSecret || '';
+    // 비밀값을 비우면 저장된 값을 쓰되, 주소의 사이트가 바뀌었으면 다시 받습니다(오타 주소로 비밀값이 나가지 않게).
+    const saved = await load();
+    if (!clientSecret && saved && new URL(saved.endpoint).origin === new URL(endpoint).origin) clientSecret = saved.clientSecret;
     if (!clientSecret) throw new Error('서비스 토큰 비밀값을 넣으세요.');
     await writeKeyFile(file, await seal(JSON.stringify({ endpoint, clientId, clientSecret })));
   }
