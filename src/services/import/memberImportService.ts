@@ -129,6 +129,15 @@ export function rowNotes(row: { status: string; messages: string[] }) {
   };
 }
 
+/**
+ * 파일의 연락처 칸 → 뒷 4자리(성도·헌금 가져오기 공통). 전화번호 전체면 마지막 4자리(화면 입력 phoneLast4Of와 같이),
+ * 엑셀이 앞자리 0을 지운 값(123)은 0123으로 되돌립니다. 빈 칸은 빈 문자열.
+ */
+export function importedLast4(raw: string): string {
+  const d = onlyDigits(raw);
+  return d.length > 4 ? d.slice(-4) : d && d.padStart(4, '0');
+}
+
 export function normalizeRows(raw: Record<string, string>[]): ImportRow[] {
   return raw.map((rec, i) => ({
     rowNo: i + 2, // 1행은 헤더
@@ -153,11 +162,9 @@ export function buildPreview(rows: ImportRow[], existing: Member[]): PreviewRow[
     const { fail, warn } = rowNotes(row);
     if (!r.name) fail('이름이 없습니다.');
     if (r.phoneLast4) {
-      if (r.phoneLast4.length > 4) fail('연락처 뒷자리는 4자리입니다.');
-      else if (r.phoneLast4.length < 4) {
-        row.phoneLast4 = r.phoneLast4.padStart(4, '0');
-        warn(`연락처 앞자리 0 보정: ${row.phoneLast4}`);
-      }
+      row.phoneLast4 = importedLast4(r.phoneLast4);
+      if (r.phoneLast4.length > 4) warn(`연락처 전체 번호에서 뒷4자리만 씁니다: ${row.phoneLast4}`);
+      else if (r.phoneLast4.length < 4) warn(`연락처 앞자리 0 보정: ${row.phoneLast4}`);
     }
     if (r.isHead && r.headName) warn('대표자로 지정되어 대표자이름은 무시됩니다.');
     return row;

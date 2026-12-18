@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { applyImport, buildPreview, LINE_KEY, normalizeRows, parsePastedTable } from './memberImportService';
 import { applyMemberSave, EMPTY_MEMBER_DRAFT } from '../domain/memberRules';
 
+describe('연락처 뒷자리(성도·헌금 가져오기 공통)', () => {
+  it('전화번호 전체는 뒷4자리로, 엑셀이 지운 앞자리 0은 되돌리고 알린다', () => {
+    const preview = buildPreview(normalizeRows([{ 이름: '김철수', 연락처뒷4자리: '010-1234-5678' }, { 이름: '이영희', 연락처뒷4자리: '123' }, { 이름: '박민수', 연락처뒷4자리: '' }]), []);
+    expect(preview.map((r) => [r.status, r.phoneLast4])).toEqual([['WARN', '5678'], ['WARN', '0123'], ['OK', '']]);
+    expect(preview[0].messages.join()).toContain('뒷4자리만');
+  });
+});
+
 describe('성도 명단 붙여넣기(이름만 읽음)', () => {
   it('이름 한 열을 읽고 미리보기까지 이어진다', () => {
     const raw = parsePastedTable('\n이름\r\n김철수\n\n이영희\n');
