@@ -9,7 +9,7 @@ import { isRestoring, useRestoring } from '../services/backup/backupBusy';
 import { formatDateTime } from '../services/domain/dates';
 import { KEYS, manualDirtyYears } from '../services/storage/storageService';
 import { allowed } from '../services/auth/access';
-import { setClosingNotice, useClosingNotice } from '../services/auth/closing';
+import { onBeforeSignOut, setClosingNotice, useClosingNotice } from '../services/auth/closing';
 import type { Action } from '../services/auth/roles';
 import { desktop } from '../services/desktopBridge';
 import { hasUnsavedChanges } from './unsavedChanges';
@@ -64,7 +64,7 @@ export function useAppNav() {
  */
 export type AutoSaveStatus = { state: 'saving' } | { state: 'done'; at: string } | null;
 
-export function useAutoBackupBridge(): { failures: (string | null)[]; closing: boolean; skipBackup(): void; autoSave: AutoSaveStatus } {
+export function useAutoBackupBridge(): { failures: (string | null)[]; closing: boolean; loggingOut: boolean; skipBackup(): void; autoSave: AutoSaveStatus } {
   const settings = useSettings();
   const loaded = useSettingsSelector((s) => s.loaded);
   const { markBackupDone, update } = useSettingsActions();
@@ -76,6 +76,8 @@ export function useAutoBackupBridge(): { failures: (string | null)[]; closing: b
   const [autoSave, setAutoSave] = useState<AutoSaveStatus>(null);
   // 종료 중 자동 백업을 만드는 동안 true: 화면을 덮는 안내를 보여 주고 백업이 끝나면 앱이 종료됩니다(잠금 화면도 같은 값을 읽음).
   const closing = useClosingNotice();
+  // 로그아웃 전 종료 백업을 만드는 동안 true(화면을 덮는 안내)
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     const api = desktop();
@@ -142,8 +144,30 @@ export function useAutoBackupBridge(): { failures: (string | null)[]; closing: b
     })();
   }, [loaded, update]);
 
+  // 로그아웃 직전 종료 백업: 창을 닫을 때와 같은 파일(backup_*)을 만들어, 로그아웃한 뒤 닫아도 그날 입력이 백업에 남게 합니다.
+  // 저장하지 않은 입력은 로그아웃하면 어차피 사라지므로 묻지 않습니다. 복원 중에는 화면이 막혀 있어 로그아웃할 수 없습니다.
+  useEffect(() => {
+    if (!desktop()) return;
+    return onBeforeSignOut(async () => {
+      if (isRestoring()) return null;
+      setLoggingOut(true);
+      try {
+        if (!(await buildAutoBackup())) return null; // 바뀐 것이 없으면 만들지 않습니다.
+        const at = new Date().toISOString();
+        const last = settingsRef.current.lastBackupAt;
+        await update({ lastCloseBackupAt: at, ...(!last || at > last ? { lastBackupAt: at } : {}) }).catch((e) => console.error('백업 시각 기록 실패', e)); // 파일은 저장됐습니다.
+        return null;
+      } catch (e) {
+        // 변경 표시는 백업이 끝나야 내려가므로 남아 있고, 다음에 닫을 때 다시 백업합니다.
+        return `로그아웃 전 자동 백업에 실패했습니다: ${e instanceof Error ? e.message : String(e)} 데이터는 그대로 저장되어 있습니다.`;
+      } finally {
+        setLoggingOut(false);
+      }
+    });
+  }, [update]);
+
   const skipBackup = useCallback(() => desktop()?.skipBackup(), []);
-  return { failures: [periodicFailure, closeFailure], closing, skipBackup, autoSave };
+  return { failures: [periodicFailure, closeFailure], closing, loggingOut, skipBackup, autoSave };
 }
 
 const MANUAL_BACKUP_DAYS = 30;

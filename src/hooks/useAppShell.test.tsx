@@ -6,6 +6,7 @@ import type { Donation } from '../contexts/types';
 import { AppProviders } from '../contexts/AppProviders';
 import { useSettings, useSettingsActions, useSettingsSelector } from '../contexts/SettingsContext';
 import type { DesktopApi } from '../services/desktopBridge';
+import { runBeforeSignOut } from '../services/auth/closing';
 import { setCurrentUser } from '../services/auth/currentUser';
 import { withRestoring } from '../services/backup/backupBusy';
 import { resetAllData } from '../services/backup/backupService';
@@ -173,6 +174,45 @@ describe('useAutoBackupBridge 창을 닫을 때', () => {
     await until(() => onClose !== null);
     expect(await onClose!({ discardUnsaved: false })).toEqual({ unsaved: true });
     expect(await onClose!({ discardUnsaved: true })).not.toEqual({ unsaved: true });
+  });
+});
+
+describe('useAutoBackupBridge 로그아웃할 때', () => {
+  it('바뀐 것이 있으면 종료 백업(backup_*)을 만들고 마지막 종료 백업 시각을 남기며, 바뀐 것이 없으면 만들지 않는다', async () => {
+    stubDesktop(Promise.resolve(null));
+    const begin = vi.fn(async () => 1);
+    Object.assign(window.desktop!, { backupBegin: begin, backupEnd: async () => 'C:/x/backup_20261218_120000.slbk' });
+    setCurrentUser({ email: 'a@b.c', role: 'admin' });
+    await transact(async () => ({ writes: [monthWrite('2026-03', [d])], result: 0 }));
+    const { result } = render();
+    await until(() => result.current.loaded);
+    let failure: string | null = 'x';
+    await act(async () => {
+      failure = await runBeforeSignOut();
+    });
+    expect(failure).toBeNull();
+    expect(begin).toHaveBeenCalledWith({ kind: 'close' });
+    await until(() => !!result.current.settings.lastCloseBackupAt);
+    expect(result.current.bridge.loggingOut).toBe(false);
+    await act(async () => {
+      failure = await runBeforeSignOut();
+    });
+    expect(begin).toHaveBeenCalledTimes(1); // 방금 백업해 바뀐 것이 없음
+  });
+
+  it('백업에 실패하면 안내를 돌려준다(로그아웃은 막지 않음)', async () => {
+    stubDesktop(Promise.resolve(null));
+    Object.assign(window.desktop!, { backupEnd: async () => { throw new Error('디스크 가득 참'); } });
+    setCurrentUser({ email: 'a@b.c', role: 'admin' });
+    await transact(async () => ({ writes: [monthWrite('2026-03', [d])], result: 0 }));
+    const { result } = render();
+    await until(() => result.current.loaded);
+    let failure: string | null = null;
+    await act(async () => {
+      failure = await runBeforeSignOut();
+    });
+    expect(failure).toContain('로그아웃 전 자동 백업에 실패했습니다');
+    expect(failure).toContain('디스크 가득 참');
   });
 });
 

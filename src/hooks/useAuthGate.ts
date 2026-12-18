@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { runBeforeSignOut } from '../services/auth/closing';
 import { setCurrentUser, type CurrentUser } from '../services/auth/currentUser';
 import { can } from '../services/auth/roles';
 import { prepareData, startOver, type PrepareOutcome } from '../services/auth/prepareData';
@@ -107,8 +108,10 @@ export function useAuthGate() {
   );
 
   // 로그아웃·PIN 5회 실패: main의 로그인과 화면의 열쇠·사용자를 모두 버리고 로그인 화면으로 돌아갑니다(앱 화면은 사라짐).
-  const signOut = useCallback(
+  // 열쇠를 버리기 전에 종료 백업을 합니다(runBeforeSignOut). 백업하는 동안 다시 누른 로그아웃은 같은 일을 기다립니다.
+  const doSignOut = useCallback(
     async (why?: string) => {
+      const backupError = await runBeforeSignOut();
       await api?.authLogout().catch(() => undefined);
       await setDataKey(null);
       setCurrentUser(null);
@@ -117,11 +120,13 @@ export function useAuthGate() {
       setRole(null);
       setHasPin(false);
       setIsDefaultAdmin(false);
-      setError(why ?? null);
+      setError(why ?? backupError);
       setPhase('signedOut');
     },
     [api],
   );
+  const signingOut = useRef<Promise<void> | null>(null);
+  const signOut = useCallback((why?: string) => (signingOut.current ??= doSignOut(why).finally(() => (signingOut.current = null))), [doSignOut]);
   const lockApi = useLock({ api, phase, setPhase, me, signOut, prepare, setHasPin });
 
   const retry = useCallback(() => (me.current ? prepare(me.current) : undefined), [prepare]);

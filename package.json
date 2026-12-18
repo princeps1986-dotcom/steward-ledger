@@ -20,7 +20,9 @@
     "electron:start": "npm run build && electron .",
     "smoke": "node scripts/smoke.mjs",
     "bundle:electron": "node scripts/bundle-electron.mjs",
-    "dist": "node scripts/check-release.mjs && npm run lint && npm test && npm run build && npm run bundle:electron && electron-builder --win nsis"
+    "dist": "node scripts/check-release.mjs && npm run lint && npm test && npm run build && npm run bundle:electron && electron-builder --win nsis",
+    "perf": "vitest run --config scripts/perf/vitest.config.ts --disable-console-intercept",
+    "e2e": "node scripts/e2e.mjs"
   },
   "build": {
     "appId": "org.church.offering-ledger",
@@ -91,7 +93,6 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "cross-env": "^10.1.0",
-    "date-fns": "^4.4.0",
     "dexie": "^4.4.7",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",

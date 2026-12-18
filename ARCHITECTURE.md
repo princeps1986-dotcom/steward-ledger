@@ -63,7 +63,7 @@
 | 스타일 | Tailwind CSS 4 + Radix UI(Dialog) | 접근성 있는 헤드리스 대화상자 |
 | 가상 스크롤 | @tanstack/react-virtual | 수천 행에서도 보이는 행만 그림 |
 | CSV | papaparse | 명단 불러오기 (CP949는 `TextDecoder('euc-kr')`) |
-| 날짜 | date-fns | 날짜 계산 |
+| 날짜 | 자체 함수(`calendar.ts`·`dates.ts`) | 날짜 계산·서울 시각. 쓰는 계산이 몇 가지뿐이라 라이브러리를 두지 않음 |
 | 달력 | 자체 `DatePicker` | 브라우저 기본 달력은 일요일을 빨갛게 칠할 수 없음 |
 | 데스크톱 | Electron 45 + electron-builder(NSIS) + electron-updater | Windows 설치 파일, 누를 때만 확인하는 업데이트 |
 | 테스트 | Vitest, fake-indexeddb, jsdom, @testing-library/react | 저장소·화면 상태까지 자동 검증 |
@@ -397,6 +397,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 * **화면 멈춤 대응:** `render-process-gone`(비정상 종료)이면 창을 다시 불러오고(1분에 3번 넘으면 안내 후 중단), `unresponsive`이면 [기다리기 / 다시 불러오기]를 묻습니다. 데이터는 IndexedDB에 있어 다시 불러와도 이어서 쓸 수 있습니다. React 화면 오류는 `ErrorBoundary`가 화면 단위로 잡아 앱 전체가 하얗게 되지 않고 메뉴를 계속 쓸 수 있습니다(메뉴를 옮기면 새로 시작).
 * **preload**(`electron/preload.cjs`)는 `contextBridge`로 최소 API만 노출합니다: 자동 백업 쓰기·정리, 백업 파일 검사·풀어 읽기(파일 또는 main이 해석하는 전체 복원 표식), 보관 중인 종료 전체 백업 찾기(`latestAutoBackup`, 전체 복원용), 저장 파일 열기/폴더 보기, 다운로드 완료 알림, 업데이트.
 * **종료 시 자동 백업:** 데이터가 렌더러에 있으므로 종료 요청 시 main이 렌더러에 `backup:request`를 보냅니다. 렌더러는 줄 단위 백업 세션(`backupBegin`·`backupWrite`·`backupEnd`)으로 한 달치씩 main에 보내고, main이 gzip 파일로 씁니다(10장). main은 **끝날 때까지 기다린 뒤 종료**합니다(상한 5분).
+* **로그아웃 전 종료 백업:** 로그아웃하면 데이터 열쇠가 사라져 저장소를 읽을 수 없고, 로그아웃 뒤 창을 닫으면 종료 백업을 건너뜁니다(`useAuthGate`가 로그인 화면에서 '백업 생략'으로 답함). 그래서 로그아웃(직접·PIN 5회 실패·사용 중지) 직전에 `useAuthGate`가 `runBeforeSignOut`(`services/auth/closing.ts`)을 부르고, App의 `useAutoBackupBridge`가 등록한 일이 종료 때와 같은 `buildAutoBackup`으로 `backup_*` 파일을 만들고 마지막 종료 백업 시각을 남깁니다. 실패하면 로그아웃은 그대로 하고 로그인 화면에 알리며, 변경 표시가 남아 다음 종료 때 다시 백업합니다. 저장하지 않은 입력은 로그아웃하면 어차피 사라지므로 묻지 않습니다.
   * 렌더러가 요청을 받으면 `ClosingOverlay`(전체 화면 안내, 0.4초 뒤에 표시, 5초 후 [백업 없이 종료] → `backup:skip`)를 띄웁니다.
   * 쓰기에 실패하면 main이 [그래도 종료 / 종료 취소]를 묻습니다(취소하면 `backup:cancelled`로 안내를 닫고 앱을 계속 씁니다).
   * 화면 프로세스가 죽거나 Windows `session-end`(종료·로그오프)이면 기다리지 않습니다. `close`는 이미 백업을 기다리는 중이면 중복 실행하지 않습니다.
@@ -421,7 +422,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 15. 성능 측정과 설계 근거
 
-성도 1,000명, 매주 4,000건 × 260주(104만 건), 연 약 18만 건. 개발 화면 기준 측정이며 시험 데이터 생성은 `test-data/seed-large.mjs`(저장소에 포함되지 않음).
+성도 1,000명, 매주 4,000건 × 260주(104만 건), 연 약 18만 건. 아래 표는 개발 화면 기준 측정입니다. 같은 모양의 데이터로 저장소 함수(읽기·집계·저장·백업·복원)를 다시 재려면 `npm run perf`(`scripts/perf/`, 기본 약 10만 건, `PERF_PER_WEEK=3850 PERF_WEEKS=520`이면 약 200만 건)를 씁니다. Node + fake-indexeddb에서 재므로 숫자는 앱과 다르고, 같은 PC에서 수정·업데이트 전후를 비교하는 용도입니다.
 
 | 문제(변경 전) | 원인 | 조치 | 결과 |
 | :--- | :--- | :--- | :--- |
@@ -437,7 +438,7 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 
 ## 16. 테스트
 
-`npm test` (Vitest, 96개 파일, 753건 — 2026-12-17 기준). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
+`npm test` (Vitest). 저장소는 `fake-indexeddb`, 화면 상태는 `jsdom` + `@testing-library/react`. `vite.config.ts`의 `test.globals: true` 덕분에 testing-library가 시험마다 그린 화면을 자동으로 내리므로, 새 시험 파일에 `cleanup()`을 따로 넣지 않아도 됩니다.
 
 | 영역 | 파일 | 검증 |
 | :--- | :--- | :--- |
@@ -452,6 +453,8 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | 오류 복구 | `shared/ErrorBoundary.test.tsx`, `monthly.test.ts` | 화면 오류 안내와 다시 시도, 트랜잭션 전체 취소·같은 키 마지막 쓰기 우선 |
 
 **Electron 스모크:** `npm run build` 후 `npm run smoke`가 임시 데이터 폴더로 앱을 띄워 시작·저장소·보안(Node 접근 불가, CSP, 권한 거부)·백업 IPC(쓰기·검증·허용 폴더), 최소화한 창의 화면 그리기를 확인합니다. `SMOKE_EXE=release\win-unpacked\StewardLedger.exe`를 주면 포장된 앱이 원격 디버깅 옵션을 거절하고 바로 끝나는지만 확인합니다(포장된 앱에는 디버깅 포트로 붙을 수 없으므로 다른 검사는 개발 실행으로 합니다).
+
+**실제 앱 흐름:** `npm run build` 후 `npm run e2e`(`scripts/e2e.mjs`)가 임시 데이터 폴더로 앱을 띄워 사람처럼 화면을 누릅니다. 비밀번호 만들기·로그인 → 무명 헌금 저장 → X로 닫기(종료 백업 파일 생성) → 다시 열어 로그인·보고서에서 확인 → 한 건 더 저장 → [백업 파일 복원]의 [전체 복원] → 백업 뒤 넣은 건이 사라졌는지. `SMOKE_ENTRY=dist-electron/main.cjs`도 받습니다.
 
 **자동으로 확인하지 못하는 것:** 실제 프린터 출력, 설치본(NSIS) 설치·제거 흐름. 이 부분은 직접 확인해야 합니다.
 
@@ -485,6 +488,8 @@ React 상태(`saving`)는 다음 렌더 뒤에야 바뀌어 연타를 막지 못
 | `npm run lint` | 코드 규칙 검사(oxlint, `.oxlintrc.json`: React 훅 호출 순서·의존성 배열, 접근성(jsx-a11y), 문자열의 쓸모없는 역슬래시) |
 | `npm run testdata` | 시험 데이터 백업 파일 생성 |
 | `npm run smoke` | Electron 스모크 시험(`npm run build` 후) |
+| `npm run e2e` | 실제 앱 흐름 시험: 로그인·저장·종료 백업·전체 복원(`npm run build` 후) |
+| `npm run perf` | 대용량 성능 측정(`npm test`와 따로, 규모는 `PERF_PER_WEEK`·`PERF_WEEKS`) |
 | `npm run electron:dev` / `electron:start` | 데스크톱 앱 실행(개발 / 빌드 후) |
 | `npm run dist` | 코드 규칙 검사(`npm run lint`, 경고도 실패)와 시험(`npm test`)을 통과하고 main·preload를 `dist-electron/`에 묶은 뒤(소스맵은 설치 파일 밖 `release/sourcemaps/<버전>/`) Windows 설치 파일(`release/`, NSIS, 설치 경로 변경 가능, 삭제해도 데이터 보존) |
 

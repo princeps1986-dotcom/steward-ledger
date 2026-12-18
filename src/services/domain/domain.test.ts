@@ -4,7 +4,8 @@ import { setCurrentUser } from '../auth/currentUser';
 import { amountInputProblem, formatAmountInput, formatNumber, formatWon, onlyDigits, parseAmount } from './amount';
 import { compact } from './memberRules';
 import { bulkReceiptPaths } from './receipt';
-import { formatDateTime, lastSunday, monthsOfPeriod, todayString, withWeekday } from './dates';
+import { buildMonthGrid, monthRangeOf, shiftWeek, weekRangeOf } from './calendar';
+import { formatDateTime, isValidDateString, lastSunday, monthsOfPeriod, todayString, withWeekday } from './dates';
 import { buildDonation, makeAudit, mergeDonation, validateReason } from './donationOps';
 import { familyKeyOf } from './family';
 import { applyMemberSave, canDeactivate, EMPTY_MEMBER_DRAFT, registeredDateOf } from './memberRules';
@@ -101,6 +102,19 @@ describe('dates', () => {
     expect(monthsOfPeriod('QUARTER', 4)).toEqual([10, 11, 12]);
     expect(monthsOfPeriod('MONTH', 3)).toEqual([3]);
     expect(monthsOfPeriod('YEAR', 1)).toHaveLength(12);
+  });
+  it('없는 날짜(2월 30일·윤년 아닌 2월 29일·13월)는 거절하고 윤년 2월 29일은 받습니다', () => {
+    expect(isValidDateString('2024-02-29')).toBe(true);
+    for (const s of ['2026-02-29', '2026-02-30', '2026-13-01', '2026-04-31', '2026-1-01']) expect(isValidDateString(s), s).toBe(false);
+    expect(() => formatDateTime('2026-02-30T00:00:00Z')).toThrow();
+    expect(formatDateTime('2026-10-04T15:30:00.000Z')).toBe('2026-10-05 00:30:00');
+  });
+  it('주·달 범위는 연도 경계와 윤년을 넘습니다', () => {
+    expect(weekRangeOf('2026-01-01')).toEqual({ start: '2025-12-28', end: '2026-01-03' });
+    expect(monthRangeOf('2024', 2)).toEqual({ start: '2024-02-01', end: '2024-02-29' });
+    expect(shiftWeek('2026-12-27', 1)).toBe('2027-01-03');
+    const grid = buildMonthGrid(2026, 3);
+    expect([grid[0][0].date, grid[5][6].date]).toEqual(['2026-03-01', '2026-04-11']);
   });
 });
 

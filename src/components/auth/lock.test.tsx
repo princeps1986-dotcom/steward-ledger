@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentUser, setCurrentUser } from '../../services/auth/currentUser';
 import { prepareData } from '../../services/auth/prepareData';
 import type { DesktopApi } from '../../services/desktopBridge';
-import { setClosingNotice } from '../../services/auth/closing';
+import { onBeforeSignOut, setClosingNotice } from '../../services/auth/closing';
 import { hasDataKey, setDataKey } from '../../services/storage/cipher';
 import { Modal } from '../shared/Modal';
 import { AuthGate } from './AuthGate';
@@ -188,6 +188,28 @@ describe('로그아웃·PIN 만들기', () => {
     expect(await screen.findByLabelText('이메일')).toBeTruthy();
     expect(api.authLogout).toHaveBeenCalled();
     expect(screen.queryByText('앱 내용')).toBeNull();
+  });
+
+  it('로그아웃 전에 종료 백업을 먼저 하고(열쇠가 있을 때·main 로그아웃 전), 실패하면 로그인 화면에 알린다', async () => {
+    const api = setDesktop();
+    const seen: { key: boolean; loggedOut: boolean }[] = [];
+    const off = onBeforeSignOut(async () => {
+      seen.push({ key: hasDataKey(), loggedOut: api.authLogout.mock.calls.length > 0 });
+      return '로그아웃 전 자동 백업에 실패했습니다: 디스크 가득 참';
+    });
+    try {
+      render(gate);
+      await setDataKey(new Uint8Array(32).fill(1));
+      const button = await screen.findByRole('button', { name: '로그아웃' });
+      fireEvent.click(button);
+      fireEvent.click(button); // 두 번 눌러도 백업은 한 번
+      expect(await screen.findByText(/로그아웃 전 자동 백업에 실패했습니다/)).toBeTruthy();
+      expect(seen).toEqual([{ key: true, loggedOut: false }]);
+      expect(api.authLogout).toHaveBeenCalledTimes(1);
+      expect(hasDataKey()).toBe(false);
+    } finally {
+      off();
+    }
   });
 
   it('PIN은 두 번 같게 입력해야 저장된다', async () => {

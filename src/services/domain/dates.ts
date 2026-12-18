@@ -1,9 +1,8 @@
-import { format, isSunday, previousSunday, parseISO, isValid } from 'date-fns';
-import { WEEKDAY_LABELS, weekdayLabelOf } from './calendar';
+import { addDays, fmtYmd, parseYmd, WEEKDAY_LABELS, weekdayLabelOf } from './calendar';
 
 /**
  * 시각 d(기본: 지금)의 서울(Asia/Seoul) 벽시계를 PC 시간대의 Date 구성요소로 담아 돌려줍니다.
- * PC 시간대와 상관없이 getFullYear/getDay 등과 date-fns format이 서울 기준 값을 내도록 앱의 모든 "지금/오늘"은 이 함수를 거칩니다.
+ * PC 시간대와 상관없이 getFullYear/getDay 등과 fmtYmd가 서울 기준 값을 내도록 앱의 모든 "지금/오늘"은 이 함수를 거칩니다.
  */
 // 한 번만 만들어 재사용합니다(부를 때마다 만들면 성도 800명 목록에서 약 50ms → 재사용 5ms, 브라우저 측정).
 const SEOUL_PARTS = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
@@ -15,17 +14,16 @@ export function seoulNow(d: Date = new Date()): Date {
 
 /** 가장 가까운 지난 주일. 오늘이 주일이면 오늘. */
 export function lastSunday(today: Date = seoulNow()): string {
-  const d = isSunday(today) ? today : previousSunday(today);
-  return format(d, 'yyyy-MM-dd');
+  return fmtYmd(addDays(today, -today.getDay()));
 }
 
-export const todayString = (): string => format(seoulNow(), 'yyyy-MM-dd');
+export const todayString = (): string => fmtYmd(seoulNow());
 
 export const yearOf =(date: string): string => date.slice(0, 4);
 export const monthOf = (date: string): number => Number(date.slice(5, 7));
 
 export function isValidDateString(s: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) && isValid(parseISO(s));
+  return parseYmd(s) !== null;
 }
 
 /** 날짜의 연도가 달력에서 고를 수 있는 범위(올해 100년 전 ~ 내년)인지. 날짜 칸은 읽기 전용이지만 주 이동 단추·달력의 월 이동을 계속 누르면 범위를 벗어날 수 있어 막습니다. */
@@ -59,10 +57,21 @@ export const withWeekday = (date: string): string => {
 };
 
 /** 인쇄 출력일시: 2026-11-16 (월) 08:47 */
-export const formatPrintStamp = (d: Date): string => `${format(d, 'yyyy-MM-dd')} (${WEEKDAY_LABELS[d.getDay()]}) ${format(d, 'HH:mm')}`;
+const hm = (d: Date): string => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+export const formatPrintStamp = (d: Date): string => `${fmtYmd(d)} (${WEEKDAY_LABELS[d.getDay()]}) ${hm(d)}`;
 
-export const nowStamp = (): string => format(seoulNow(), 'yyyyMMdd_HHmmss');
-export const formatDateTime = (iso: string): string => format(seoulNow(parseISO(iso)), 'yyyy-MM-dd HH:mm:ss');
+const sec = (d: Date): string => String(d.getSeconds()).padStart(2, '0');
+export const nowStamp = (): string => {
+  const d = seoulNow();
+  return `${fmtYmd(d).replaceAll('-', '')}_${hm(d).replace(':', '')}${sec(d)}`;
+};
+export const formatDateTime = (iso: string): string => {
+  // new Date는 2월 30일 같은 없는 날을 다음 달로 넘기므로 날짜 부분을 먼저 확인합니다. 날짜만 있으면 그날 0시(PC 시간대).
+  const t = iso.length === 10 ? parseYmd(iso) : parseYmd(iso.slice(0, 10)) && new Date(iso);
+  if (!t || Number.isNaN(t.getTime())) throw new RangeError('Invalid time value');
+  const d = seoulNow(t);
+  return `${fmtYmd(d)} ${hm(d)}:${sec(d)}`;
+};
 
 /** 'YYYY-MM' 두 달 사이(양 끝 포함)의 달 목록. 형식이 틀리거나 끝이 시작보다 앞서면 오류 */
 export function monthsBetween(fromYm: string, toYm: string): string[] {
