@@ -33,14 +33,14 @@ describe('예전 저장소(IndexedDB) 이력 테이블(v2)', () => {
 describe('이력 표(SQLite)', () => {
   it('덧붙이기는 그 해 이력을 다시 쓰지 않고 행만 더하며, 전체 교체는 그 해만 바꾼다', async () => {
     resetStorage();
-    await transact(async () => ({ writes: [{ key: 'audit_logs_2025', value: [log('1', '2025-03-01')] }, { key: 'audit_logs_2026', value: [log('3', '2026-01-04')] }], result: 0 }));
+    await transact(async () => ({ writes: [{ key: 'audit_logs_2025', value: [log('1', '2025-03-01')] }, { key: 'audit_logs_2026', value: [log('3', '2026-01-04')] }], result: 0 }), { ignoreYearLocks: true });
     const [firstSeq] = auditSeqs('2025');
     await transact(async () => ({ writes: [auditAppend('2025', [log('2', '2025-03-02')])], result: 0 }));
     expect(auditSeqs('2025')[0]).toBe(firstSeq); // 기존 행은 그대로
     expect((await getItem<AuditLog[]>('audit_logs_2025'))!.map((l) => l.id)).toEqual(['1', '2']);
     expect(await getItem<AuditLog[]>('audit_logs_2025')).toEqual([log('1', '2025-03-01'), log('2', '2025-03-02')]); // year·seq는 밖으로 나오지 않음
 
-    await transact(async () => ({ writes: [{ key: 'audit_logs_2025', value: null }], result: 0 }));
+    await transact(async () => ({ writes: [{ key: 'audit_logs_2025', value: null }], result: 0 }), { ignoreYearLocks: true });
     expect(await getItem('audit_logs_2025')).toBeNull();
     expect(await listAuditKeys()).toEqual(['audit_logs_2026']);
   });

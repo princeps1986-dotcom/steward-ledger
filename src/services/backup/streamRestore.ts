@@ -337,7 +337,7 @@ async function restoreFromFileNow(file: ReadableBackup, scan: BackupScan, years:
     } else if (o.t === 'audit' && typeof o.year === 'string' && want.has(o.year)) {
       const mapped = full ? fillReason(o.data as AuditLog[]) : remapAudits(fillReason(o.data as AuditLog[]), plan);
       const key = auditKey(o.year);
-      if (mapped.length) await transact(async () => ({ writes: [{ key, value: mapped }], result: undefined }));
+      if (mapped.length) await transact(async () => ({ writes: [{ key, value: mapped }], result: undefined }), { ignoreYearLocks: true });
     }
   }
   if (!ended) throw changedSince('끝 표시가 없음');

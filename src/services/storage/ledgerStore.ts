@@ -129,6 +129,11 @@ export function createLedgerStore(db: SqlDb) {
     for (const l of list) db.run('INSERT INTO audits (year, data) VALUES (?, ?)', [year, JSON.stringify(l)]);
   };
 
+  /** 행의 날짜가 키의 달(ym)에 속하는지. 연도 잠금은 키로 확인하므로, 다른 달 날짜를 섞은 쓰기는 거절합니다. */
+  const inMonth = (ym: string, dates: readonly string[]): void => {
+    if (dates.some((d) => typeof d !== 'string' || !d.startsWith(`${ym}-`))) throw new Error('헌금 날짜가 저장할 달과 맞지 않습니다.');
+  };
+
   /** 쓰기 목록 적용(트랜잭션 안에서). 헌금·이력 키는 주어진 순서대로, 나머지 키는 같은 키의 마지막 쓰기만 적용합니다. */
   function applyWrites(writes: readonly Write[]): void {
     const last = new Map<string, unknown>();
@@ -137,11 +142,14 @@ export function createLedgerStore(db: SqlDb) {
       const year = AUDIT_KEY_RE.exec(w.key)?.[1];
       if (w.key === CLEAR_DONATIONS_KEY) db.run('DELETE FROM donations');
       else if (ym && w.rowOps) {
+        inMonth(ym, [...w.rowOps.deletes.map(([date]) => date), ...w.rowOps.puts.map((d) => d.date)]);
         for (const [date, id] of w.rowOps.deletes) db.run('DELETE FROM donations WHERE date = ? AND id = ?', [date, id]);
         insertDonations(w.rowOps.puts);
       } else if (ym) {
+        const list = (w.value as Donation[] | null) ?? [];
+        inMonth(ym, list.map((d) => d.date));
         db.run('DELETE FROM donations WHERE date >= ? AND date < ?', monthRange(ym));
-        insertDonations((w.value as Donation[] | null) ?? []);
+        insertDonations(list);
       } else if (year) {
         if (!w.auditPuts) db.run('DELETE FROM audits WHERE year = ?', [year]);
         insertAudits(year, w.auditPuts ?? (w.value as AuditLog[] | null) ?? []);
@@ -164,10 +172,22 @@ export function createLedgerStore(db: SqlDb) {
     return db.tx(() => {
       const touchesData = writes.some((w) => isDataKey(w.key) || w.key === CLEAR_DONATIONS_KEY);
       if (touchesData && !can(role, 'donation:write') && !can(role, 'catalog:edit')) throw new Error(NOT_ALLOWED);
+      // 헌금 전체 지우기·한 해 이력 통째 교체는 복원·초기화·시연(관리자, ignoreYearLocks)에서만. 평소 이력은 덧붙이기만 합니다.
+      const bulk = writes.some((w) => w.key === CLEAR_DONATIONS_KEY || (AUDIT_KEY_RE.test(w.key) && !w.auditPuts));
+      if (bulk && !opts.ignoreYearLocks) throw new Error(NOT_ALLOWED);
+      // 연도 잠금 목록: 잠그기는 year:lock, 풀기는 year:unlock 권한이 있어야 바꿀 수 있습니다.
+      const lockedOf = (v: unknown): string[] => ((v as { lockedYears?: string[] } | null)?.lockedYears) ?? [];
+      const nextSettings = writes.findLast((w) => w.key === KEYS.settings);
+      if (nextSettings) {
+        const before = lockedOf(getKv(KEYS.settings));
+        const after = lockedOf(nextSettings.value);
+        if (after.some((y) => !before.includes(y)) && !can(role, 'year:lock')) throw new Error(NOT_ALLOWED);
+        if (before.some((y) => !after.includes(y)) && !can(role, 'year:unlock')) throw new Error(NOT_ALLOWED);
+      }
       if (opts.ignoreYearLocks) {
         if (role !== 'admin') throw new Error(NOT_ALLOWED);
       } else {
-        const locked = ((getKv(KEYS.settings) as { lockedYears?: string[] } | null)?.lockedYears) ?? [];
+        const locked = lockedOf(getKv(KEYS.settings));
         const hit = [...yearsOf(writes, false)].find((y) => locked.includes(y));
         if (hit) throw new Error(`${hit}년은 잠겨 있어 입력·수정·삭제할 수 없습니다. 관리자가 [설정 정보]에서 잠금을 풀 수 있습니다.`);
       }

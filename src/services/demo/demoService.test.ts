@@ -169,7 +169,7 @@ describe('create and remove demo data', () => {
 describe('newest-first creation', () => {
   it('wipes every month in one go, and a write after the wipe in the same transaction survives', async () => {
     await transact(async () => ({ writes: [monthWrite('2025-01', [don('a', '2025-01-05')]), monthWrite('2026-01', [don('b', '2026-01-04')])], result: 0 }));
-    await transact(async () => ({ writes: [...(await wipeDonationsWrites()), monthWrite('2026-01', [don('c', '2026-01-11')])], result: 0 }));
+    await transact(async () => ({ writes: [...(await wipeDonationsWrites()), monthWrite('2026-01', [don('c', '2026-01-11')])], result: 0 }), { ignoreYearLocks: true });
     expect(await listDonationMonths()).toEqual(['2026-01']);
     expect((await readMonth('2026-01')).map((x) => x.id)).toEqual(['c']);
   });

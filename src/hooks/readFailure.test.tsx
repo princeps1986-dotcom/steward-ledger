@@ -29,7 +29,7 @@ beforeEach(async () => {
   setCurrentUser({ email: 'a@b.c', role: 'admin' });
   const d = { id: 'a', date: '2024-01-07', memberId: null, donorDisplayName: 'x', offeringTypeId: 't', amount: 1, createdAt: 'c', updatedAt: 'x' } as Donation;
   const log = { id: 'l', targetId: 'a', action: 'DELETE', beforeSnapshot: d, afterSnapshot: null, reason: 'r', timestamp: '2024-02-01T00:00:00.000Z' } as AuditLog;
-  await transact(async () => ({ writes: [monthWrite('2024-01', [d]), { key: 'audit_logs_2024', value: [] }], result: 0 }));
+  await transact(async () => ({ writes: [monthWrite('2024-01', [d]), { key: 'audit_logs_2024', value: [] }], result: 0 }), { ignoreYearLocks: true });
   await transact(async () => ({ writes: [auditAppend('2024', [log])], result: 0 }));
 });
 afterEach(() => {

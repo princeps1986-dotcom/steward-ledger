@@ -27,6 +27,7 @@
   "build": {
     "appId": "org.church.offering-ledger",
     "productName": "StewardLedger",
+    "npmRebuild": false,
     "electronLanguages": [
       "ko",
       "en-US"
@@ -39,7 +40,13 @@
       "dist-electron/main.cjs",
       "dist-electron/preload.cjs",
       "package.json",
-      "!**/*.map"
+      "!**/*.map",
+      "!node_modules/better-sqlite3-multiple-ciphers/{deps,src,docs}/**",
+      "!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{darwin,linux,linuxmusl}-*",
+      "!node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-arm64*"
+    ],
+    "asarUnpack": [
+      "**/*.node"
     ],
     "extraMetadata": {
       "main": "dist-electron/main.cjs"

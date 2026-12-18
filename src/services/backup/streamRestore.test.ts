@@ -95,9 +95,9 @@ describe('restoreFromFile', () => {
 
   it('full restore keeps the audit logs of a year that has no donations (복원 창의 연도 목록 그대로)', async () => {
     const log: AuditLog = { id: 'l1', targetId: 'x', action: 'DELETE', beforeSnapshot: d('x', '2024-06-02'), afterSnapshot: null, reason: '중복 입력 삭제', timestamp: '2024-06-02T09:00:00.000Z' };
-    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: [log] }], result: 0 }));
+    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: [log] }], result: 0 }), { ignoreYearLocks: true });
     const file = await makeBackup();
-    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: null }], result: 0 }));
+    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: null }], result: 0 }), { ignoreYearLocks: true });
     const scan = await scanBackupFile(file);
     if (!scan.ok) throw new Error(scan.error);
     const rows = yearRowsOf(scan);
@@ -108,9 +108,9 @@ describe('restoreFromFile', () => {
 
   it('기간 삭제 요약 이력은 백업·복원 뒤에도 그대로 남고, 형식이 틀린 요약은 거절한다', async () => {
     const sum: AuditLog = { id: 'p1', action: 'PERIOD_DELETE', from: '2024-01', to: '2024-03', count: 2, amount: 3000, byType: [{ offeringTypeId: 't1', count: 2, amount: 3000 }], reason: '잘못 가져온 자료 정리', timestamp: '2024-04-01T09:00:00.000Z' };
-    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: [sum] }], result: 0 }));
+    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: [sum] }], result: 0 }), { ignoreYearLocks: true });
     const file = await makeBackup();
-    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: null }], result: 0 }));
+    await transact(async () => ({ writes: [{ key: auditKey('2024'), value: null }], result: 0 }), { ignoreYearLocks: true });
     const scan = await scanBackupFile(file);
     if (!scan.ok) throw new Error(scan.error);
     await restoreFromFile(file, scan, yearRowsOf(scan).map((r) => r.year), undefined, true);
