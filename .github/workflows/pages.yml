@@ -21,7 +21,8 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - run: npm ci
+      # 설치 스크립트는 건너뜁니다: 시연 웹·시험에는 필요 없고, SQLite 모듈의 소스 빌드(node-gyp)가 이 환경에서 실패합니다(모듈에 든 미리 빌드된 파일을 씀).
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5
