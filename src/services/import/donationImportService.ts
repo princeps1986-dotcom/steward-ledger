@@ -2,7 +2,7 @@ import type { Donation, DonationDraft, Member, OfferingType } from '../../contex
 import { parseAmount } from '../domain/amount';
 import { isDateInRange, isValidDateString } from '../domain/dates';
 import { compact } from '../domain/memberRules';
-import { importedLast4, LINE_KEY, pick, rowNotes, splitPastedTable } from './memberImportService';
+import { importedLast4, LINE_KEY, pick, rowNotes, splitPastedTable, unreadablePhone } from './memberImportService';
 
 /** 헌금 CSV 한 줄(긴 형식: 한 줄 = 헌금 1건). 값은 모두 문자열입니다. */
 export interface DonationImportRow {
@@ -152,6 +152,7 @@ export function matchDonationRows(rows: DonationImportRow[], ctx: DonationMatchC
     // 성도
     let member: Member | undefined;
     if (!r.name) fail('성도이름이 없습니다.');
+    else if (r.phoneLast4 && r.phoneLast4.length !== 4) fail(unreadablePhone(r.phoneLast4));
     else {
       const sameName = activeByName.get(compact(r.name)) ?? [];
       let candidates = sameName;

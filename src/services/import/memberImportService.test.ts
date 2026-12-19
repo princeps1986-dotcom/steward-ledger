@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyImport, buildPreview, LINE_KEY, normalizeRows, parsePastedTable } from './memberImportService';
+import { applyImport, buildPreview, importedLast4, LINE_KEY, normalizeRows, parsePastedTable } from './memberImportService';
 import { applyMemberSave, EMPTY_MEMBER_DRAFT } from '../domain/memberRules';
 
 describe('연락처 뒷자리(성도·헌금 가져오기 공통)', () => {
@@ -7,6 +7,15 @@ describe('연락처 뒷자리(성도·헌금 가져오기 공통)', () => {
     const preview = buildPreview(normalizeRows([{ 이름: '김철수', 연락처뒷4자리: '010-1234-5678' }, { 이름: '이영희', 연락처뒷4자리: '123' }, { 이름: '박민수', 연락처뒷4자리: '' }]), []);
     expect(preview.map((r) => [r.status, r.phoneLast4])).toEqual([['WARN', '5678'], ['WARN', '0123'], ['OK', '']]);
     expect(preview[0].messages.join()).toContain('뒷4자리만');
+  });
+
+  it('전화번호 하나로 보이는 값만 자르고, 오타·번호 둘·내선·엑셀 지수 표기는 짐작하지 않고 오류로 막는다', () => {
+    const ok = { '010-1234-5678': '5678', '01012345678': '5678', '1012345678': '5678', '(02) 555-1111': '1111', '010.1234.5678': '5678', '０１０－１２３４－５６７８': '5678', '1234': '1234', '123': '0123' };
+    for (const [raw, last4] of Object.entries(ok)) expect(importedLast4(raw), raw).toBe(last4);
+    for (const raw of ['56781', '123456', '010-1234-5678 / 02-555-1111', '010 1234 5678 내선 12', '1.01E+10']) expect(importedLast4(raw), raw).not.toHaveLength(4);
+    const preview = buildPreview(normalizeRows([{ 이름: '김철수', 연락처뒷4자리: '56781' }, { 이름: '이영희', 연락처뒷4자리: '없음' }]), []);
+    expect(preview.map((r) => [r.status, r.phoneLast4])).toEqual([['ERROR', '56781'], ['OK', '']]);
+    expect(preview[0].messages.join()).toContain('읽을 수 없습니다');
   });
 });
 
@@ -86,5 +95,5 @@ describe('성도 명단 붙여넣기(이름만 읽음)', () => {
 });
 
 it('전각 숫자 연락처도 보통 숫자로 읽는다', () => {
-  expect(normalizeRows([{ 이름: '김철수', 연락처뒷4자리: '１２３４' }])[0].phoneLast4).toBe('1234');
+  expect(buildPreview(normalizeRows([{ 이름: '김철수', 연락처뒷4자리: '１２３４' }]), [])[0].phoneLast4).toBe('1234'); // 원래 값은 미리보기에서 읽음
 });
