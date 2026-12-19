@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ const { verifyAccessJwt, createVerifyList, createVerifiedEmails } = createRequir
   verifyAccessJwt(token: string, o: { teamDomain: string; aud: string; fetch: Fetch; now?: number }): Promise<string>;
   createVerifyList(o: { dir: string; seal(t: string): Promise<Buffer>; open(b: Buffer): Promise<string>; fetch: Fetch; log: unknown; accountId?: string; listId?: string }): {
     status(): Promise<{ ready: boolean; configured: boolean }>;
+    saved(): Promise<boolean>;
     saveToken(t: string, emails?: string[]): Promise<number>;
     edit(op: 'add' | 'remove', email: string): Promise<{ ok?: true; skipped?: true }>;
   };
@@ -86,6 +87,15 @@ describe('확인 목록 넣기·빼기(electron/emailVerify.cjs)', () => {
     const { store } = listApi();
     expect(await store.status()).toEqual({ ready: true, configured: false });
     await expect(store.edit('add', 'a@b.c')).rejects.toThrow('API 토큰이 없습니다');
+  });
+
+  it('토큰 파일이 있으면 풀리지 않아도 saved는 true다(계정 저장소가 본인 확인을 계속 요구하게)', async () => {
+    const { dir } = listApi();
+    const store = createVerifyList({ dir, seal, open: async () => Promise.reject(new Error('다른 Windows')), fetch: vi.fn(), log: {}, accountId: 'acc', listId: 'lst' });
+    expect(await store.saved()).toBe(false);
+    writeFileSync(join(dir, 'verify-list.bin'), 'other-windows');
+    expect(await store.status()).toEqual({ ready: true, configured: false }); // 풀리지 않아 토큰은 없는 것으로 보이지만
+    expect(await store.saved()).toBe(true);
   });
 
   it('토큰은 목록을 읽어 본 뒤 잠가 저장하고, 넣기·빼기는 소문자 이메일로 한다', async () => {

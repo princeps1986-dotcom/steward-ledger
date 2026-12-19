@@ -348,8 +348,9 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
     anchor: { get: dataKeys.getAnchor, set: dataKeys.setAnchor },
     defaultAdmin,
-    // 본인 확인 목록(API 토큰)이 없는 PC면 관리자가 초기화한 계정은 확인 없이 비밀번호를 만듭니다(verifyList는 아래에서 만듦, 로그인 화면에서만 부름).
-    verifyListReady: async () => (await verifyList.status()).configured,
+    // 본인 확인 목록 토큰 파일이 없는 PC면 관리자가 초기화한 계정은 확인 없이 비밀번호를 만듭니다(파일이 있으면 풀리지 않아도 확인 요구).
+    // verifyList는 아래에서 만들고, 이 함수는 로그인 화면에서만 부릅니다.
+    verifyListReady: () => verifyList.saved(),
   });
 
   const auth = createAuth({ login: users.login });

@@ -397,7 +397,7 @@ describe('비밀번호 재설정(이메일 본인 확인)', () => {
     expect((await s.log()).map((x) => [x.who, x.text])).toContainEqual([B, '이메일 본인 확인으로 비밀번호 재설정']);
   });
 
-  it('본인 확인 목록이 없는 PC에서는 관리자가 초기화한 계정만 본인 확인 없이 만들고, 다시 초기화해야 또 된다', async () => {
+  it('본인 확인 목록이 없는 PC에서는 관리자가 초기화한 계정만 24시간 안에 본인 확인 없이 만든다', async () => {
     let ready = false;
     const d = dir();
     const s = boot(d, ADMIN, async () => ready).s;
@@ -408,6 +408,9 @@ describe('비밀번호 재설정(이메일 본인 확인)', () => {
     await s.createPassword({ email: B, password: PW2 });
     expect(await s.login({ email: B, password: PW2 })).toMatchObject({ role: 'finance' });
     await expect(s.recover({ email: B, password: PW })).rejects.toThrow('이메일 본인 확인을 먼저'); // 스스로 재설정은 그대로 확인 필요
+    await s.resetPassword(B, ADMIN);
+    clock.t += 24 * 60 * 60 * 1000; // 초기화한 뒤 24시간이 지나면 다시 확인을 요구(관리자가 다시 초기화하면 또 24시간)
+    await expect(s.createPassword({ email: B, password: PW })).rejects.toThrow('이메일 본인 확인을 먼저');
     ready = true; // 목록을 설정한 PC는 초기화한 계정도 확인을 받음
     await s.resetPassword(B, ADMIN);
     await expect(s.createPassword({ email: B, password: PW })).rejects.toThrow('이메일 본인 확인을 먼저');

@@ -80,6 +80,9 @@ function createVerifyList({ dir, seal, open, fetch, log = console, accountId = '
   };
   const append = (tok, mails) => call(tok, 'PATCH', '', { append: mails.map((value) => ({ value, description: '청지기장부' })) });
 
+  /** 토큰 파일이 있는지(풀리지 않아도). 계정 저장소가 '본인 확인 목록을 쓰는 PC'인지 볼 때 씀: 풀리지 않는 파일을 설정 안 됨으로 보지 않게. */
+  const saved = () => fs.access(file).then(() => true, () => false);
+
   /** ready=이 앱에 목록 ID가 있음, configured=토큰을 넣었음 */
   async function status() {
     return { ready, configured: ready && !!(await token()) };
@@ -120,7 +123,7 @@ function createVerifyList({ dir, seal, open, fetch, log = console, accountId = '
     throw new Error(res.status === 401 || res.status === 403 ? 'API 토큰이 거절되었습니다. 새 토큰을 넣으세요.' : `Cloudflare가 거절했습니다(코드 ${res.status}).`);
   }
 
-  return { status, saveToken, edit };
+  return { status, saved, saveToken, edit };
 }
 
 /**

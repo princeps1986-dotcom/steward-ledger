@@ -24,6 +24,7 @@ const MAX_PENDING = 10;
 const PIN_MAX_FAILS = 5;
 const PW_MAX_FAILS = 5;
 const PW_WAIT_MS = 5 * 60 * 1000;
+const RESET_FREE_MS = 24 * 60 * 60 * 1000; // 본인 확인 목록이 없는 PC에서 초기화한 계정이 확인 없이 비밀번호를 만들 수 있는 시간
 const MAX_LOG = 2000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PIN_RE = /^\d{6}$/;
@@ -170,8 +171,9 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
   const isDefault = (u) => !!defaultMail && u.email === defaultMail;
   // 비밀번호 만들기에 이메일 본인 확인이 필요한 계정: 비밀번호가 있는 다른 관리자가 이미 있을 때의 비밀번호 없는 계정(기본 관리자 포함: 이메일만 알면 관리자가 되므로).
   // 아직 아무 관리자도 비밀번호를 만들지 않은 예전 목록은 확인 없이 만듭니다(확인 목록에 이메일을 넣어 줄 관리자가 아직 없으므로).
-  // 관리자가 초기화한 계정은 본인 확인 목록이 없는 PC(다른 교회 등, 확인 메일을 받을 수 없음)에서는 확인 없이 만듭니다.
-  const needsEmailCheck = async (users, u) => users.some((x) => x !== u && isActiveAdmin(x) && !!x.pw) && !(u.resetAt && !(await listReady()));
+  // 관리자가 초기화한 계정은 본인 확인 목록이 없는 PC(다른 교회 등, 확인 메일을 받을 수 없음)에서는 초기화 뒤 24시간 안에 한해 확인 없이 만듭니다.
+  const freshReset = (u) => !!u.resetAt && now() - Date.parse(u.resetAt) < RESET_FREE_MS;
+  const needsEmailCheck = async (users, u) => users.some((x) => x !== u && isActiveAdmin(x) && !!x.pw) && !(freshReset(u) && !(await listReady()));
   const listReady = async () => {
     try {
       return !!(await verifyListReady());
