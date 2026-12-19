@@ -45,6 +45,7 @@ const { createUserStore, passwordProblem } = req('../../electron/userStore.cjs')
     open(b: Buffer): Promise<string>;
     anchor: { get(): Promise<unknown>; set(a: unknown): Promise<void> };
     defaultAdmin?: string;
+    verifyListReady?: () => Promise<boolean>;
   }): Store;
   passwordProblem(pw: string): string | null;
 };
@@ -71,7 +72,7 @@ const PW2 = 'N3w-secret';
 const clock = { t: Date.UTC(2026, 10, 24) };
 const dir = () => mkdtempSync(join(tmpdir(), 'steward-users-'));
 /** 앱을 켤 때처럼 데이터 열쇠 저장소와 계정 목록을 새로 만듭니다(같은 폴더면 다시 켠 것과 같음). */
-function boot(d: string, defaultAdmin = ADMIN) {
+function boot(d: string, defaultAdmin = ADMIN, verifyListReady?: () => Promise<boolean>) {
   const keys = createDataKeyStore({ safeStorage, dir: d, log: { warn: () => undefined }, stamp: () => '20261124_000000' });
   const s = createUserStore({
     dir: d,
@@ -80,6 +81,7 @@ function boot(d: string, defaultAdmin = ADMIN) {
     open: async (b) => (await safeStorage.decryptStringAsync(b)).result,
     anchor: { get: keys.getAnchor, set: keys.setAnchor },
     defaultAdmin,
+    verifyListReady,
   });
   return { s, keys };
 }
@@ -129,11 +131,9 @@ describe('비밀번호 규칙', () => {
 });
 
 describe('처음 실행', () => {
-  it('기본 관리자만 비밀번호를 만들어 관리자가 된다(만들어도 로그인되지는 않음)', async () => {
+  it('기본 관리자가 비밀번호를 만들어 관리자가 된다(만들어도 로그인되지는 않음)', async () => {
     const { s } = mk();
     expect(await s.lookup('Admin@Church.org')).toEqual({ state: 'noPassword', isDefaultAdmin: true });
-    expect(await s.lookup(B)).toEqual({ state: 'unknown', isDefaultAdmin: false });
-    await expect(s.createPassword({ email: B, password: PW })).rejects.toThrow('이 PC의 관리자가 먼저');
     await s.createPassword({ email: 'Admin@Church.org', password: PW });
     expect(await s.list()).toMatchObject([{ email: ADMIN, role: 'admin', hasPassword: true, isDefaultAdmin: true }]);
     expect(await s.lookup(ADMIN)).toMatchObject({ state: 'active' });
@@ -148,11 +148,15 @@ describe('처음 실행', () => {
     expect(await s.list()).toHaveLength(1);
   });
 
-  it('기본 관리자가 정해지지 않았으면 처음 비밀번호를 만든 사람이 관리자가 된다', async () => {
-    const s = open(dir(), '');
-    expect(await s.lookup(B)).toMatchObject({ state: 'noPassword' });
-    await s.createPassword({ email: B, password: PW });
-    expect(await s.login({ email: B, password: PW })).toMatchObject({ role: 'admin' });
+  it('관리자가 없던 PC는 기본 관리자가 정해져 있어도 처음 비밀번호를 만든 사람이 관리자가 된다(다른 교회)', async () => {
+    for (const def of [ADMIN, '']) {
+      const s = open(dir(), def);
+      expect(await s.lookup(B)).toEqual({ state: 'noPassword', isDefaultAdmin: false });
+      await s.createPassword({ email: B, password: PW });
+      expect(await s.login({ email: B, password: PW })).toMatchObject({ role: 'admin' });
+      expect(await s.lookup(ADMIN)).toMatchObject({ state: 'unknown' }); // 이제 기본 관리자도 가입 신청을 거침
+      expect(await s.list()).toMatchObject([{ email: B, isDefaultAdmin: false }]);
+    }
   });
 });
 
@@ -393,6 +397,24 @@ describe('비밀번호 재설정(이메일 본인 확인)', () => {
     expect((await s.log()).map((x) => [x.who, x.text])).toContainEqual([B, '이메일 본인 확인으로 비밀번호 재설정']);
   });
 
+  it('본인 확인 목록이 없는 PC에서는 관리자가 초기화한 계정만 본인 확인 없이 만들고, 다시 초기화해야 또 된다', async () => {
+    let ready = false;
+    const d = dir();
+    const s = boot(d, ADMIN, async () => ready).s;
+    await s.createPassword({ email: ADMIN, password: PW });
+    await addUser(s, B, 'finance');
+    await s.resetPassword(B, ADMIN);
+    expect(await s.lookup(B)).toEqual({ state: 'noPassword', isDefaultAdmin: false });
+    await s.createPassword({ email: B, password: PW2 });
+    expect(await s.login({ email: B, password: PW2 })).toMatchObject({ role: 'finance' });
+    await expect(s.recover({ email: B, password: PW })).rejects.toThrow('이메일 본인 확인을 먼저'); // 스스로 재설정은 그대로 확인 필요
+    ready = true; // 목록을 설정한 PC는 초기화한 계정도 확인을 받음
+    await s.resetPassword(B, ADMIN);
+    await expect(s.createPassword({ email: B, password: PW })).rejects.toThrow('이메일 본인 확인을 먼저');
+    const broken = boot(d, ADMIN, async () => Promise.reject(new Error('토큰 파일을 풀 수 없음'))).s; // 알 수 없으면 확인을 요구
+    expect(await broken.lookup(B)).toMatchObject({ emailCheck: true });
+  });
+
   it('5번 틀려 막힌 계정도 재설정하면 바로 로그인되고, 승인 대기·사용 중지·없는 계정은 안 된다', async () => {
     const { s } = await withAdmin();
     await addUser(s, B);
@@ -453,11 +475,11 @@ describe('계정 기록', () => {
     const log = Array.from({ length: 2000 }, (_, i) => ({ at: '2026-01-01T00:00:00.000Z', who: ADMIN, text: `옛 기록 ${i}`, kind: 'other' }));
     writeFileSync(join(d, 'users.bin'), ENC + JSON.stringify({ version: 2, users: [], log }));
     const s = open(d);
-    await s.signUp({ email: B, password: PW });
+    await s.createPassword({ email: B, password: PW }); // 관리자가 없는 목록이라 처음 만든 사람이 관리자
     const after = await s.log();
     expect(after).toHaveLength(2000);
     expect(after[0].text).toBe('옛 기록 1');
-    expect(after.at(-1)?.text).toBe('가입 신청');
+    expect(after.at(-1)?.text).toBe('비밀번호 만듦(처음 관리자로 등록)');
   });
 
   it('거절 기록을 쓰지 못해도 원래의 거절 사유가 그대로 나온다', async () => {
@@ -511,6 +533,19 @@ describe('계정 목록 변조 막기', () => {
     expect(await s2.rebuiltAt()).not.toBeNull();
     await s2.ackRebuilt(ADMIN);
     expect(await s2.rebuiltAt()).toBeNull();
+  });
+
+  it('기본 관리자가 없는 교회의 PC는 목록을 지우면 그 PC의 관리자만 이메일 본인 확인 뒤 다시 관리자가 된다(기본 관리자는 못 함)', async () => {
+    const d = dir();
+    const s = open(d);
+    await s.createPassword({ email: B, password: PW });
+    rmSync(join(d, 'users.bin'));
+    const s2 = open(d);
+    expect(await s2.lookup(ADMIN)).toMatchObject({ state: 'unknown' });
+    await expect(s2.createPassword({ email: ADMIN, password: PW, emailVerified: true })).rejects.toThrow('이 PC의 관리자가 먼저');
+    expect(await s2.lookup(B)).toEqual({ state: 'noPassword', isDefaultAdmin: false, emailCheck: true });
+    await s2.createPassword({ email: B, password: PW, emailVerified: true });
+    expect(await s2.login({ email: B, password: PW })).toMatchObject({ role: 'admin' });
   });
 
   it('기본 관리자가 정해지지 않은 PC는 데이터 열쇠에 적힌 관리자만 이메일 본인 확인 뒤 다시 관리자가 된다(사용 중지된 관리자는 빠짐)', async () => {

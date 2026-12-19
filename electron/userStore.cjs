@@ -61,9 +61,10 @@ async function matches(text, h) {
 /**
  * seal(text) → Buffer: 잠그기 · open(buf) → text: 풀기(못 풀면 throw)
  * anchor: { get() → { state: 'none'|'lost'|'ok', admins, sealed }, set({ admins, sealed }) } (electron/dataKey.cjs의 getAnchor·setAnchor)
- * defaultAdmin: 기본 관리자 이메일(비어 있으면 승인된 계정이 없을 때 앵커의 관리자, 앵커도 없으면 처음 비밀번호를 만든 사람이 관리자)
+ * defaultAdmin: 기본 관리자 이메일(이 이메일이 등록된 PC에서 보호받고, 그 PC의 계정 목록을 다시 만들 수 있음). 관리자가 없던 PC는 누구든 처음 비밀번호를 만든 사람이 관리자.
+ * verifyListReady() → 이 PC에 이메일 본인 확인 목록(Cloudflare API 토큰)이 설정됐는지. 없으면 관리자가 초기화한 계정은 본인 확인 없이 비밀번호를 만듭니다.
  */
-function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin = '' }) {
+function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin = '', verifyListReady = async () => true }) {
   const file = path.join(dir, 'users.bin');
   const legacyFile = path.join(dir, 'users.json'); // 예전 평문 목록(옮긴 뒤 지움)
   const defaultMail = mailOf(defaultAdmin);
@@ -169,7 +170,15 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
   const isDefault = (u) => !!defaultMail && u.email === defaultMail;
   // 비밀번호 만들기에 이메일 본인 확인이 필요한 계정: 비밀번호가 있는 다른 관리자가 이미 있을 때의 비밀번호 없는 계정(기본 관리자 포함: 이메일만 알면 관리자가 되므로).
   // 아직 아무 관리자도 비밀번호를 만들지 않은 예전 목록은 확인 없이 만듭니다(확인 목록에 이메일을 넣어 줄 관리자가 아직 없으므로).
-  const needsEmailCheck = (users, u) => users.some((x) => x !== u && isActiveAdmin(x) && !!x.pw);
+  // 관리자가 초기화한 계정은 본인 확인 목록이 없는 PC(다른 교회 등, 확인 메일을 받을 수 없음)에서는 확인 없이 만듭니다.
+  const needsEmailCheck = async (users, u) => users.some((x) => x !== u && isActiveAdmin(x) && !!x.pw) && !(u.resetAt && !(await listReady()));
+  const listReady = async () => {
+    try {
+      return !!(await verifyListReady());
+    } catch {
+      return true; // 알 수 없으면 확인을 요구합니다(이메일만 아는 사람이 먼저 만들지 못하게).
+    }
+  };
   const waitLeft = (u) => Math.max(0, Math.ceil((Date.parse(u.waitUntil ?? '') - now()) / 1000)) || 0;
   const waitError = (u) => {
     const s = waitLeft(u);
@@ -177,15 +186,17 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
   };
 
   /**
-   * 승인된 계정이 하나도 없을 때(처음 실행·목록을 잃음) 비밀번호를 만들어 관리자가 될 수 있는 이메일. null이면 아무나(기본 관리자·앵커가 없을 때).
-   * 앵커에 관리자(또는 예전 복구 코드)가 적혀 있으면 이 PC에 이미 관리자가 있었던 것이므로, 이메일 본인 확인(needVerify)을 마쳐야 다시 시작합니다.
-   * users.bin만 지우고 그 이메일로 관리자가 되는 것을 막습니다.
+   * 승인된 계정이 하나도 없을 때(처음 실행·목록을 잃음) 비밀번호를 만들어 관리자가 될 수 있는 이메일. null이면 아무나.
+   * 관리자가 없던 PC(앵커 없음)는 누구든 처음 비밀번호를 만든 사람이 관리자가 됩니다(설치 파일 하나로 다른 교회도 쓰게).
+   * 앵커에 관리자(또는 예전 복구 코드)가 적혀 있으면 이 PC에 이미 관리자가 있었던 것이므로, 이메일 본인 확인(needVerify)을 마쳐야 다시 시작합니다:
+   * 기본 관리자가 그 관리자 중에 있으면(또는 예전 복구 코드만 있으면) 기본 관리자만, 아니면 앵커의 관리자만. users.bin만 지우고 관리자가 되는 것을 막습니다.
    */
   async function bootstrapEmails() {
     const a = await anchor.get();
     const anchored = a.state === 'ok' && Array.isArray(a.admins) ? a.admins.map((x) => mailOf(x.email)).filter(Boolean) : [];
     const needVerify = a.state === 'ok' && (anchored.length > 0 || !!a.recovery);
-    if (defaultMail) return { a, emails: needVerify ? [defaultMail] : [defaultMail, ...anchored], needVerify };
+    if (!needVerify) return { a, emails: null, needVerify };
+    if (defaultMail && (anchored.includes(defaultMail) || !anchored.length)) return { a, emails: [defaultMail], needVerify };
     return { a, emails: anchored.length ? anchored : null, needVerify };
   }
 
@@ -229,7 +240,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         if (!u) return { state: 'unknown', isDefaultAdmin };
         if (u.pending) return { state: 'pending', isDefaultAdmin };
         if (u.disabled) return { state: 'disabled', isDefaultAdmin };
-        if (!u.pw) return { state: 'noPassword', isDefaultAdmin, ...(needsEmailCheck(users, u) ? { emailCheck: true } : {}) };
+        if (!u.pw) return { state: 'noPassword', isDefaultAdmin, ...((await needsEmailCheck(users, u)) ? { emailCheck: true } : {}) };
         return { state: 'active', isDefaultAdmin, waitSeconds: waitLeft(u) };
       }),
 
@@ -284,12 +295,13 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
           if (u.pending) fail('관리자 승인을 기다리는 중입니다.');
           if (u.disabled) fail('사용이 중지된 계정입니다. 관리자에게 문의하세요.');
           if (u.pw) fail('이미 비밀번호가 있습니다. 로그인하세요.');
-          if (needsEmailCheck(users, u) && !emailVerified) fail('이메일 본인 확인을 먼저 하세요.');
+          if (!emailVerified && (await needsEmailCheck(users, u))) fail('이메일 본인 확인을 먼저 하세요.');
           u.sub ??= crypto.randomUUID(); // 한 번도 로그인하지 않은 예전 사전 등록 계정
         }
         u.pw = await hashSecret(password);
         u.fails = 0;
         u.waitUntil = null;
+        delete u.resetAt;
         await write(users, [mail, text, 'password']);
       }),
 
@@ -396,7 +408,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         await write(users, [actorEmail, `${u.email} ${u.pending ? '가입 거절' : '계정 삭제'}`, 'signup']);
       }),
 
-    /** 관리자가 다른 사람의 비밀번호를 지웁니다(그 사람은 이메일 본인 확인 뒤 새로 만듦). 자기 자신·기본 관리자는 안 됨. */
+    /** 관리자가 다른 사람의 비밀번호를 지웁니다(그 사람은 이메일 본인 확인 뒤 새로 만듦, 본인 확인 목록이 없는 PC면 확인 없이). 자기 자신·기본 관리자는 안 됨. */
     resetPassword: (email, actorEmail) =>
       exclusive(async () => {
         const users = await read();
@@ -408,6 +420,7 @@ function createUserStore({ dir, now = Date.now, seal, open, anchor, defaultAdmin
         u.pin = null; // 초기화한 계정은 예전 PIN으로도 풀 수 없게(비밀번호를 새로 만든 뒤 PIN도 다시 만듦)
         u.fails = 0;
         u.waitUntil = null;
+        u.resetAt = new Date(now()).toISOString();
         if (u.sub) pinFails.delete(u.sub);
         await write(users, [actorEmail, `${u.email} 비밀번호 초기화`, 'password']);
       }),

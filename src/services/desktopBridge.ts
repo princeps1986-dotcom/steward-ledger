@@ -180,7 +180,7 @@ type AccountState = 'unknown' | 'pending' | 'noPassword' | 'active' | 'disabled'
 interface AccountLookup {
   state: AccountState;
   isDefaultAdmin: boolean;
-  /** noPassword인데 비밀번호를 만들기 전에 이메일 본인 확인(authVerifyEmail)을 해야 함(초기화된 계정·계정 목록을 다시 만드는 기본 관리자) */
+  /** noPassword인데 비밀번호를 만들기 전에 이메일 본인 확인(authVerifyEmail)을 해야 함(초기화된 계정, 본인 확인 목록이 있는 PC만 · 계정 목록을 다시 만드는 이 PC의 관리자) */
   emailCheck?: boolean;
   /** active인데 5번 틀려 막혀 있으면 남은 초 */
   waitSeconds?: number;

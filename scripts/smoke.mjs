@@ -96,8 +96,8 @@ async function runChecks() {
   const loginResult = await ev('window.desktop.authLogin({ email: "nobody@x.co", password: "Abcd1234!" })');
   check('로그인 IPC: 등록 안 된 이메일은 거절', loginResult?.error === '등록되지 않은 이메일입니다.', JSON.stringify(loginResult));
   const looked = await ev('Promise.all([window.desktop.authLookup("nobody@x.co"), window.desktop.authLookup("admin@smoke.test")])');
-  // 설치한 앱(SMOKE_EXE)은 환경변수 대신 authConfig의 기본 관리자를 쓰므로 둘째 확인은 개발 실행에서만 합니다.
-  check('로그인 IPC: 처음 쓰는 PC에서는 기본 관리자만 비밀번호 만들기', looked[0]?.state === 'unknown' && (exe || looked[1]?.state === 'noPassword'), JSON.stringify(looked));
+  // 관리자가 없던 PC는 기본 관리자가 아니어도 처음 비밀번호를 만든 사람이 관리자가 됩니다(다른 교회도 같은 설치 파일로 씀).
+  check('로그인 IPC: 처음 쓰는 PC에서는 누구든 비밀번호를 만들어 첫 관리자가 될 수 있음', looked.every((x) => x?.state === 'noPassword' && !x.emailCheck), JSON.stringify(looked));
   // 로그인하지 않은 상태에서는 PIN 만들기·확인 모두 거절한다.
   const pinSet = await ev('window.desktop.authSetPin("123456")');
   check('로그인 IPC: 로그인 없이는 PIN을 만들 수 없음', pinSet?.error === '로그인이 필요합니다.', JSON.stringify(pinSet));
@@ -116,10 +116,10 @@ async function runChecks() {
   check('백업: 쓰다 끊긴 임시 파일은 앱 시작 때 지워짐', !existsSync(join(backupDir, STALE_TMP)));
   const earlyBackup = await ev(`window.desktop.backupBegin({ kind: 'close' }).then(() => "통과됨", (e) => e.message)`);
   check('백업 IPC: 로그인 없이는 종료·주기 백업도 시작할 수 없음', earlyBackup.includes('권한이 없습니다'), earlyBackup);
-  // 아래 백업 시험은 기본 관리자로 로그인해서 합니다(처음 쓰는 PC라 본인 확인 없이 비밀번호를 만듦). 비밀번호는 출력하지 않습니다.
+  // 아래 백업 시험은 첫 관리자로 로그인해서 합니다(처음 쓰는 PC라 본인 확인 없이 비밀번호를 만듦). 비밀번호는 출력하지 않습니다.
   const smokePw = `Aa1!${randomBytes(9).toString('hex')}`;
   const signedIn = await ev(`(async () => { const f = { email: 'admin@smoke.test', password: ${JSON.stringify(smokePw)} }; const c = await window.desktop.authCreatePassword(f); if (c.error) return 'create: ' + c.error; const l = await window.desktop.authLogin(f); return l.error ? 'login: ' + l.error : l.role; })()`);
-  check('로그인 IPC: 기본 관리자가 비밀번호를 만들고 로그인', signedIn === 'admin', String(signedIn));
+  check('로그인 IPC: 첫 관리자가 비밀번호를 만들고 로그인', signedIn === 'admin', String(signedIn));
   // 포장하지 않은 실행에서는 백업 폴더를 임시 폴더로 바꿀 수 있어, 백업 쓰기·검증·이름 바꾸기·보관 정리를 끝까지 시험합니다.
   const written = await ev(`(async () => { const id = await window.desktop.backupBegin({ kind: 'periodic', dir: 'C:/Windows/Temp/evil' }); await window.desktop.backupWrite(id, JSON.stringify({ ndjson: 3 }) + String.fromCharCode(10)); await window.desktop.backupWrite(id, JSON.stringify({ t: 'members', data: [] }) + String.fromCharCode(10)); return await window.desktop.backupEnd(id); })()`);
   check('백업 IPC: 주기 백업 파일이 검증을 거쳐 저장됨', typeof written === 'string' && /autosave_\d{8}_\d{6}\.slbk$/.test(written) && existsSync(written), String(written));
