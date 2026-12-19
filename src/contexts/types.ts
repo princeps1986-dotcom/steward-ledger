@@ -180,5 +180,5 @@ export interface SaveBatch {
 
 export type DuplicateResolution = 'MERGE' | 'SEPARATE';
 
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.8.1';
 export const SCHEMA_VERSION = 2;
