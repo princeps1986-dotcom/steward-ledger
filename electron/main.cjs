@@ -133,7 +133,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-    // 화면(렌더러)이 죽거나 응답이 없어도 데이터는 IndexedDB에 있으므로, 다시 불러오면 이어서 쓸 수 있습니다.
+    // 화면(렌더러)이 죽거나 응답이 없어도 데이터는 저장소 파일(ledger.db)에 있으므로, 다시 불러오면 이어서 쓸 수 있습니다.
     let reloads = [];
     win.webContents.on('render-process-gone', (_e, details) => {
       if (details.reason === 'clean-exit') return;
