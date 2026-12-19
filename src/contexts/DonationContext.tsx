@@ -550,12 +550,12 @@ export function DonationProvider({ children, maxLoadedRows = MAX_LOADED_ROWS }: 
       for (const [year, months] of byYear) {
         try {
           const { writes, result } = await transact(async () => {
-            // 차례로 읽습니다: 트랜잭션 안에서 여러 달을 동시에 풀면(Dexie.waitFor 여럿) 멈추는 것을 실측에서 확인(2026-12-09, 3달×1.5만 건).
+            // 지울 행을 이력(수정·삭제 이력)에 남기려고 그 해의 달을 차례로 읽습니다.
             const parts: Donation[][] = [];
             for (const ym of months) parts.push(await readMonth(ym));
             const rows = parts.flat();
             if (rows.length === 0) return { writes: [], result: 0 };
-            // 달을 통째로 비웁니다(범위 삭제). 건마다 지우면 18만 건에 19초, 범위 삭제는 1초(실측 2026-12-09).
+            // 달을 통째로 비웁니다(날짜 범위 DELETE 한 번). 건마다 지우는 것보다 훨씬 빠릅니다.
             const w: Write[] = months.map((ym) => monthWrite(ym, []));
             w.push(auditAppend(year, [makePeriodDeleteLog(months[0], months[months.length - 1], rows, reason)]));
             return { writes: w, result: rows.length };

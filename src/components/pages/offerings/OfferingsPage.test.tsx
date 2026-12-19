@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../../contexts/AppProviders';
 import { DEFAULT_SETTINGS } from '../../../contexts/types';
 import { hasUnsavedChanges } from '../../../hooks/unsavedChanges';
 import { KEYS } from '../../../services/storage/keys';
-import { db } from '../../../services/storage/db';
+import { resetStorage, kvPut, kvGet, testStore } from '../../../services/storage/testLedger';
 import { SettingsPage } from '../settings/SettingsPage';
 import { OfferingsPage } from './OfferingsPage';
 
@@ -14,10 +13,10 @@ const renderPage = (ui: React.ReactElement) => render(<AppProviders>{ui}</AppPro
 const input = () => screen.getByLabelText(/이 금액 초과 시 확인창/) as HTMLInputElement;
 // 교회 정보 구역에도 [저장]·[입력 취소]가 있어, 큰 금액 기준 구역 안에서만 찾습니다.
 const box = () => within(input().closest('section')!);
-const saved = async () => ((await db.kv.get(KEYS.settings)) as { largeAmountThreshold?: number } | undefined)?.largeAmountThreshold;
+const saved = async () => ((kvGet(KEYS.settings)) as { largeAmountThreshold?: number } | undefined)?.largeAmountThreshold;
 
 beforeEach(async () => {
-  await db.kv.clear();
+  resetStorage();
 });
 afterEach(cleanup);
 
@@ -31,7 +30,7 @@ describe('헌금 종류 화면의 큰 금액 확인 기준', () => {
   });
 
   it('예전 버전이 저장한 10원 단위가 아닌 기준(999,999)도 손대지 않으면 저장하지 않은 변경으로 보지 않는다', async () => {
-    await db.kv.put({ ...DEFAULT_SETTINGS, largeAmountThreshold: 999_999 }, KEYS.settings);
+    kvPut(KEYS.settings, { ...DEFAULT_SETTINGS, largeAmountThreshold: 999_999 });
     renderPage(<OfferingsPage />);
     await waitFor(() => expect(input().value).toBe('999,999'));
     expect((box().getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(true);
@@ -55,7 +54,9 @@ describe('헌금 종류 화면의 큰 금액 확인 기준', () => {
   });
 
   it('저장소 오류로 저장이 실패하면 한글 오류를 보여 주고, [입력 취소]를 누르면 안내가 사라진다', async () => {
-    const put = vi.spyOn(db.kv, 'bulkPut').mockRejectedValueOnce(new Error('QuotaExceededError'));
+    const put = vi.spyOn(testStore, 'commit').mockImplementationOnce(() => {
+      throw Object.assign(new Error('disk full'), { code: 'SQLITE_FULL' });
+    });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     renderPage(<OfferingsPage />);
     fireEvent.change(input(), { target: { value: '5000000' } });
@@ -94,7 +95,7 @@ describe('헌금 종류 화면의 큰 금액 확인 기준', () => {
     expect(name.value).toBe('');
     fireEvent.change(name, { target: { value: '  새빛교회 ' } });
     fireEvent.click(church.getByRole('button', { name: '저장' }));
-    await waitFor(async () => expect(((await db.kv.get(KEYS.settings)) as { churchInfo?: { name: string } } | undefined)?.churchInfo?.name).toBe('새빛교회'));
+    await waitFor(async () => expect(((kvGet(KEYS.settings)) as { churchInfo?: { name: string } } | undefined)?.churchInfo?.name).toBe('새빛교회'));
     expect(await church.findByText('교회 정보를 저장했습니다.')).toBeTruthy();
   });
 

@@ -129,13 +129,28 @@ export function rowNotes(row: { status: string; messages: string[] }) {
   };
 }
 
+/**
+ * 파일의 연락처 칸 → 뒷 4자리(성도·헌금 가져오기 공통). 엑셀이 앞자리 0을 지운 값(123)은 0123으로 되돌리고,
+ * 전화번호 하나로 보이는 값(숫자·-·공백·괄호·점만, 7~11자리)은 마지막 4자리를 씁니다.
+ * 그 밖의 값(5~6자리 오타, 번호 둘, 내선, 1.01E+10 같은 엑셀 지수 표기)은 짐작하지 않고 숫자 그대로 돌려줘 오류로 보이게 합니다.
+ */
+export function importedLast4(raw: string): string {
+  const s = raw.normalize('NFKC').trim();
+  const d = onlyDigits(s);
+  if (d.length <= 4) return d && d.padStart(4, '0');
+  return /^[\d\s\-().]+$/.test(s) && d.length >= 7 && d.length <= 11 ? d.slice(-4) : d;
+}
+
+/** importedLast4가 4자리를 만들지 못한 값의 안내 */
+export const unreadablePhone = (raw: string): string => `연락처 '${raw.trim()}'를 읽을 수 없습니다. 전화번호 하나나 뒷 4자리만 적어 주세요.`;
+
 export function normalizeRows(raw: Record<string, string>[]): ImportRow[] {
   return raw.map((rec, i) => ({
     rowNo: i + 2, // 1행은 헤더
     line: Number(rec[LINE_KEY]) || i + 2,
     name: pick(rec, HEADER_ALIASES.name),
     position: pick(rec, HEADER_ALIASES.position),
-    phoneLast4: onlyDigits(pick(rec, HEADER_ALIASES.phoneLast4)),
+    phoneLast4: pick(rec, HEADER_ALIASES.phoneLast4).trim(), // 원래 값을 두고 buildPreview가 뒷 4자리로 읽음(번호 둘·내선을 가려내려고)
     isHead: /^(y|yes|예|o|1|true|대표자|세대주)$/i.test(pick(rec, HEADER_ALIASES.isHead)),
     headName: pick(rec, HEADER_ALIASES.headName),
   }));
@@ -152,13 +167,11 @@ export function buildPreview(rows: ImportRow[], existing: Member[]): PreviewRow[
     const row: PreviewRow = { ...r, status: 'OK', messages: [] };
     const { fail, warn } = rowNotes(row);
     if (!r.name) fail('이름이 없습니다.');
-    if (r.phoneLast4) {
-      if (r.phoneLast4.length > 4) fail('연락처 뒷자리는 4자리입니다.');
-      else if (r.phoneLast4.length < 4) {
-        row.phoneLast4 = r.phoneLast4.padStart(4, '0');
-        warn(`연락처 앞자리 0 보정: ${row.phoneLast4}`);
-      }
-    }
+    const digits = onlyDigits(r.phoneLast4);
+    row.phoneLast4 = digits ? importedLast4(r.phoneLast4) : ''; // 숫자가 없으면('없음', '-') 연락처 없음
+    if (digits && row.phoneLast4.length !== 4) fail(unreadablePhone(r.phoneLast4));
+    else if (digits.length > 4) warn(`전화번호에서 뒷4자리만 씁니다: ${row.phoneLast4}`);
+    else if (digits && digits.length < 4) warn(`연락처 앞자리 0 보정: ${row.phoneLast4}`);
     if (r.isHead && r.headName) warn('대표자로 지정되어 대표자이름은 무시됩니다.');
     return row;
   });

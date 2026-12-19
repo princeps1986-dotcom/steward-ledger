@@ -3,9 +3,9 @@
 // 역할 제한은 앱 안의 규칙입니다: 데이터는 이 PC의 저장소에 있으므로 화면·쓰기 길목에서 막을 뿐, 파일을 직접 여는 사람은 막지 못합니다.
 import { desktop } from '../desktopBridge';
 import { currentUser } from './currentUser';
-import { can, type Action, type Role } from './roles';
+import { can, NOT_ALLOWED, type Action, type Role } from './roles';
 
-export const NOT_ALLOWED = '이 작업을 할 권한이 없습니다.';
+export { NOT_ALLOWED };
 
 // window가 없는 환경(Node 시험)도 브라우저 모드와 같이 로그인 없음으로 봅니다.
 const isDesktop = (): boolean => typeof window !== 'undefined' && !!desktop();

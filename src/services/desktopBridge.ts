@@ -155,10 +155,17 @@ export interface DesktopApi {
   usersResetPassword(email: string): Promise<{ ok: true } | { error: string }>;
   usersSetRole(email: string, role: Role): Promise<{ ok: true } | { error: string }>;
   usersSetDisabled(email: string, disabled: boolean): Promise<{ ok: true } | { error: string }>;
-  /** 저장 데이터 열쇠(base64, 로그인 뒤에만). 풀 수 없으면 code가 DATA_KEY_UNREADABLE(Windows 계정이 바뀌었거나 다시 설치됨). */
+  /** 저장 데이터 열쇠(base64, 로그인 뒤에만). 예전 저장소(IndexedDB)의 건별 암호를 풀어 옮길 때만 씁니다. */
   dataKey(): Promise<{ key: string } | { error: string; code?: string }>;
-  /** 풀 수 없는 열쇠를 .old로 남기고 새로 만듭니다(화면이 저장소가 비었거나 새로 시작하기로 확인한 뒤에만). 멀쩡한 열쇠는 그대로 둡니다. */
-  dataKeyReplace(): Promise<{ key: string } | { error: string }>;
+  /**
+   * 장부 저장소(암호화 SQLite)를 엽니다(로그인 뒤). code: DATA_KEY_UNREADABLE(열쇠를 풀 수 없음, Windows 계정이 바뀌었거나 다시 설치됨) ·
+   * KEY_MISMATCH(열쇠가 저장소 파일과 맞지 않음). hasData: 저장소 파일이 있는지
+   */
+  ledgerOpen(): Promise<{ ok: true } | { error: string; code?: string; hasData?: boolean }>;
+  /** 저장소 함수 호출(storage/ledgerStore.ts의 이름). 오류면 code에 SQLITE_FULL 같은 원인 */
+  ledgerCall(method: string, args: unknown[]): Promise<{ value: unknown } | { error: string; code?: string }>;
+  /** 새로 시작(관리자): 열 수 없는 저장소 파일(과 풀 수 없는 열쇠)을 .old로 남기고 빈 저장소를 엽니다. 멀쩡한 저장소는 건드리지 않습니다. */
+  ledgerStartOver(): Promise<{ ok: true } | { error: string }>;
   authLogout(): Promise<void>;
 }
 

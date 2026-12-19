@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AppProviders } from '../contexts/AppProviders';
 import { useDonationActions } from '../contexts/DonationContext';
 import { useMemberActions, useMembers } from '../contexts/MemberContext';
 import { EMPTY_MEMBER_DRAFT } from '../services/domain/memberRules';
-import { db } from '../services/storage/db';
+import { testStore } from '../services/storage/testLedger';
 import { readMonth } from '../services/storage/storageService';
 import { usePersonalReport } from './usePersonalReport';
 import { useReportFilters } from './useReportFilters';
@@ -33,17 +32,19 @@ it('헌금을 고친 뒤 다시 읽지 못하면 고치기 전 금액을 보여 
 
   const edit = async (amount: number, readable: boolean) => {
     const [d] = await readMonth(date.slice(0, 7));
-    const where = db.donations.where.bind(db.donations);
+    const read = testStore.readMonth;
+    const readMember = testStore.readMemberDonations;
     let broken = false;
-    const spy = vi.spyOn(db.donations, 'where').mockImplementation(((key: string) => {
-      if (broken) throw new Error('읽기 실패');
-      return where(key);
-    }) as typeof db.donations.where);
+    const fail = () => {
+      throw new Error('읽기 실패');
+    };
+    const spy = vi.spyOn(testStore, 'readMonth').mockImplementation((ym) => (broken ? fail() : read(ym)));
+    const spy2 = vi.spyOn(testStore, 'readMemberDonations').mockImplementation((ids) => (broken ? fail() : readMember(ids)));
     await act(async () => {
       await result.current.actions.updateDonation(d, { ...d, amount }, '금액 잘못 입력');
       broken = !readable;
     });
-    return spy;
+    return { mockRestore: () => (spy.mockRestore(), spy2.mockRestore()) };
   };
   const spy = await edit(50_000, false);
   await waitFor(() => expect(now()).toEqual({ year: 0, yearFailed: true, personal: 0, personalFailed: true }), { timeout: 4000 });

@@ -86,6 +86,8 @@ function registerBackupIpc({ app, ipcMain, dialog, BrowserWindow, safeStorage, l
   // 백업 시작. kind: close(종료 때) · periodic(앱을 쓰는 동안) · manual(저장 위치를 고름, 취소하면 null)
   handle('backup:begin', async (event, spec) => {
     const kind = spec && spec.kind;
+    // 종료·주기 백업도 로그인한 사람만(로그인 전에 만든 빈 파일이 '최신 종료 백업'이 되거나 보관 정리로 진짜 백업을 밀어내지 않게)
+    if (!(await roleIs('admin', 'finance', 'viewer'))) throw new Error(notAllowed);
     if (kind === 'manual' && !(await roleIs('admin', 'finance'))) throw new Error(notAllowed); // 직접 백업 만들기는 관리자·재정담당만
     if (kind === 'manual') {
       if (typeof spec.name !== 'string' || !SAFE_STREAM_NAME_RE.test(spec.name)) throw new Error('잘못된 백업 요청');
@@ -175,7 +177,7 @@ function registerBackupIpc({ app, ipcMain, dialog, BrowserWindow, safeStorage, l
    */
   function runAutoBackup(win, discardUnsaved = false) {
     return new Promise((resolve) => {
-      // 화면이 이미 죽어 있으면 응답도, render-process-gone 알림도 오지 않아 제한 시간(5분)까지 닫히지 않습니다. 데이터는 IndexedDB에 그대로 있습니다.
+      // 화면이 이미 죽어 있으면 응답도, render-process-gone 알림도 오지 않아 제한 시간(5분)까지 닫히지 않습니다. 데이터는 저장소 파일(ledger.db)에 그대로 있습니다.
       if (win.webContents.isCrashed()) return resolve(true);
       const requestId = `${Date.now()}-${Math.random()}`;
       let done = false;

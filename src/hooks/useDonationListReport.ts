@@ -6,6 +6,7 @@ import { formatWon } from '../services/domain/amount';
 import { ListPager } from '../services/domain/listPager';
 import { readMonth } from '../services/storage/storageService';
 import { formatDateTime } from '../services/domain/dates';
+import type { MonthSums } from '../services/domain/periodSummary';
 import { useDebouncedValue, type ReportFilters } from './useReportFilters';
 
 /** 입력 시각(한국 시간). 복원 검사가 createdAt은 확인하지 않아, 없거나 읽을 수 없는 값은 빈 칸으로 둡니다. */
@@ -15,6 +16,19 @@ function enteredAtOf(createdAt: string): string {
   } catch {
     return '';
   }
+}
+
+/** 달별 합계(종류별)를 건수·금액 하나로 더합니다. */
+function addSums(sums: Iterable<MonthSums>): { count: number; total: number } {
+  let count = 0;
+  let total = 0;
+  for (const m of sums) {
+    for (const s of m.values()) {
+      count += s.count;
+      total += s.amount;
+    }
+  }
+  return { count, total };
 }
 
 /**
@@ -54,14 +68,7 @@ export function useDonationListReport(f: ReportFilters) {
     const known = sums
       ? (ym: string) => {
           const m = sums.get(ym);
-          if (!m) return undefined;
-          let count = 0;
-          let total = 0;
-          for (const s of m.values()) {
-            count += s.count;
-            total += s.amount;
-          }
-          return { count, total };
+          return m ? addSums([m]) : undefined;
         }
       : undefined;
     void pager
@@ -84,16 +91,6 @@ export function useDonationListReport(f: ReportFilters) {
       tag: d ? tagOf(d.memberId) : null,
     };
   };
-  if (sums) {
-    let count = 0;
-    let total = 0;
-    for (const m of sums.values()) {
-      for (const s of m.values()) {
-        count += s.count;
-        total += s.amount;
-      }
-    }
-    return { query, setQuery, count, total, rowAt, loading: false, failed };
-  }
+  if (sums) return { query, setQuery, ...addSums(sums.values()), rowAt, loading: false, failed };
   return { query, setQuery, count: pager.count, total: pager.total, rowAt, loading: !done, failed };
 }

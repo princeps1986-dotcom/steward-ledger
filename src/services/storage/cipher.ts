@@ -1,4 +1,5 @@
-// 저장 데이터 건별 암호화(AES-256-GCM, WebCrypto). 데이터 열쇠는 main이 DPAPI로 잠가 둔 것을 로그인 뒤 받아 와 여기서 한 번만 가져옵니다
+// shortcut: 예전 저장소(IndexedDB)에서 옮길 때만 씁니다(migrateFromIndexedDb.ts). 모든 PC가 SQLite 저장소 버전으로 바뀐 뒤 이 파일·dexie·fake-indexeddb를 지웁니다.
+// 예전 저장소의 건별 암호화(AES-256-GCM, WebCrypto). 데이터 열쇠는 main이 DPAPI로 잠가 둔 것을 로그인 뒤 받아 와 여기서 한 번만 가져옵니다
 // (extractable: false라 화면 코드가 열쇠 값을 다시 꺼낼 수 없음). 열쇠가 없으면(브라우저·시연 모드) 저장소는 예전처럼 평문입니다.
 // 암호문 = IV 12바이트 + AES-GCM 출력. additionalData(aad)로 행의 id를 묶어, 다른 행의 암호문을 옮겨 붙이면 풀리지 않게 합니다.
 

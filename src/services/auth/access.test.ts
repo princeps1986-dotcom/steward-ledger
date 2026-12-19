@@ -1,11 +1,10 @@
 // @vitest-environment node
-import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Donation } from '../../contexts/types';
 import { resetAllData, replaceAllData } from '../backup/backupService';
 import { restoreFromFile } from '../backup/streamRestore';
 import { createDemoData, removeDemoData } from '../demo/demoService';
-import { db } from '../storage/db';
+import { resetStorage, kvGet, donationCount } from '../storage/testLedger';
 import { KEYS, readMonth, rowWrite, transact } from '../storage/storageService';
 import { allowed, assertAllowed, currentRole, NOT_ALLOWED } from './access';
 import { setCurrentUser } from './currentUser';
@@ -19,9 +18,7 @@ const asDesktop = (role: Role | null) => {
 };
 
 beforeEach(async () => {
-  await db.kv.clear();
-  await db.donations.clear();
-  await db.audits.clear();
+  resetStorage();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -51,13 +48,13 @@ describe('쓰기 길목의 역할 확인', () => {
     asDesktop('viewer');
     await expect(write()).rejects.toThrow(NOT_ALLOWED);
     await expect(transact(async () => ({ writes: [{ key: KEYS.members, value: [] }], result: null }))).rejects.toThrow(NOT_ALLOWED);
-    expect(await db.donations.count()).toBe(0);
+    expect(donationCount()).toBe(0);
   });
 
   it('열람자도 설정(화면 테마)은 저장할 수 있다', async () => {
     asDesktop('viewer');
     await transact(async () => ({ writes: [{ key: KEYS.settings, value: { theme: 'DARK' } }], result: null }));
-    expect(await db.kv.get(KEYS.settings)).toEqual({ theme: 'DARK' });
+    expect(kvGet(KEYS.settings)).toEqual({ theme: 'DARK' });
   });
 
   it('로그인 전(역할 없음)에는 어떤 데이터 쓰기도 거절한다', async () => {
@@ -82,13 +79,13 @@ describe('복원·초기화·시연 데이터는 관리자만', () => {
     expect(() => restoreFromFile({} as never, {} as never, ['2026'])).toThrow(NOT_ALLOWED);
     await expect(createDemoData()).rejects.toThrow(NOT_ALLOWED);
     await expect(removeDemoData()).rejects.toThrow(NOT_ALLOWED);
-    expect(await db.donations.count()).toBe(1);
+    expect(donationCount()).toBe(1);
   });
 
   it('관리자는 전체 초기화를 할 수 있다', async () => {
     asDesktop('admin');
     await write();
     await resetAllData();
-    expect(await db.donations.count()).toBe(0);
+    expect(donationCount()).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 # 청지기 장부
 
-교회 헌금 기록 프로그램(Windows Electron 앱, 데이터는 IndexedDB에만 저장, 서버 없음). 답변과 문서는 반드시 한글로 한다.
+교회 헌금 기록 프로그램(Windows Electron 앱, 데이터는 PC 안의 파일 전체 암호화 SQLite에만 저장, 서버 없음). 답변과 문서는 반드시 한글로 한다.
 
 ## 코드 탐색
 1. 첫 grep·검색·소스 읽기 전에 `graphify query "<질문>"`을 먼저 실행한다. 관계는 `graphify path "<A>" "<B>"`, 개념은 `graphify explain "<개념>"`.

@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent,render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { YearLockSection } from '../components/pages/settings/YearLockSection';
 import { setCurrentUser } from '../services/auth/currentUser';
 import type { Role } from '../services/auth/roles';
 import { resetAllData } from '../services/backup/backupService';
 import type { DesktopApi } from '../services/desktopBridge';
-import { db } from '../services/storage/db';
+import { rawDonations, putDonations, testStore } from '../services/storage/testLedger';
 import { getItem, monthWrite, readMonth, transact } from '../services/storage/storageService';
 import { DonationProvider, useDonationActions } from './DonationContext';
 import { SettingsProvider, useSettings, useSettingsActions } from './SettingsContext';
@@ -35,6 +34,7 @@ beforeEach(async () => {
   await transact(async () => ({ writes: [{ key: 'settings', value: null }, monthWrite('2025-01', [don('a', '2025-01-05')]), monthWrite('2025-02', [don('b', '2025-02-02'), don('c', '2025-02-09')]), monthWrite('2026-01', [don('d', '2026-01-04')])], result: 0 }), { ignoreYearLocks: true });
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   delete window.desktop;
   setCurrentUser(null);
@@ -165,13 +165,15 @@ describe('기간 헌금 삭제', () => {
   it('중간 해에서 실패하면 어디까지 지웠는지 알려 주고, 실패한 해는 그대로 둔다(앞 해는 요약과 함께 이미 지워짐)', async () => {
     const { result } = setup();
     login('admin');
-    // 2026-01에 풀 수 없는 암호문 한 건을 넣어 그 해를 읽을 때 실패하게 합니다.
-    await db.donations.put({ ...don('x', '2026-01-03'), enc: 'bad' } as never);
+    // 2026-01에 한 건을 더 넣고, 그 달을 읽을 때 실패하게 합니다.
+    putDonations([don('x', '2026-01-03')]);
+    const read = testStore.readMonth;
+    vi.spyOn(testStore, 'readMonth').mockImplementation((ym) => (ym === '2026-01' ? (() => { throw new Error('읽기 실패'); })() : read(ym)));
     await expect(result.current.d.deletePeriod('2025-01', '2026-01', '정리 목적 삭제')).rejects.toThrow('2025년까지 3건을 지웠고 2026년에서 멈췄습니다');
     expect(await readMonth('2025-02')).toHaveLength(0);
     expect(await audits('2025')).toHaveLength(1);
     expect(await audits('2026')).toHaveLength(0);
-    expect((await db.donations.toArray()).filter((r) => r.date.startsWith('2026-')).length).toBe(2);
+    expect(rawDonations().filter((r) => r.date.startsWith('2026-')).length).toBe(2);
   });
 
   it('재정담당·열람자는 지울 수 없다', async () => {

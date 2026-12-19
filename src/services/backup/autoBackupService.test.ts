@@ -1,10 +1,9 @@
-import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../contexts/types';
 import type { Donation } from '../../contexts/types';
 import { setCurrentUser } from '../auth/currentUser';
 import type { DesktopApi } from '../desktopBridge';
-import { db } from '../storage/db';
+import { resetStorage, kvPut, testStore } from '../storage/testLedger';
 import { dirtyYearsSinceFullBackup, isDirtySinceBackup, KEYS, manualDirtyYears, monthWrite, rowWrite, transact } from '../storage/storageService';
 import { backupLines, desktopSink, saveBackupFile, streamBackup, type BackupSink } from './backupService';
 import { buildAutoBackup, runPeriodicBackup } from './autoBackupService';
@@ -48,8 +47,7 @@ function fakeDesktop(sink: BackupSink) {
 
 beforeEach(async () => {
   setCurrentUser({ email: 'a@b.c', role: 'admin' }); // 데스크톱 모드를 흉내 내는 시험은 로그인한 관리자로 진행
-  await db.kv.clear();
-  await db.donations.clear();
+  resetStorage();
   await transact(async () => ({ writes: [monthWrite('2026-01', [d('a', '2026-01-04')]), monthWrite('2026-02', [d('b', '2026-02-01')])], result: 0 }));
 });
 afterEach(() => {
@@ -213,7 +211,7 @@ describe('runPeriodicBackup', () => {
   it('does nothing when nothing changed since the last backup', async () => {
     const f = fakeSink();
     const specs = fakeDesktop(f.sink);
-    await db.kv.put(false, 'meta_dirty_since_backup');
+    kvPut('meta_dirty_since_backup', false);
     expect(await runPeriodicBackup(DEFAULT_SETTINGS)).toBeNull();
     expect(specs).toEqual([]);
   });
@@ -233,7 +231,7 @@ describe('runPeriodicBackup', () => {
     fakeDesktop(f.sink);
     // 다른 연도(2025)도 있어야 일부 백업(2026년만)과 전체 백업이 구별됩니다.
     await transact(async () => ({ writes: [monthWrite('2025-05', [d('c', '2025-05-04')])], result: 0 }));
-    await db.kv.delete('meta_dirty_years');
+    kvPut('meta_dirty_years', null);
     expect(await runPeriodicBackup(DEFAULT_SETTINGS)).toEqual({ file: 'C:/x/backup.json.gz', full: true });
     expect(f.final().filter((l) => l.includes('"t":"donations"'))).toHaveLength(3); // 2025-05, 2026-01, 2026-02 모두
     // [전체 복원]은 종료 백업만 쓰므로, 10분 백업이 전체를 담았어도 종료 때 전체 백업은 건너뛰지 않습니다.
@@ -244,8 +242,8 @@ describe('runPeriodicBackup', () => {
     const f = fakeSink();
     const specs = fakeDesktop(f.sink);
     await transact(async () => ({ writes: [rowWrite('2025-05', { puts: [d('old', '2025-05-01')], deletes: [] })], result: 0 }));
-    await db.kv.put([], 'meta_dirty_years'); // 전체 백업 뒤 성도만 바뀐 상태
-    await db.kv.put(true, 'meta_dirty_since_backup');
+    kvPut('meta_dirty_years', []); // 전체 백업 뒤 성도만 바뀐 상태
+    kvPut('meta_dirty_since_backup', true);
     expect(await runPeriodicBackup(DEFAULT_SETTINGS)).toEqual({ file: 'C:/x/backup.json.gz', full: false });
     const months = f.final().filter((l) => l.includes('"t":"donations"'));
     expect(months).toHaveLength(2);
@@ -301,8 +299,7 @@ describe('hasAnyData', () => {
   it('is true with donations, false when empty', async () => {
     const { hasAnyData } = await import('./backupService');
     expect(await hasAnyData()).toBe(true);
-    await db.kv.clear();
-    await db.donations.clear();
+    resetStorage();
     expect(await hasAnyData()).toBe(false);
   });
 });
@@ -347,9 +344,8 @@ describe('buildAutoBackup (종료 때 백업)', () => {
   });
 
   it('성도·헌금이 하나도 없으면 바뀐 표시가 있어도 종료 백업을 만들지 않는다', async () => {
-    await db.kv.clear();
-    await db.donations.clear();
-    await db.kv.put(true, 'meta_dirty_since_backup');
+    resetStorage();
+    kvPut('meta_dirty_since_backup', true);
     const f = fakeSink();
     const specs = fakeDesktop(f.sink);
     expect(await buildAutoBackup()).toBeNull();
@@ -357,7 +353,7 @@ describe('buildAutoBackup (종료 때 백업)', () => {
   });
 
   it('헌금 없이 성도만 바뀌면 10분 백업은 건너뛰고 종료 백업이 담는다', async () => {
-    await db.donations.clear();
+    resetStorage();
     const f = fakeSink();
     fakeDesktop(f.sink);
     const members = (names: string[]) => transact(async () => ({ writes: [{ key: KEYS.members, value: names.map((name) => ({ id: name, name })) }], result: 0 }));
@@ -398,7 +394,9 @@ describe('buildAutoBackup (종료 때 백업)', () => {
   it('파일은 저장됐는데 바뀐 연도 기록만 실패하면 백업 실패로 알리지 않는다', async () => {
     fakeDesktop(fakeSink().sink);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const put = vi.spyOn(db.kv, 'put').mockRejectedValue(new Error('디스크 가득'));
+    const put = vi.spyOn(testStore, 'clearManualDirty').mockImplementation(() => {
+      throw new Error('디스크 가득');
+    });
     await expect(saveBackupFile('backup', ['2026'], undefined, '1234567890')).resolves.toBeTruthy();
     put.mockRestore();
     expect(await manualDirtyYears()).toEqual(['2026']);

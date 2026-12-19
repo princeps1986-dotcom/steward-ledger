@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '../../contexts/AppProviders';
 import { setCurrentUser } from '../../services/auth/currentUser';
 import type { Role } from '../../services/auth/roles';
 import type { DesktopApi } from '../../services/desktopBridge';
-import { db } from '../../services/storage/db';
+import { resetStorage } from '../../services/storage/testLedger';
 import { ReportsPage } from './reports/ReportsPage';
 import { SettingsPage } from './settings/SettingsPage';
 
@@ -25,9 +24,7 @@ beforeEach(async () => {
     unobserve() {}
     disconnect() {}
   };
-  await db.kv.clear();
-  await db.donations.clear();
-  await db.audits.clear();
+  resetStorage();
 });
 afterEach(() => {
   cleanup();

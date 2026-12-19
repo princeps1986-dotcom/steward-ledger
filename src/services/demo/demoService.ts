@@ -53,7 +53,7 @@ async function createDemoDataNow(opts: { spec?: DemoSpec; today?: Date; onProgre
   const total = plan.months.length;
   const audits = async (recent: Donation[]) => {
     const logs = buildDemoAudits(recent);
-    await transact(async () => ({ writes: Object.entries(logs).map(([y, list]) => ({ key: auditKey(y), value: list })), result: undefined }));
+    await transact(async () => ({ writes: Object.entries(logs).map(([y, list]) => ({ key: auditKey(y), value: list })), result: undefined }), { ignoreYearLocks: true });
   };
   setDemoCreating({ done: 0, total });
   opts.onProgress?.(0, total);

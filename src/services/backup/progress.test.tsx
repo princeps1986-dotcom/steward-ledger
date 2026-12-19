@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto';
 import { renderHook, waitFor } from '@testing-library/react';
 import { Blob as NodeBlob } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Donation } from '../../contexts/types';
 import type { DesktopApi } from '../desktopBridge';
-import { db } from '../storage/db';
+import { resetStorage } from '../storage/testLedger';
 import { monthWrite, transact } from '../storage/storageService';
 import { useRestoreProgress } from './backupBusy';
 import { createBackupBlob, saveBackupFile } from './backupService';
@@ -15,8 +14,7 @@ const d = (id: string, date: string): Donation =>
   ({ id, date, memberId: null, donorDisplayName: '무명1', offeringTypeId: 't', amount: 1000, createdAt: `c${id}`, updatedAt: 'x' }) as Donation;
 
 beforeEach(async () => {
-  await db.kv.clear();
-  await db.donations.clear();
+  resetStorage();
   await transact(async () => ({ writes: [monthWrite('2026-01', [d('a', '2026-01-04')]), monthWrite('2026-02', [d('b', '2026-02-01')]), monthWrite('2025-05', [d('c', '2025-05-04')])], result: 0 }));
 });
 afterEach(() => {

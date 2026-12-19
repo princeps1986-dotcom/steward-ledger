@@ -173,6 +173,8 @@ describe('기부금영수증 일괄 발급', () => {
       { folder: '방문자_홍_길동', file: '기부금영수증_2026_방문자 홍 길동.pdf' },
       { folder: 'a_b_c_9999', file: '기부금영수증_2026_9999_a_b_c.pdf' },
     ]);
+    // Windows 장치 이름(CON·NUL·COM1 …)은 폴더로 만들 수 없어 뒤에 _를 붙임(Connie처럼 앞부분만 같으면 그대로)
+    expect(bulkReceiptPaths(['Con', 'nul', 'COM1', 'Connie'].map((donorName) => ({ donorName, phoneLast4: '' })), '2026', false).map((p) => p.folder)).toEqual(['Con_', 'nul_', 'COM1_', 'Connie']);
     expect(bulkReceiptPaths([{ donorName: '홍길동', phoneLast4: '1234' }], '2026', true)[0].file).toBe('시연용_기부금영수증_2026_1234_홍길동.pdf');
   });
 

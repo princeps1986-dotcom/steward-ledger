@@ -1,4 +1,3 @@
-import 'fake-indexeddb/auto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AuditLog, BackupPayload, Donation, Member, OfferingType } from '../../contexts/types';
 import { KEYS, getItem, transact } from '../storage/storageService';

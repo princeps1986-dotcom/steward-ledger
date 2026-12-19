@@ -53,6 +53,14 @@ describe('헌금 CSV 불러오기 판정', () => {
     expect(csv([row({ 연락처뒷4자리: '' })]).rows[0].phoneLast4).toBe('');
   });
 
+  it('연락처 칸에 전화번호 전체가 있으면 뒷4자리로 동명이인을 찾는다(화면 입력과 같은 규칙)', () => {
+    const withPhone = [...members, member({ id: 'm6', name: '홍길동', phoneLast4: '5678' })];
+    const [r] = matchDonationRows(csv([row({ 성도이름: '홍길동', 연락처뒷4자리: '010-1234-5678' })]).rows, { ...base, members: withPhone });
+    expect(r.draft?.memberId).toBe('m6');
+    const [two] = matchDonationRows(csv([row({ 성도이름: '홍길동', 연락처뒷4자리: '010-1234-5678 / 02-555-1111' })]).rows, { ...base, members: withPhone });
+    expect([two.status, two.messages.join()]).toEqual(['ERROR', expect.stringContaining('읽을 수 없습니다')]);
+  });
+
   it('금액 상한을 넘으면 오류', () => {
     const [r] = matchDonationRows(csv([row({ 금액: '99999999999999999999' })]).rows, base);
     expect(r.status).toBe('ERROR');

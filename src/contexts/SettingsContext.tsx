@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createContext, useContextSelector } from 'use-context-selector';
-import { assertAllowed } from '../services/auth/access';
 import { applyTheme, PRINT_THEME_OPTIONS, THEME_OPTIONS } from '../services/theme';
 import { getItem, KEYS, transact } from '../services/storage/storageService';
 import { reportReadFailure } from '../services/errorMessage';
@@ -63,12 +62,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const cur = withDefaults(await read<Partial<AppSettings>>(KEYS.settings));
       const patch = typeof change === 'function' ? change(cur) : change;
       const next = { ...cur, ...patch };
-      // 연도 잠금: 걸기는 관리자·재정담당, 풀기는 관리자만(화면을 우회해도 막음)
-      if (patch.lockedYears) {
-        if (patch.lockedYears.some((y) => !cur.lockedYears.includes(y))) assertAllowed('year:lock');
-        if (cur.lockedYears.some((y) => !patch.lockedYears!.includes(y))) assertAllowed('year:unlock');
-      }
-      if ('churchInfo' in patch) assertAllowed('catalog:edit'); // 교회 정보·도장은 헌금 종류 화면 권한(관리자·재정담당)
+      // 권한(연도 잠그기·풀기, 열람자는 화면 표시용 설정만)은 저장소의 commit이 확인합니다(ledgerStore.ts).
       return { writes: [{ key: KEYS.settings, value: next }], result: next };
     });
     setSettings(result);

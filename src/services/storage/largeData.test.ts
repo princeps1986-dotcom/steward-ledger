@@ -1,4 +1,3 @@
-import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type Donation } from '../../contexts/types';
 import type { DesktopApi } from '../desktopBridge';
@@ -6,15 +5,14 @@ import { createBackupBlob, type BackupSink } from '../backup/backupService';
 import { runPeriodicBackup } from '../backup/autoBackupService';
 import { scanBackupFile } from '../backup/streamRestore';
 import { sumMonth } from '../domain/periodSummary';
-import { db } from './db';
+import { resetStorage } from './testLedger';
 import { clearDirty, dirtyYearsSinceFullBackup, findDonationById, monthWrite, readMemberDonations, rowWrite, transact } from './storageService';
 
 const d = (id: string, date: string, memberId: string | null = null, amount = 1000, offeringTypeId = 't'): Donation =>
   ({ id, date, memberId, donorDisplayName: memberId ?? '무명1', offeringTypeId, amount, createdAt: `c${id}`, updatedAt: 'x' }) as Donation;
 
 beforeEach(async () => {
-  await db.kv.clear();
-  await db.donations.clear();
+  resetStorage();
   await transact(async () => ({
     writes: [monthWrite('2025-12', [d('a', '2025-12-28', 'm1')]), monthWrite('2026-01', [d('b', '2026-01-04', 'm1'), d('c', '2026-01-04', 'm2'), d('n', '2026-01-04')])],
     result: 0,
@@ -36,11 +34,10 @@ describe('lookups without scanning every row', () => {
     expect(await findDonationById('zz')).toBeNull();
   });
 
-  it('findDonationById keeps scanning past a chunk boundary', async () => {
-    // 키 순서: a, b | c, n — 묶음이 2개면 n은 둘째 묶음에 있고, 셋째 묶음은 비어 있음
-    expect((await findDonationById('n', 2))?.date).toBe('2026-01-04');
-    expect((await findDonationById('c', 1))?.date).toBe('2026-01-04');
-    expect(await findDonationById('zz', 2)).toBeNull();
+  it('findDonationById는 날짜를 몰라도 id로 찾는다', async () => {
+    expect((await findDonationById('n'))?.date).toBe('2026-01-04');
+    expect((await findDonationById('c'))?.date).toBe('2026-01-04');
+    expect(await findDonationById('zz')).toBeNull();
   });
 
   it('readMemberDonations reads only the given members across years', async () => {

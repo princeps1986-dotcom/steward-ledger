@@ -1,4 +1,3 @@
-import 'fake-indexeddb/auto';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

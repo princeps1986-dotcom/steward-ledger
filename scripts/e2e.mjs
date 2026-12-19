@@ -1,10 +1,12 @@
 // 실제 앱 흐름 시험: 빌드된 앱(dist)을 임시 데이터 폴더로 띄워 사람이 하듯 화면을 눌러 봅니다.
 // 사용: npm run build 후 `npm run e2e`. 실제 사용자 데이터(%APPDATA%\StewardLedger)는 건드리지 않습니다(STEWARD_TEST_APPDATA).
-// 흐름: 비밀번호 만들기·로그인 → 무명 헌금 저장 → X로 닫기(종료 백업) → 다시 열어 로그인 → 한 건 더 저장 → 종료 백업으로 전체 복원 → 둘째 건이 사라졌는지.
+// 흐름: 비밀번호 만들기·로그인 → 무명 헌금 저장 → X로 닫기(종료 백업) → 다시 열어 로그인 → 한 건 더 저장 → 종료 백업으로 전체 복원 → 둘째 건이 사라졌는지 → 로그아웃(종료 백업) → X로 닫기.
+// 예전 버전에서 옮기기: E2E_FROM=<예전 앱 폴더(빌드된 dist 포함)>를 주면, 먼저 예전 앱으로 같은 데이터 폴더에 헌금을 넣고 닫은 뒤
+// 이 앱으로 열어 예전 저장소(IndexedDB)의 데이터가 새 저장소(암호화 SQLite)로 옮겨졌는지, 옮긴 뒤 백업이 생기고 예전 저장소가 지워졌는지 봅니다.
 // Windows 기본 대화상자(저장 위치·인쇄)는 화면 조작으로 누를 수 없어 다루지 않습니다.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,11 +25,11 @@ const check = (name, ok, detail = '') => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** 앱을 띄우고 화면에 붙습니다. 돌려준 객체로 화면 안에서 코드를 돌리고 키를 누릅니다. */
-async function launch() {
+async function launch(entry = process.env.SMOKE_ENTRY || '.') {
   const port = 9400 + Math.floor(Math.random() * 500);
   const env = { ...process.env, STEWARD_TEST_APPDATA: appData, STEWARD_TEST_BACKUP_DIR: backupDir, STEWARD_DEFAULT_ADMIN: EMAIL };
   delete env.ELECTRON_RUN_AS_NODE; // 이 값이 있으면(빈 값이라도) Electron이 앱 대신 Node로 돕니다.
-  const child = spawn(electronPath, [process.env.SMOKE_ENTRY || '.', `--remote-debugging-port=${port}`], { env, stdio: 'ignore' });
+  const child = spawn(electronPath, [entry, `--remote-debugging-port=${port}`], { env, stdio: 'ignore' });
   let page;
   for (let i = 0; i < 60 && !page; i++) {
     page = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).then((l) => l.find((t) => t.type === 'page' && t.url.startsWith('app://')), () => null);
@@ -111,11 +113,33 @@ async function saveAnonymous(app, name, amount) {
   return app.run(`return await t.until(() => document.body.innerText.includes(${JSON.stringify(name)} + ' ') && document.body.innerText.includes('저장') ? document.body.innerText : '', 10000).then(() => true, () => false);`);
 }
 
+const backups = () => readdirSync(backupDir).filter((n) => /^backup_.*\.slbk$/.test(n));
+const legacyDbs = (app) => app.run(`return (await indexedDB.databases()).map((d) => d.name).join(',');`);
+
 let app;
 try {
+  const from = process.env.E2E_FROM;
+  if (from) {
+    app = await launch(from);
+    check('예전 버전: 비밀번호 만들고 로그인', (await login(app, true)).includes('헌금 입력'));
+    check('예전 버전: 무명#0 20,000원 저장', await saveAnonymous(app, '무명#0', 20000));
+    check('예전 버전: X로 닫으면 앱이 끝남', await app.closeLikeX());
+    check('예전 버전: 예전 저장소(IndexedDB)가 있고 새 저장소 파일은 없음', existsSync(join(appData, 'StewardLedger', 'IndexedDB')) && !existsSync(join(appData, 'StewardLedger', 'ledger.db')));
+    const beforeMigrate = backups();
+    await sleep(1100);
+    app = await launch();
+    check('새 버전: 예전 비밀번호로 로그인', (await login(app, false)).includes('헌금 입력'));
+    check('새 버전: 예전 헌금(무명#0)이 보고서에 보임', (await listReport(app)).includes('무명#0'));
+    const dbFile = join(appData, 'StewardLedger', 'ledger.db');
+    const head = existsSync(dbFile) ? readFileSync(dbFile).subarray(0, 16).toString('latin1') : '';
+    check('새 버전: 저장소 파일이 생기고 암호화되어 있음(평문 SQLite 머리 없음)', !!head && !head.startsWith('SQLite format 3'));
+    check('새 버전: 옮긴 뒤 안전 백업이 생김', backups().some((n) => !beforeMigrate.includes(n)));
+    check('새 버전: 예전 저장소가 지워짐', !(await legacyDbs(app)).includes('church-offering-ledger'), await legacyDbs(app));
+    check('새 버전: X로 닫으면 앱이 끝남', await app.closeLikeX());
+  }
   app = await launch();
-  const home = await login(app, true);
-  check('처음 실행: 비밀번호 만들고 로그인', home.includes('헌금 입력'), home.replace(/\s+/g, ' ').slice(0, 120));
+  const home = await login(app, !from);
+  check(from ? '다시 열어 로그인' : '처음 실행: 비밀번호 만들고 로그인', home.includes('헌금 입력'), home.replace(/\s+/g, ' ').slice(0, 120));
   check('헌금 저장: 무명 50,000원이 최근 입력에 보임', await saveAnonymous(app, '무명#1', 50000));
   const before = readdirSync(backupDir).filter((n) => /^backup_.*\.slbk$/.test(n));
   check('X로 닫으면 앱이 끝남', await app.closeLikeX());

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 // 헌금 동작을 무작위로 섞고, 단순한 '정답 장부'(Map)와 저장소·화면·합계를 매번 맞춰 봅니다.
 // 헌금을 바꾸는 기능을 새로 만들면 step()에 그 동작을 더합니다. 더 오래 돌리려면 GAMES를 잠시 늘립니다(1,500판 약 5분).
-import 'fake-indexeddb/auto';
 import { act, renderHook } from '@testing-library/react';
 import { File as NodeFile } from 'node:buffer';
 import type { ReactNode } from 'react';

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Donation } from '../contexts/types';
@@ -10,7 +9,7 @@ import { runBeforeSignOut } from '../services/auth/closing';
 import { setCurrentUser } from '../services/auth/currentUser';
 import { withRestoring } from '../services/backup/backupBusy';
 import { resetAllData } from '../services/backup/backupService';
-import { db } from '../services/storage/db';
+import { resetStorage, kvPut, testStore } from '../services/storage/testLedger';
 import { KEYS } from '../services/storage/keys';
 import { monthWrite, transact } from '../services/storage/storageService';
 import { useUnsavedChanges } from './unsavedChanges';
@@ -52,8 +51,7 @@ const render = () =>
 const d = { id: 'a', date: '2026-03-01', memberId: null, donorDisplayName: '무명1', offeringTypeId: 't', amount: 1000, createdAt: 'c', updatedAt: 'x' } as Donation;
 
 beforeEach(async () => {
-  await db.kv.clear();
-  await db.donations.clear();
+  resetStorage();
 });
 afterEach(() => {
   setCurrentUser(null);
@@ -67,11 +65,14 @@ describe('useAutoBackupBridge 백업 시각 기록', () => {
     stubDesktop(Promise.resolve(null));
     const tick = captureInterval();
     await transact(async () => ({ writes: [monthWrite('2026-03', [d])], result: 0 })); // 바뀐 연도 목록이 없어 전체를 담는 백업
-    await db.kv.delete(KEYS.dirtyYears);
+    kvPut(KEYS.dirtyYears, null);
     const { result } = render();
     await until(() => result.current.loaded);
-    const put = db.kv.bulkPut.bind(db.kv) as (v: unknown[], k: string[]) => Promise<unknown>;
-    const spy = vi.spyOn(db.kv, 'bulkPut').mockImplementation(((v: unknown[], k: string[]) => (k.includes(KEYS.settings) ? Promise.reject(new Error('디스크 가득')) : put(v, k))) as unknown as typeof db.kv.bulkPut);
+    const commit = testStore.commit;
+    const spy = vi.spyOn(testStore, 'commit').mockImplementation((writes, opts, role) => {
+      if (writes.some((w) => w.key === KEYS.settings)) throw new Error('디스크 가득');
+      return commit(writes, opts, role);
+    });
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     act(() => tick());
     await until(() => result.current.bridge.autoSave?.state === 'done');
@@ -118,8 +119,8 @@ describe('useAutoBackupBridge 백업 시각 기록', () => {
     expect(result.current.settings.lastBackupAt).toBeNull();
 
     // 바뀐 연도를 모르는 변경(목록 없음)이면 전체를 담습니다.
-    await db.kv.put(true, KEYS.dirty);
-    await db.kv.delete(KEYS.dirtyYears);
+    kvPut(KEYS.dirty, true);
+    kvPut(KEYS.dirtyYears, null);
     act(() => tick());
     await until(() => result.current.settings.lastBackupAt !== null);
   });
@@ -131,8 +132,11 @@ describe('위쪽 안내 배너', () => {
   const banner = (failures: (string | null)[] = []) => renderHook((p: { failures: (string | null)[] }) => useBackupReminder(p.failures, () => undefined), { wrapper: AppProviders, initialProps: { failures } });
 
   it('복원 표시를 읽지 못하면 확인하지 못했다고 알린다', async () => {
-    const get = db.kv.get.bind(db.kv);
-    vi.spyOn(db.kv, 'get').mockImplementation(((key: string) => (key === KEYS.restoreMarker ? Promise.reject(new Error('읽기 실패')) : get(key))) as typeof db.kv.get);
+    const getItems = testStore.getItems;
+    vi.spyOn(testStore, 'getItems').mockImplementation((keys) => {
+      if (keys.includes(KEYS.restoreMarker)) throw new Error('읽기 실패');
+      return getItems(keys);
+    });
     const { result } = banner();
     await until(() => !!result.current.text?.startsWith('지난 복원이 끝까지 되었는지 확인하지 못했습니다'));
   });

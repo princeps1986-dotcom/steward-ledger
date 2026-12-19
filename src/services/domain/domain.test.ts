@@ -10,6 +10,7 @@ import { buildDonation, makeAudit, mergeDonation, validateReason } from './donat
 import { familyKeyOf } from './family';
 import { applyMemberSave, canDeactivate, EMPTY_MEMBER_DRAFT, registeredDateOf } from './memberRules';
 import { matchMember, memberLabel } from './search';
+import { filterByDonor } from './donationList';
 
 const member = (p: Partial<Member>): Member => ({
   id: p.id ?? 'm1',
@@ -125,6 +126,12 @@ describe('search', () => {
     expect(matchMember(m, '철수')).toBe(true);
     expect(matchMember(m, '1234')).toBe(true);
     expect(matchMember(m, 'ㅇㅇ')).toBe(false);
+  });
+
+  it('영문 이름은 대소문자·띄어쓰기와 상관없이 찾는다(성도 찾기·내역 거르기)', () => {
+    expect(matchMember(member({ name: 'John Smith' }), 'johns')).toBe(true);
+    const d = buildDonation({ date: '2026-01-04', memberId: null, donorDisplayName: 'John Smith', familyGroupIdSnapshot: null, offeringTypeId: 't', amount: 1000 });
+    expect(filterByDonor([d], 'JOHN smith')).toHaveLength(1);
   });
 
   it('자모가 풀린 한글(NFD, 맥에서 만든 파일)도 같은 이름으로 찾는다', () => {
