@@ -31,7 +31,7 @@ async function bootstrap() {
     showFatal(err);
     return;
   }
-  // 브라우저 저장소 자동 정리 대상에서 제외 요청 (Electron에서는 userData에 보존됨)
+  // 브라우저 저장소 자동 정리 대상에서 제외 요청(PC앱의 장부는 ledger.db 파일이라 해당 없음, 옮기기 전 예전 저장소 보호용)
   void navigator.storage?.persist?.();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

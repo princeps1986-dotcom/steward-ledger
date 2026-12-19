@@ -627,7 +627,7 @@ if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s
   handle('cloud:upload', staffOnly((_me, key, body) => cloud.upload(str(key), str(body))));
 
   app.whenReady().then(() => {
-    // 카메라·위치·알림·클립보드 같은 권한은 모두 거부하고, 저장소가 자동 정리되지 않게 하는 영구 저장소(persistent-storage)만 허용합니다.
+    // 카메라·위치·알림·클립보드 같은 권한은 모두 거부하고, 브라우저 저장소(옮기기 전의 예전 저장소 등)가 자동 정리되지 않게 하는 영구 저장소(persistent-storage)만 허용합니다.
     const ALLOWED_PERMISSIONS = new Set(['persistent-storage']);
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)));
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
